@@ -163965,6 +163965,17 @@
       "version": "2.1.326"
     },
     {
+      "name": "Slash Command: /model — cloud session model list failed to load",
+      "id": "slash-command-model-remote-list-load-failed",
+      "description": "Tells the model the model list could not be loaded from the cloud session and that a model name can be passed instead.",
+      "pieces": [
+        "Couldn’t load the model list from the cloud session · pass a name, like /model sonnet"
+      ],
+      "identifiers": [],
+      "identifierMap": {},
+      "version": "2.1.332"
+    },
+    {
       "name": "Tool Result: Org Policy Couldn't Load 404",
       "id": "tool-result-org-policy-couldnt-load-404",
       "description": "Policy-denied tool error when the org-policy route 404s (proxy/gateway not forwarding the path).",
@@ -218677,6 +218688,17 @@
       "version": "2.1.232"
     },
     {
+      "name": "Slash Command: /model — no model list while cloud session is paused",
+      "id": "slash-command-model-remote-list-paused",
+      "description": "Tells the model no model list is available while the cloud session is paused and that a model name can be passed instead.",
+      "pieces": [
+        "No model list while the cloud session is paused · pass a name, like /model sonnet"
+      ],
+      "identifiers": [],
+      "identifierMap": {},
+      "version": "2.1.332"
+    },
+    {
       "name": "Tool Result: No Monitor Named",
       "id": "tool-description-monitor-no-monitor-named",
       "description": "computer/monitor tool error result: named monitor not connected; lists available monitors.",
@@ -265208,6 +265230,17 @@
       "version": "2.1.328"
     },
     {
+      "name": "Slash Command: /model — stopped waiting for cloud session model list",
+      "id": "slash-command-model-remote-list-wait-stopped",
+      "description": "Tells the model the user stopped waiting for the cloud session's model list and can rerun /model or pass a model name.",
+      "pieces": [
+        "Stopped waiting for the cloud session’s model list · run /model again, or pass a name, like /model sonnet"
+      ],
+      "identifiers": [],
+      "identifierMap": {},
+      "version": "2.1.332"
+    },
+    {
       "name": "Tool result: Artifact unwatch stopped",
       "id": "tool-result-artifact-unwatch-stopped",
       "description": "Artifact tool result for a successful unwatch, telling the model republishes are no longer reported and not to re-watch unasked",
@@ -283377,6 +283410,17 @@
       "identifiers": [],
       "identifierMap": {},
       "version": "2.1.296"
+    },
+    {
+      "name": "Slash Command: /model — picker shows local options in cloud session",
+      "id": "slash-command-model-remote-picker-local-only",
+      "description": "Tells the model the /model picker lists only local options in a cloud session and that a model name can be passed instead.",
+      "pieces": [
+        "The model picker shows local options in cloud sessions · pass a name, like /model sonnet"
+      ],
+      "identifiers": [],
+      "identifierMap": {},
+      "version": "2.1.332"
     },
     {
       "name": "Tool result: modifier chord system shortcut",

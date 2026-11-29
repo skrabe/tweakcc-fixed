@@ -138,4 +138,15 @@ describe('applyAllowlist', () => {
       renamed: 'not in the reference',
     });
   });
+
+  it('holds a row whose reference text left a newer binary', () => {
+    const r = applyAllowlist(
+      report,
+      { 'left-binary': row, 'too-short': row },
+      reference,
+      { olderReference: true }
+    );
+    expect(r.held).toEqual(['left-binary']);
+    expect(r.stale.map(s => s.id)).toEqual(['too-short']);
+  });
 });

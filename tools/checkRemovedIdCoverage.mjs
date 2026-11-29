@@ -642,13 +642,26 @@ const bestSuccessor = units => {
       bestHit = n;
       best = curBodies[i].id;
     }
-  return { id: best, share: units.length ? bestHit / units.length : 0 };
+  return {
+    id: best,
+    share: units.length ? bestHit / units.length : 0,
+    hits: bestHit,
+  };
 };
 const successorOfAll = runs => {
   for (const { id, body } of curBodies) {
     if (runs.every(r => body.includes(r))) return id;
   }
   return null;
+};
+// Short runs stand for the old body only when they carry most of its prose
+// and are long enough not to be a common opening: on CC 2.1.328 two removed
+// /mcp messages whose only ASCII piece was `MCP server "` were renamed to an
+// unrelated body that opens a quote the same way.
+const shortsCarryBody = (runs, entries) => {
+  const prose = entries.flatMap(proseLines).join(' ').length;
+  const carried = runs.reduce((n, r) => n + r.length, 0);
+  return carried >= WINDOW && prose > 0 && carried / prose >= RENAME_SHARE;
 };
 
 // The classify sidecar: a candidate awaiting a verdict this run is not a gap.
@@ -1012,7 +1025,8 @@ const classify = id => {
   const near = best.share > 0 ? best : null;
   const windows = [...new Set(entries.flatMap(strayProbes))];
   if (units.length) {
-    const to = best.share >= RENAME_SHARE ? best.id : null;
+    const enough = best.hits >= 2 || units.some(u => u.length >= WINDOW);
+    const to = best.share >= RENAME_SHARE && enough ? best.id : null;
     // A prompt Anthropic split keeps its long runs intact in each half, so the
     // union test uses 25-char windows: union coverage by trigrams is satisfied
     // by any short body of common phrasing ("which is not", "is not what").
@@ -1070,7 +1084,7 @@ const classify = id => {
   // concluding a removal, and when even those are unusable say so instead of
   // recommending an archive the gate never actually tested.
   const shorts = entries.flatMap(shortRuns);
-  if (allPresent(shorts, curBlob)) {
+  if (allPresent(shorts, curBlob) && shortsCarryBody(shorts, entries)) {
     return { bucket: 'in-catalogue', to: successorOfAll(shorts) };
   }
   if (allPresent(shorts, sidecarBlob)) return { bucket: 'in-sidecar' };

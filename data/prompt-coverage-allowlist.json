@@ -908,5 +908,45 @@
     "verdict": "not-model-facing",
     "version": "2.1.330",
     "why": "chunk-p1ewvgeh.js HSo() @6302186 throws Lx(...) @6303726 (cached ui) when resuming a conversation whose organization settings are not active; caught by the resume paths (iBe callers in Er/q4, session host resume) and printed to stderr/the resume UI before any request; all 13 HSo sibling literals are ui and uncatalogued."
+  },
+  "data-sdk-tool-hold-detail-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.332",
+    "why": "@internal .describe() on tool_hold_detail (first_result_ms/holds) of the SDK result timing fields @2677263 chunk-y9xd661q.js, beside first_content_frame_ms/first_stream_post_ms/frame_received_wall_ms; internal-build self-hosted runner telemetry for the session server, never in a model request."
+  },
+  "data-sdk-mcp-call-soft-error-result-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.332",
+    "why": "chunk-y9xd661q.js SDK control-protocol zod schema (mcp_call control request soft_error_result field, beside check_permissions/expires_at, enclosing p(()=>) var Njr) .describe() @2992440: host-facing documentation of the control protocol, not converted via toJSONSchema into any tool input schema, never in a model request."
+  },
+  "data-sdk-workspace-diff-uncommitted-hunks-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.332",
+    "why": "chunk-y9xd661q.js get_workspace_diff control response schema (Wfa) uncommittedHunks .describe() @3031817, beside skippedLarge/restricted: documents the diff payload for SDK hosts; schema metadata only, never in a model request."
+  },
+  "data-sdk-sandbox-configuration-snapshot-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.332",
+    "why": "chunk-y9xd661q.js get_sandbox_dialog control response schema (VY) .describe() @2984890 on the optional configuration snapshot inside the @internal /sandbox dialog state for a same-machine host: host UI documentation, never in a model request."
+  },
+  "data-sdk-read-file-upload-if-larger-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.332",
+    "why": "@internal .describe() on upload_if_larger of the SDK read_file control request schema (Fjr) @3014193 chunk-y9xd661q.js, beside liveReply: control-protocol documentation for SDK hosts, not a tool input schema, never in a model request."
+  },
+  "data-sdk-workspace-diff-root-id-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.332",
+    "why": "chunk-y9xd661q.js get_workspace_diff control response schema (Wfa) diff.rootId .describe() @3033331, beside source/noDiffReason: tells diff clients to echo it as read_file's diff_root rootId; host-facing schema metadata, never in a model request."
+  },
+  "data-sdk-sandbox-enabled-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.332",
+    "why": "@internal .describe() on sandbox_enabled (boolean | 'unknown') in the SDK system/init message schema @2713982 chunk-y9xd661q.js, beside analytics_disabled/product_feedback_disabled; read by hosts such as Claude Desktop, never in a model request. The initialize response schema (_Y) @2900119 has a sandbox_enabled .describe() that shares only the opening words (exact upstream text count 1)."
+  },
+  "data-ship-linked-git-file-recovery-guidance": {
+    "verdict": "not-model-facing",
+    "version": "2.1.332",
+    "why": "chunk-nrfg9c5w.js /ship: second arg of He() in Qn() @49357561 (git_file_not_plain), returned as {word:\"cannot_put_up\",text} up to getPromptForCommand, which shows N.text through _e/no(appendSystemMessage) @49404437 as a transcript system message for the user; the model gets only the fixed say \"I didn't push anything or open a pull request. The message before this command says why.\", and headless so() keeps N.text only when it equals one of five fixed constants. Same route as allowlisted system-reminder-ship-branch-behind-a-cloud-watcher."
   }
 }

@@ -73,23 +73,18 @@ const patchCount = source => {
   return ids.length;
 };
 
-const ours = {
-  ...promptCounts(
-    fs.readFileSync(
-      path.join(ROOT, 'data/prompts', `prompts-${version}.json`),
-      'utf8'
-    )
-  ),
-  patches: patchCount(
-    fs.readFileSync(path.join(ROOT, 'src/patches/index.ts'), 'utf8')
-  ),
-};
-
 const upstreamMain = git('rev-parse', 'upstream/main').trim();
-const hasCatalogue = commit =>
+const catalogueVersions = commit =>
   git('ls-tree', '--name-only', commit, 'data/prompts/')
     .split('\n')
-    .some(l => l.endsWith(`/prompts-${version}.json`));
+    .map(l => /\/prompts-(\d+\.\d+\.\d+)\.json$/.exec(l)?.[1])
+    .filter(Boolean);
+const cmpVer = (a, b) => {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+  return 0;
+};
 const versionBranch = (() => {
   try {
     return git(
@@ -102,24 +97,50 @@ const versionBranch = (() => {
     return null;
   }
 })();
-const upstreamCommit = hasCatalogue(upstreamMain)
-  ? upstreamMain
-  : versionBranch && hasCatalogue(versionBranch)
-    ? versionBranch
-    : null;
+const ourVersions = new Set(
+  fs
+    .readdirSync(path.join(ROOT, 'data/prompts'))
+    .map(f => /^prompts-(\d+\.\d+\.\d+)\.json$/.exec(f)?.[1])
+    .filter(Boolean)
+);
+const mainVersions = catalogueVersions(upstreamMain);
+let upstreamCommit = null;
+let compareVersion = version;
+if (mainVersions.includes(version)) upstreamCommit = upstreamMain;
+else if (versionBranch && catalogueVersions(versionBranch).includes(version))
+  upstreamCommit = versionBranch;
+else {
+  compareVersion = mainVersions
+    .filter(v => ourVersions.has(v) && cmpVer(v, version) <= 0)
+    .sort(cmpVer)
+    .pop();
+  upstreamCommit = compareVersion ? upstreamMain : null;
+}
 if (!upstreamCommit) {
   console.error(
-    `upstream has no exact Claude Code ${version} catalogue on main or prompts/${version}; run git fetch upstream or choose a version present in both repositories`
+    `upstream has no Claude Code catalogue at or below ${version} that this repo also has; run git fetch upstream`
   );
   process.exit(1);
 }
-const upstreamVersion = version;
+if (compareVersion !== version)
+  console.error(
+    `upstream has no ${version} catalogue yet; comparing the newest shared one, ${compareVersion}`
+  );
+
+const ours = {
+  ...promptCounts(
+    fs.readFileSync(
+      path.join(ROOT, 'data/prompts', `prompts-${compareVersion}.json`),
+      'utf8'
+    )
+  ),
+  patches: patchCount(
+    fs.readFileSync(path.join(ROOT, 'src/patches/index.ts'), 'utf8')
+  ),
+};
 const upstream = {
   ...promptCounts(
-    git(
-      'show',
-      `${upstreamCommit}:data/prompts/prompts-${upstreamVersion}.json`
-    )
+    git('show', `${upstreamCommit}:data/prompts/prompts-${compareVersion}.json`)
   ),
   patches: patchCount(git('show', `${upstreamMain}:src/patches/index.ts`)),
 };
@@ -134,11 +155,15 @@ const row = (label, a, b) =>
 const table = [
   `|                              | tweakcc-fixed | upstream  |`,
   `| ---------------------------- | :-----------: | :-------: |`,
-  row(`Prompt sites (CC ${version})`, fmt(ours.sites), fmt(upstream.sites)),
+  row(
+    `Prompt sites (CC ${compareVersion})`,
+    fmt(ours.sites),
+    fmt(upstream.sites)
+  ),
   row('Unique prompt IDs', fmt(ours.ids), fmt(upstream.ids)),
   row('Patches', String(ours.patches), String(upstream.patches)),
 ].join('\n');
-const block = `${table}\n\nSame Claude Code ${version} catalogue, compared with [upstream ${upstreamCommit.slice(0, 8)}](https://github.com/Piebald-AI/tweakcc/tree/${upstreamCommit}). Counts describe source inventory; active prompts depend on model, tools and settings.`;
+const block = `${table}\n\nSame Claude Code ${compareVersion} catalogue, compared with [upstream ${upstreamCommit.slice(0, 8)}](https://github.com/Piebald-AI/tweakcc/tree/${upstreamCommit}). Counts describe source inventory; active prompts depend on model, tools and settings.`;
 
 if (!write) {
   console.log(block);
@@ -162,5 +187,5 @@ fs.writeFileSync(
   await prettier.format(next, { ...options, filepath: readmePath })
 );
 console.log(
-  `README coverage table: CC ${version}, upstream ${upstreamVersion}`
+  `README coverage table: CC ${compareVersion}, upstream ${compareVersion}`
 );

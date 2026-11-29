@@ -49,15 +49,15 @@ Upstream provides the themes, spinners, thinking text, toolsets, subagent model 
 
 |                           | tweakcc-fixed | upstream |
 | ------------------------- | :-----------: | :------: |
-| Prompt sites (CC 2.1.330) |    20,138     |  1,293   |
-| Unique prompt IDs         |    18,833     |  1,293   |
-| Patches                   |      83       |    62    |
+| Prompt sites (CC 2.1.331) |    20,842     |  1,325   |
+| Unique prompt IDs         |    19,473     |  1,325   |
+| Patches                   |      84       |    62    |
 
-Same Claude Code 2.1.330 catalogue, compared with [upstream b026fb55](https://github.com/Piebald-AI/tweakcc/tree/b026fb55b2e85c9cfd92030e4175227030314152). Counts describe source inventory; active prompts depend on model, tools and settings.
+Same Claude Code 2.1.331 catalogue, compared with [upstream 0d87972a](https://github.com/Piebald-AI/tweakcc/tree/0d87972ac8a58bea313d9d55a2dbfb602636cf2d). Counts describe source inventory; active prompts depend on model, tools and settings.
 
 <!-- coverage:end -->
 
-Refresh this table from a checkout with `git fetch upstream main`, then `node tools/readmeStats.mjs 2.1.330 --write`. The command requires the same Claude Code catalogue version on both sides.
+Refresh this table from a checkout with `git fetch upstream main`, then `node tools/readmeStats.mjs 2.1.332 --write`. When upstream has no catalogue for that version yet, it compares the newest one both sides have.
 
 ## Prompt editing
 

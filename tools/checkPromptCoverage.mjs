@@ -33,7 +33,7 @@
 //
 // Usage:
 //   node tools/checkPromptCoverage.mjs <ours.json> <reference.json> <pristine cli.js>
-//     [--allowlist <file>]
+//     [--allowlist <file>] [--older-reference]
 // Exit 0 = no gap.
 
 import fs from 'node:fs';
@@ -138,7 +138,12 @@ export const coverageReport = (ours, reference, bundle) => {
   return { missing, spanDiff, notOurs, unprobeable };
 };
 
-export const applyAllowlist = (report, allowlist, reference) => {
+export const applyAllowlist = (
+  report,
+  allowlist,
+  reference,
+  { olderReference = false } = {}
+) => {
   const referenceIds = new Set(reference.map(p => p.id).filter(Boolean));
   const state = new Map();
   for (const m of report.missing) state.set(m.id, 'missing');
@@ -147,17 +152,21 @@ export const applyAllowlist = (report, allowlist, reference) => {
   const missing = report.missing.filter(m => !allowlist[m.id]);
   const allowlisted = report.missing.filter(m => allowlist[m.id]);
   const stale = [];
+  const held = [];
   for (const id of Object.keys(allowlist)) {
     if (!referenceIds.has(id)) stale.push({ id, why: 'not in the reference' });
-    else if (state.get(id) !== 'missing') {
+    else if (olderReference && state.get(id) === 'not in the binary') {
+      held.push(id);
+    } else if (state.get(id) !== 'missing') {
       stale.push({ id, why: state.get(id) || 'catalogued by us' });
     }
   }
-  return { ...report, missing, allowlisted, stale };
+  return { ...report, missing, allowlisted, stale, held };
 };
 
 const main = () => {
-  const argv = process.argv.slice(2);
+  const olderReference = process.argv.includes('--older-reference');
+  const argv = process.argv.slice(2).filter(a => a !== '--older-reference');
   const alIdx = argv.indexOf('--allowlist');
   const allowlistPath = alIdx >= 0 ? argv[alIdx + 1] : DEFAULT_ALLOWLIST;
   const [oursPath, referencePath, bundlePath] = argv.filter(
@@ -174,7 +183,7 @@ const main = () => {
   const allowlist = fs.existsSync(allowlistPath)
     ? JSON.parse(fs.readFileSync(allowlistPath, 'utf8'))
     : {};
-  const { missing, spanDiff, notOurs, unprobeable, allowlisted, stale } =
+  const { missing, spanDiff, notOurs, unprobeable, allowlisted, stale, held } =
     applyAllowlist(
       coverageReport(
         load(oursPath),
@@ -182,8 +191,14 @@ const main = () => {
         fs.readFileSync(bundlePath, 'utf8')
       ),
       allowlist,
-      reference
+      reference,
+      { olderReference }
     );
+  for (const id of held) {
+    console.log(
+      `  held allowlist row ${id}: its reference text is not in this newer binary; rechecked once the reference catches up`
+    );
+  }
   for (const s of stale) {
     console.log(`  STALE allowlist row ${s.id}: ${s.why}`);
   }

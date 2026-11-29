@@ -533,6 +533,15 @@ const skipReason = !ENABLED
         'TWEAKCC_BUN_PATH to its binary'
       : null;
 
+describe.runIf(ENABLED && skipReason !== null)(
+  'pristine gate prerequisites',
+  () => {
+    it('has everything the gate needs', () => {
+      expect.fail(skipReason ?? '');
+    });
+  }
+);
+
 describe.skipIf(skipReason !== null)('every patch vs. pristine cli.js', () => {
   const outcomes = new Map<PatchId, PatchOutcome>();
   let scratch = '';

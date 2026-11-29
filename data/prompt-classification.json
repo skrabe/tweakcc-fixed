@@ -169338,10 +169338,30 @@
     "desc": "/mcp reconnect result when the server reconnected."
   },
   "8957bb197e5b15b6f4a7b9b6fcfc7fb1f445b463": { "facing": "ui" },
-  "9fcfeb049ac2a7ac0ceb50cd885da0232d00a699": { "facing": "ui" },
-  "2869eb3be9d44ee1e44deb7d771fbcfd6719e8cb": { "facing": "ui" },
-  "0939dbdd79092e25577f7a5e2f1e7eeefe8029f9": { "facing": "ui" },
-  "3d4c573308dbed4441bc7c7ff5707b3df0aed0e0": { "facing": "ui" },
+  "9fcfeb049ac2a7ac0ceb50cd885da0232d00a699": {
+    "facing": "model",
+    "id": "slash-command-model-remote-picker-local-only",
+    "name": "Slash Command: /model — picker shows local options in cloud session",
+    "desc": "Tells the model the /model picker lists only local options in a cloud session and that a model name can be passed instead."
+  },
+  "2869eb3be9d44ee1e44deb7d771fbcfd6719e8cb": {
+    "facing": "model",
+    "id": "slash-command-model-remote-list-load-failed",
+    "name": "Slash Command: /model — cloud session model list failed to load",
+    "desc": "Tells the model the model list could not be loaded from the cloud session and that a model name can be passed instead."
+  },
+  "0939dbdd79092e25577f7a5e2f1e7eeefe8029f9": {
+    "facing": "model",
+    "id": "slash-command-model-remote-list-paused",
+    "name": "Slash Command: /model — no model list while cloud session is paused",
+    "desc": "Tells the model no model list is available while the cloud session is paused and that a model name can be passed instead."
+  },
+  "3d4c573308dbed4441bc7c7ff5707b3df0aed0e0": {
+    "facing": "model",
+    "id": "slash-command-model-remote-list-wait-stopped",
+    "name": "Slash Command: /model — stopped waiting for cloud session model list",
+    "desc": "Tells the model the user stopped waiting for the cloud session's model list and can rerun /model or pass a model name."
+  },
   "ca0cac2971e6b9861b179f19a981aed191128610": { "facing": "ui" },
   "1c0e9276655de28414241f40351f7f29e00b8b09": {
     "facing": "model",
