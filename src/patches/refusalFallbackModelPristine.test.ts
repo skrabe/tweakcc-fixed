@@ -36,6 +36,15 @@ const skipReason = !ENABLED
     ? NO_PRISTINE_CLI_JS
     : null;
 
+describe.runIf(ENABLED && skipReason !== null)(
+  'pristine gate prerequisites',
+  () => {
+    it('has everything the gate needs', () => {
+      expect.fail(skipReason ?? '');
+    });
+  }
+);
+
 /**
  * Lift `function NAME(...){...}` whole, by counting braces from its opening.
  * Minified names are reused from one module to the next, so given an `anchor`
@@ -188,7 +197,10 @@ type Scope = ((name: string) => unknown) & {
  * name the module neither declares nor imports from the bundle, and that is
  * not a global, is a stub returning nothing.
  */
-const bundleScopes = (src: string): ((header: string) => Scope) => {
+const bundleScopes = (
+  src: string,
+  overrides: Record<string, Record<string, unknown>> = {}
+): ((header: string) => Scope) => {
   const scopes = new Map<string, Scope>();
   const headerOf = (path: string): string | undefined => {
     const at = src.indexOf(`:${path}@@*/`);
@@ -203,6 +215,8 @@ const bundleScopes = (src: string): ((header: string) => Scope) => {
     const values = new Map<string, unknown>();
     const stub = () => undefined;
     const resolve = (key: string): unknown => {
+      if (Object.hasOwn(overrides[header] ?? {}, key))
+        return overrides[header]![key];
       const code = declared.get(key);
       if (code !== undefined) {
         return new Function('scope', `with (scope) { return ${code}; }`)(scope);
@@ -216,7 +230,10 @@ const bundleScopes = (src: string): ((header: string) => Scope) => {
       {
         has: (_, key) =>
           typeof key === 'string' &&
-          (declared.has(key) || imported.has(key) || !(key in globalThis)),
+          (declared.has(key) ||
+            imported.has(key) ||
+            Object.hasOwn(overrides[header] ?? {}, key) ||
+            !(key in globalThis)),
         get: (_, key) => {
           if (typeof key !== 'string') return undefined;
           if (!values.has(key)) values.set(key, resolve(key));
@@ -247,6 +264,7 @@ interface RoutingSites {
   supplier: string;
   supplierModule: string;
   wrapper?: string;
+  servedTable?: string;
 }
 
 const routingSites = (src: string): RoutingSites => {
@@ -260,21 +278,42 @@ const routingSites = (src: string): RoutingSites => {
     supplier: supplier.name,
     supplierModule: moduleHeaderAt(src, supplier.index),
     wrapper: supplier.wrapper?.name,
+    servedTable: supplier.wrapper?.servedTable,
   };
 };
+
+type Routes = Record<string, string | string[]>;
 
 type Router = (
   flagged: string,
   category: string,
-  usable?: (model: string) => boolean
+  usable?: (model: string) => boolean,
+  served?: Routes
 ) => RefusalResult;
+
+/**
+ * The served table stands in as the table the served model catalogue sends,
+ * as given: the real one reads the session's model catalogue, which a test has
+ * none of, and what is under test is the patch's merge over its answer.
+ */
+const servedStandIns = (sites: RoutingSites): Record<string, unknown> =>
+  sites.servedTable
+    ? {
+        [sites.servedTable]: (
+          _canonical: string,
+          served: Routes | undefined
+        ) => (served === undefined ? undefined : { ...served }),
+      }
+    : {};
 
 /**
  * The bundle's routing as the main loop calls it: the supplier's routes as the
  * override, and a resolver standing for "can this session use that model".
  */
 const routerOf = (src: string, sites: RoutingSites): Router => {
-  const scopeOf = bundleScopes(src);
+  const scopeOf = bundleScopes(src, {
+    [sites.supplierModule]: servedStandIns(sites),
+  });
   const walkerScope = scopeOf(sites.walkerModule);
   const supplierScope = scopeOf(sites.supplierModule);
   const walk = walkerScope(sites.walker) as (
@@ -283,7 +322,7 @@ const routerOf = (src: string, sites: RoutingSites): Router => {
   const supply = sites.wrapper
     ? (supplierScope(sites.wrapper) as (e: Record<string, unknown>) => unknown)
     : (supplierScope(sites.supplier) as () => unknown);
-  return (flagged, category, usable = model => !REJECTED.has(model)) =>
+  return (flagged, category, usable = model => !REJECTED.has(model), served) =>
     walk({
       originalModelCanonical: flagged,
       apiRefusalCategory: category,
@@ -292,7 +331,7 @@ const routerOf = (src: string, sites: RoutingSites): Router => {
       resolveTarget: (model: string) => (usable(model) ? model : undefined),
       routesOverride: supply({
         canonical: flagged,
-        servedRefusalRoutes: undefined,
+        servedRefusalRoutes: served,
       }),
     });
 };
@@ -406,6 +445,64 @@ describe.skipIf(skipReason !== null)('refusal routing, executed', () => {
       }
     }
     expect(compared).toBeGreaterThan(0);
+  });
+
+  it('keeps the catch-all for every category the configuration leaves out', () => {
+    const key = 'CLAUDE_CODE_REFUSAL_FALLBACK_CATCH_ALL';
+    const before = process.env[key];
+    process.env[key] = '1';
+    try {
+      const configured = categories[0]!;
+      const patched = patchedWith({ [configured]: 'claude-user-choice' });
+      let caught = 0;
+      for (const flagged of FLAGGED) {
+        for (const category of [...categories, 'nosuch']) {
+          if (category === configured) continue;
+          const want = stock(flagged, category);
+          if (want.matched === 'catch_all') caught++;
+          expect(patched(flagged, category), `${flagged} ${category}`).toEqual(
+            want
+          );
+        }
+      }
+      expect(caught).toBeGreaterThan(0);
+    } finally {
+      if (before === undefined) delete process.env[key];
+      else process.env[key] = before;
+    }
+  });
+
+  it('merges configured routes over a served table and leaves its other routes alone', () => {
+    expect(
+      sites.wrapper,
+      'served routes pass through the 2.1.328+ override wrapper'
+    ).toBeDefined();
+    const usable = (model: string) => !REJECTED.has(model);
+    const flagged = FLAGGED.find(f => stockRouted(f).length > 0)!;
+    const category = stockRouted(flagged)[0]!;
+    const want = 'claude-served-choice';
+    expect(pick(stock(flagged, category))).not.toEqual({
+      matched: 'category',
+      model: want,
+    });
+    const served = { [category]: want };
+    const withServed = stock(flagged, category, usable, served);
+    expect(pick(withServed)).toEqual({ matched: 'category', model: want });
+    const other = categories.find(c => c !== category);
+    if (other) {
+      const patched = patchedWith({ [other]: 'claude-user-choice' });
+      expect(pick(patched(flagged, category, usable, served))).toEqual(
+        pick(withServed)
+      );
+    }
+    const onTop = patchedWith({ [category]: 'claude-user-choice' });
+    expect(pick(onTop(flagged, category, usable, served))).toEqual({
+      matched: 'category',
+      model: 'claude-user-choice',
+    });
+    expect(
+      pick(onTop(flagged, category, m => m !== 'claude-user-choice', served))
+    ).toEqual(pick(withServed));
   });
 });
 
