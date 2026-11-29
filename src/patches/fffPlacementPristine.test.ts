@@ -51,13 +51,23 @@ describe.skipIf(!pristinePath)(
       });
       const composer = original.slice(start, node.end);
       const header =
-        /function ([$\w]+)\(([$\w]+),([$\w]+),([$\w]+)\)\{let ([$\w]+)=\[([$\w]+)\(/.exec(
+        /function ([$\w]+)\(([$\w,]+)\)\{let ([$\w]+)=\[([$\w]+)\(/.exec(
           composer
         )!;
       expect(header).not.toBeNull();
+      const flagCount = header[2].split(',').length - 1;
+      const flagSets: boolean[][] = Array.from(
+        { length: 2 ** flagCount },
+        (_, n) => Array.from({ length: flagCount }, (_, i) => !!(n & (1 << i)))
+      );
+      const version = /\/\/ Version: (\d+\.\d+\.\d+)/.exec(original)?.[1];
+      expect(version, 'the bundle names its version').toBeDefined();
       const catalog = JSON.parse(
         readFileSync(
-          new URL('../../data/prompts/prompts-2.1.317.json', import.meta.url),
+          new URL(
+            `../../data/prompts/prompts-${version}.json`,
+            import.meta.url
+          ),
           'utf8'
         )
       ) as {
@@ -68,37 +78,54 @@ describe.skipIf(!pristinePath)(
         'system-prompt-claude-code-cli-availability',
         'system-prompt-fast-mode-environment-note',
       ]) {
-        const fragment = JSON.stringify(
-          catalog.prompts.find(prompt => prompt.id === id)!.pieces[0]
-        );
-        expect(blank).toContain(fragment);
-        blank = blank.replace(fragment, '""');
+        const { pieces } = catalog.prompts.find(prompt => prompt.id === id)!;
+        const open = blank.indexOf(pieces[0]);
+        expect(open).toBeGreaterThan(0);
+        const last = pieces[pieces.length - 1];
+        const close = blank.indexOf(last, open) + last.length;
+        expect(close).toBeGreaterThanOrEqual(open + pieces[0].length);
+        expect(blank[open - 1]).toBe(blank[close]);
+        blank = blank.slice(0, open - 1) + '""' + blank.slice(close + 1);
       }
       const declaration = `var ${site[1]}="# Environment";`;
+      const freeNames: string[] = [];
       const make = (source: string, roster: string) =>
         new Function(
           site[2],
-          header[6],
+          header[4],
+          ...freeNames,
           declaration + source + `;return ${header[1]};`
         )(
           (parts: string[]) => parts.map(part => ' - ' + part),
-          () => roster
-        ) as (models: unknown[], fast: boolean, lean: boolean) => string;
+          () => roster,
+          ...freeNames.map(() => () => '')
+        ) as (models: unknown[], ...flags: boolean[]) => string;
+      for (const flags of flagSets) {
+        for (;;) {
+          try {
+            make(composer, '')([], ...flags);
+            break;
+          } catch (error) {
+            const name = /^([$\w]+) is not defined$/.exec(
+              (error as Error).message
+            )?.[1];
+            if (!(error instanceof ReferenceError) || !name) throw error;
+            freeNames.push(name);
+          }
+        }
+      }
       const patchedBlank = writeEmptyEnvironment(declaration + blank)!;
       expect(patchedBlank).not.toBeNull();
-      expect(make(blank, '')([], false, false)).toBe(
-        '# Environment\n - \n - \n - '
+      expect(make(blank, '')([], ...flagSets[0])).toMatch(
+        /^# Environment(\n - )+$/
       );
-      expect(make(patchedBlank, '')([], false, false)).toBe('');
-      expect(make(patchedBlank, '')([], true, true)).toBe('');
-      for (const fast of [false, true]) {
-        for (const lean of [false, true]) {
-          for (const source of [composer, blank]) {
-            const patched = writeEmptyEnvironment(declaration + source)!;
-            expect(make(patched, 'Real model roster.')([], fast, lean)).toBe(
-              make(source, 'Real model roster.')([], fast, lean)
-            );
-          }
+      for (const flags of flagSets) {
+        expect(make(patchedBlank, '')([], ...flags)).toBe('');
+        for (const source of [composer, blank]) {
+          const patched = writeEmptyEnvironment(declaration + source)!;
+          expect(make(patched, 'Real model roster.')([], ...flags)).toBe(
+            make(source, 'Real model roster.')([], ...flags)
+          );
         }
       }
     });
