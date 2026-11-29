@@ -2614,40 +2614,6 @@ const NEW_PROMPT_ASSIGNMENTS = [
   },
   // 2.1.169
   {
-    // 2.1.169 grew the /schedule prompt from 15 interpolation sites to 34, which
-    // dropped it below the fuzzy-match threshold so it extracts anonymous and the
-    // opus-4-8/4-7 override stops binding. The 34 sites still dedupe to the SAME
-    // 15 underlying identifiers (identifierMap is keyed by unique-identifier index
-    // 0–14, not by site), and every index keeps its .168 first-appearance order
-    // and meaning (0 one-off gate … 7 NEW_ENVIRONMENT_OBJECT with .name/.environment_id
-    // … 8 USER_TIMEZONE … 14 USER_REQUEST at the closing "The user said:"). So the
-    // .168 identifierMap carries over verbatim — the override's ${VAR}s re-bind 1:1.
-    matcher: t =>
-      t.includes('# Schedule Cloud Agents') &&
-      t.includes('each routine spawns a fully isolated cloud session'),
-    name: 'Agent Prompt: /schedule slash command',
-    id: 'agent-prompt-schedule-slash-command',
-    description:
-      'Guides the user through scheduling, updating, listing, or running remote Claude Code agents on cron triggers via the Anthropic cloud API',
-    identifierMap: {
-      0: 'ONE_OFF_ENABLED_FN',
-      1: 'ASK_USER_QUESTION_TOOL_NAME',
-      2: 'ADDITIONAL_INFO_BLOCK',
-      3: 'REMOTE_TRIGGER_TOOL_NAME',
-      4: 'DEFAULT_GIT_REPO_URL',
-      5: 'MCP_CONNECTORS_LIST',
-      6: 'ENVIRONMENTS_LIST',
-      7: 'NEW_ENVIRONMENT_OBJECT',
-      8: 'USER_TIMEZONE',
-      9: 'NOW_LOCAL_TIME',
-      10: 'NOW_UTC_ISO',
-      11: 'IS_GITHUB_REMINDER_ENABLED',
-      12: 'IS_TRUTHY_FN',
-      13: 'CHECK_FEATURE_FLAG_FN',
-      14: 'USER_REQUEST',
-    },
-  },
-  {
     // 2.1.169 restructured "Communicating with the user" enough to drop below
     // the fuzzy-match threshold (it gained a `${cond?…:…}` conditional opener),
     // so it extracts anonymous and its opus-4-8 override stops binding. Re-pin
