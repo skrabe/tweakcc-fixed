@@ -91,11 +91,28 @@ describe('README statistics', () => {
     expect(fs.readFileSync(path.join(root, 'README.md'), 'utf8')).toBe(readme);
   });
 
-  it('rejects an older upstream catalogue without changing the README', () => {
+  it('compares the newest shared catalogue when upstream lacks the version', () => {
+    const { root, write, run } = fixture('2.1.316');
+    write(
+      'data/prompts/prompts-2.1.316.json',
+      JSON.stringify({ prompts: [{ id: 'a' }, { id: 'b' }] })
+    );
+    const result = run();
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stderr).toContain('comparing the newest shared one, 2.1.316');
+    const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+    expect(readme).toMatch(/Prompt sites \(CC 2\.1\.316\)\s*\|\s*2\s*\|\s*1/);
+    expect(readme).toContain('Same Claude Code 2.1.316 catalogue');
+  });
+
+  it('rejects when no catalogue is shared, without changing the README', () => {
     const { root, readme, run } = fixture('2.1.316');
+    fs.rmSync(path.join(root, 'data/prompts/prompts-2.1.316.json'));
     const result = run();
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('no exact Claude Code 2.1.317 catalogue');
+    expect(result.stderr).toContain(
+      'no Claude Code catalogue at or below 2.1.317'
+    );
     expect(fs.readFileSync(path.join(root, 'README.md'), 'utf8')).toBe(readme);
   });
 
