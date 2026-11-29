@@ -108977,5 +108977,25 @@
     "verdict": "pristine-keep",
     "version": "2.1.332",
     "why": "Strongest cut: none. It is a unique validation error naming a reserved key (tripwire). Keep."
+  },
+  "slash-command-model-remote-picker-local-only": {
+    "verdict": "pristine-keep",
+    "version": "2.1.332",
+    "why": "One-line status the model reads on the next turn: the picker showed only local options and a name can be passed. No guidance to cut; the /model sonnet example is the actionable part."
+  },
+  "slash-command-model-remote-list-load-failed": {
+    "verdict": "pristine-keep",
+    "version": "2.1.332",
+    "why": "One-line failure notice; tells the model the switch did not happen and how to name a model directly. Nothing redundant."
+  },
+  "slash-command-model-remote-list-paused": {
+    "verdict": "pristine-keep",
+    "version": "2.1.332",
+    "why": "One-line notice that a paused cloud session has no model list, with the direct-name fallback. Nothing redundant."
+  },
+  "slash-command-model-remote-list-wait-stopped": {
+    "verdict": "pristine-keep",
+    "version": "2.1.332",
+    "why": "One-line notice that the user stopped waiting, with the two ways forward. Distinct from slash-command-model-remote-wait-stopped, which is about a pending switch."
   }
 }
