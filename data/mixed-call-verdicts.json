@@ -1,6 +1,6 @@
 {
   "1834170eef726568": {
-    "at": 9130627,
+    "at": 11146496,
     "model": {
       "36365543cf9aa33bbfb83e4683a0f86dfef986f8": "Please convert the image to PNG, JPEG, GIF, or WebP.",
       "3b255a065730af835a090735b87f151460429ecd": "Unable to resize image — image processing is unavailable an…",
@@ -53,7 +53,7 @@
     ]
   },
   "184c92ea25e554fe": {
-    "at": 8512914,
+    "at": 7212226,
     "model": {
       "328c1476bf5771c999a32db85bfe0682ea229306": "${}: your organization's settings haven't been read, so it …",
       "411fcc65a6ad7ec7b5b6613a418b2c7e042bef87": "${}: your organization's managed settings disable marketpla…",
@@ -158,30 +158,8 @@
       }
     ]
   },
-  "1a6376c840e8faa3": {
-    "at": 9538225,
-    "model": {
-      "118dfafb40883886fe9220bfa0db380f0139486b": "${.plugin}: theme.set: a hook on theme.set changed this set…",
-      "32cf7a3ae5c8eff65b6ad57bec62d17c301c88e1": "${}: theme.set: ${}: ${}",
-      "a2f7950a464e19973705c363855a7bad89485799": "${}: theme.set: ${} is too big: at most ${.most} bytes, so …",
-      "bdbaf82de073cb8fee110b5d19627f63b7e44d9a": "${}: ${} isn't read, so nothing was set: a theme's file is …",
-      "cfbba2f2d6138baa26e3d45dd7ae300581b33643": "${}: theme.set: ${} has a second name (a hard link), so it …"
-    },
-    "position": 0,
-    "reviews": [
-      {
-        "arms": {
-          "3e3f3d5a1dc86e09c06c5ab66bb5e126f1b41d83": {
-            "facing": "internal",
-            "preview": "${}: ${.plugin}, which drew ${.element}, is not loaded"
-          }
-        },
-        "why": "The theme.set refusals reject the mod call, which reaches the model through the watched-mod failure notice; the not-loaded error is thrown only in the button-press runner when the drawing mod is not loaded, where no loaded module exists and nothing is told to the model."
-      }
-    ]
-  },
   "1ab6b858df0df67b": {
-    "at": 9190812,
+    "at": 10518395,
     "model": {
       "2c851e4a4f5f3efac707c11a67d64f4eb18b171f": "materializeWorkTree: with fetchesFrom, the arguments must b…",
       "634181bb01bdecdb09efc1ea32cbd6708f19343d": "programs.buildInvocation must return the environment it was…",
@@ -201,7 +179,7 @@
     ]
   },
   "1cfeb6c389855f51": {
-    "at": 5085805,
+    "at": 5025791,
     "model": {
       "2e10438c670417570bb0f36ff7744be7820d76f5": "the ui.resolve answer is a Proxy or a vm context; a table o…",
       "457d58ee991911a2c00e40fbbf077682509fea8d": "${}: no ${} handler",
@@ -254,7 +232,7 @@
     ]
   },
   "2559f29cbaea0b34": {
-    "at": 36449650,
+    "at": 37858830,
     "model": {
       "a4e55f980ce82f53a33a4f46c781ab5650b9f92d": "${} In this session WebFetch gets pages only through the fe…"
     },
@@ -300,7 +278,7 @@
     ]
   },
   "2aeab1f7fabdfa2b": {
-    "at": 43574864,
+    "at": 43600352,
     "model": {
       "aa8ddc31c762c36fa312f835db53db3137533aff": "\"${()}\" was disabled while reconnecting",
       "c3941c5edd965b204032584d8c9b912be6335a97": "\"${()}\" was disabled while enabling"
@@ -352,7 +330,7 @@
     ]
   },
   "2b857ad0c23c5c47": {
-    "at": 4376112,
+    "at": 4313942,
     "model": {
       "5a927d72e7462580f5996a5eccb4f6fcde4cfc52": "Cloud sessions need a claude.ai login, and Claude Code does…",
       "fd91644d45b6eb66c5fe4ae3434e327a9ca5dd58": "Nothing was sent: this cloud session was opened with your C…"
@@ -379,8 +357,174 @@
       }
     ]
   },
+  "2d2b8c031b02c9e8": {
+    "at": 15218134,
+    "model": {
+      "e84f339ed9fc38e065f4a7b290dd0fc0e4dc3a48": "Run claude --teleport ${} from a checkout of ${}.\nThis repo…",
+      "e8d9b2927892874272137a86bf7953956ecb0daa": "Your session has expired for the trusted-device check. Run …",
+      "f8759c894407922ff3520f697e5d4653980d2cea": "This session requires a trusted device, and it still refuse…"
+    },
+    "position": 0,
+    "reviews": [
+      {
+        "arms": {
+          "0983db4295825d00ad4f5c51378155fdb20b1c2f": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: ${} could not be checked for a junctio…"
+          },
+          "1080ae7dd618fc81de8ca5ad5805c8af605a84df": {
+            "facing": "internal",
+            "preview": "Invalid branch name from cloud session: ${}"
+          },
+          "20f7c5451a6c9858d7714c782ca771cbd9d53ade": {
+            "facing": "ui",
+            "preview": "Your changes were stashed (\\`git stash list\\` shows them), …"
+          },
+          "4e8107aa68ecffbce2c100f8926e208608d9f7f5": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: ${} exists, so another git process may…"
+          },
+          "522a0bd51ffcff92601b47b2454d3b057b9c40b9": {
+            "facing": "ui",
+            "preview": "The stash did not finish, so /teleport stopped. Your change…"
+          },
+          "59c46364d5d11c6532261ac051c9e9d3c25a7642": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: \"${}\" is now a folder in place of a tr…"
+          },
+          "5b4a88955e09ac7aad90e32a221e4e9b5b5d58c5": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: ${} (or a folder on the way to it) is …"
+          },
+          "5ebd07d95babbcd7e4ff365ff0c0957ec376539d": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: ${((),200)} is no longer the plain fol…"
+          },
+          "63bc6fc9db9d2cb8891fd7ae609979f0b66b754b": {
+            "facing": "ui",
+            "preview": "The stash did not finish, and ${} If this stash's entry is …"
+          },
+          "6738c1196de8891de3051ff4a69f92830a0ad8be": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: \"${}\" and ${} other ${(,\"path\")} are n…"
+          },
+          "7e1c78fc261b67812dfa33514766d10a34ec0bc9": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: this checkout's index could not be loc…"
+          },
+          "8b912aab68f7a64dd49e60beb88afdbca2f34348": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: this checkout has a MERGE_AUTOSTASH re…"
+          },
+          "a2d459e26b66fd0dbfa8ab63394f008ce781372b": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: ${}: the same file also stands under a…"
+          },
+          "a77b0bb7f309afcd95336901c3d7fd1254b44fb1": {
+            "facing": "ui",
+            "preview": "Your changes were stashed, but ${}. Do that before anything…"
+          },
+          "b57f2b03a76252a303e37754a4898b200b868740": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: the stash works on a private copy of t…"
+          },
+          "c05a0daa3981f99fe15ec7f35d8ae462fe8c2a17": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: this checkout's .git/index is a link (…"
+          },
+          "d6a94046af4f555541f397471547b08fec348cc4": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: git could not read this checkout's ref…"
+          },
+          "dad00d92ebd56ddf57cb1cdd1157b97a37de2d74": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: ${} is a link, has a second name, is n…"
+          },
+          "e0272c68806f15c40e0f241f80990e1718b5339f": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: this checkout's index could not be cop…"
+          },
+          "e105a502014ce6500905d7b4d83e27efdfb9f9e9": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: ${} is a link, could not be read, is n…"
+          },
+          "e497c99e7615d76d2a44fd2c7183b6486907b5c7": {
+            "facing": "ui",
+            "preview": "Your changes were stashed, but ${} ${} Then run /teleport a…"
+          },
+          "e69d873aad8f0d892777b9dd6c047f349d7ff3e6": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: refs/stash is set, but git lists no st…"
+          },
+          "f4078253a20960c13c879ff40c11843bd5b38917": {
+            "facing": "ui",
+            "preview": "Nothing was stashed: git could not say whether this checkou…"
+          },
+          "fc0ee9243988b55b342a5f324ada5872d77f639f": {
+            "facing": "ui",
+            "preview": "You have uncommitted changes. Commit or stash them before u…"
+          },
+          "fd78bed6e6853783a85d93fe3193e0883a3f1550": {
+            "facing": "ui",
+            "preview": "Could not verify this checkout's git repository: ${} has no…"
+          }
+        },
+        "why": "These arms reach only the terminal: the stash refusals come from lFs's helpers, whose only caller K @39123593 shows the error in the stash dialog; Bzn and the invalid-branch error go to Wzn, whose branchError is shown as a system notice (xns); the uncommitted-changes error is from the CLI --teleport path (_pl in f2); the model arms are Ost errors that /teleport hands to onDone as local_command output."
+      },
+      {
+        "arms": {
+          "e8d9b2927892874272137a86bf7953956ecb0daa": {
+            "facing": "model",
+            "preview": "Your session has expired for the trusted-device check. Run …"
+          },
+          "f8759c894407922ff3520f697e5d4653980d2cea": {
+            "facing": "model",
+            "preview": "This session requires a trusted device, and it still refuse…"
+          }
+        },
+        "why": "The trusted-device and expired-session errors are thrown inside the session fetch that /teleport runs, and /teleport hands that error to its completion callback as local command output the model reads; the ui arms of the same error class are thrown on paths rendered only as terminal notices."
+      }
+    ]
+  },
+  "31b0000ccd5e2c74": {
+    "at": 30159390,
+    "model": {
+      "07fdd734318c9729a244a053a1d7098baf903c41": "Couldn't save your answer, so nothing changed",
+      "111037872a9107af97054cf91e7a47babe4783e7": "Cloud settings forwarding isn't available right now, so not…",
+      "3216eee5a2e524ec024fccc066317de4b34030fc": "Couldn't turn on fast mode: the model changed while PreMode…"
+    },
+    "position": 0,
+    "reviews": [
+      {
+        "arms": {
+          "45246b897bffae666b292d32e8f4811a1b023aad": {
+            "facing": "ui",
+            "preview": "Turn this on from the /config panel, which shows what will …"
+          }
+        },
+        "why": "Fr errors returned from /config row onChange handlers. The model arms are reached through /config key=value (yo, 22878843), which lets consent-gated rows through only when they withdraw. \"Turn this on from the /config panel…\" is the remoteHomeSettings onChange(true) refusal (22858739). key=value refuses to enable a consent-gated row before calling onChange, so only the interactive panel can show it."
+      },
+      {
+        "arms": {
+          "07fdd734318c9729a244a053a1d7098baf903c41": {
+            "facing": "model",
+            "preview": "Couldn't save your answer, so nothing changed"
+          },
+          "111037872a9107af97054cf91e7a47babe4783e7": {
+            "facing": "model",
+            "preview": "Cloud settings forwarding isn't available right now, so not…"
+          },
+          "3216eee5a2e524ec024fccc066317de4b34030fc": {
+            "facing": "model",
+            "preview": "Couldn't turn on fast mode: the model changed while PreMode…"
+          }
+        },
+        "why": "The three new arms are Pr errors returned from /config row onChange handlers (@28816045, @28816610, @28819226) that /config key=value reports to the model, while the ui arm is the remoteHomeSettings refusal only the interactive panel can show."
+      }
+    ]
+  },
   "3616277fa46d12a9": {
-    "at": 27862043,
+    "at": 30165748,
     "model": {
       "64db84ed7b3640470ebaf9873eaae4f35526c6f5": "a plugin's hook changed the value; this command writes only…"
     },
@@ -461,7 +605,7 @@
     ]
   },
   "464c8185442cc251": {
-    "at": 14467583,
+    "at": 17065595,
     "model": {
       "3716a3ddd4f08822728a7148ec941f50424cb5b4": "Shell command permission check failed for pattern \"${}\" (de…",
       "66630a9c0f4453b5ae1ad8012f77ad0950586706": "This skill, command or hook and the arguments filled into i…",
@@ -512,7 +656,7 @@
     ]
   },
   "4945e29d37be7707": {
-    "at": 56649398,
+    "at": 63351383,
     "model": {
       "4e2489b5b3422dfcf225949621035467add27548": "Didn't install the Claude Code extension in ${}${?` because…",
       "b6a09daf7ed1aae6591b346cdd1c53554d966788": "Installed the Claude Code extension in ${}.",
@@ -1264,7 +1408,7 @@
     ]
   },
   "5697ba7394890e14": {
-    "at": 9712869,
+    "at": 10507224,
     "model": {
       "10bf1ed6b9dc1309ee7a81aa514d319cfa2f6eb1": "Refusing to use ${} as an isolation worktree: ${}, so its g…",
       "2933d9a02ec174d58c01aed729294b37df40b94e": "Refusing to use ${} as an isolation worktree: it contains t…",
@@ -1356,7 +1500,7 @@
     ]
   },
   "577bf1bae971f8d8": {
-    "at": 1802142,
+    "at": 1778459,
     "model": {
       "1dd83f7ce2a213aeabf07ac524e853a5a16006cc": "Write to ${} failed (${()??}); ${()}. The new content was p…",
       "a4713f7872527f4cfbc550fa7ca2eb92f93e11b7": "Write verification failed: ${} does not hold what was writt…",
@@ -1961,7 +2105,7 @@
     ]
   },
   "637731cbe95d67d6": {
-    "at": 7076880,
+    "at": 7265895,
     "model": {
       "04a82211538dc20718c861dacce77abaf2d9c6dd": "output is an unregistered symlink outside any tasks directo…",
       "1b965aac614f85032e0747460cdc1a24119b35ab": "open refused a swapped leaf (${})",
@@ -2006,7 +2150,7 @@
     ]
   },
   "6dd9c1379470a268": {
-    "at": 8641805,
+    "at": 10907649,
     "model": {
       "2526db49df2ff951b7591e56488bd82972014657": "[Tasks] Failed to update task ${}: ${.error.code}",
       "2e2e5e8fa3bd6e983e875ded0ee8f4fa0282bb84": "[Tasks] Failed to create task ${}: ${.error.code}",
@@ -2042,139 +2186,8 @@
       }
     ]
   },
-  "750bf52d9332d73f": {
-    "at": 13672274,
-    "model": {
-      "0a5df7a956c119451d366f062e22b0b68d631b1b": "Couldn't check the session's repository",
-      "e784ae37d0fdf9aaf037865fde8440c0e2bd4b61": "Couldn't check out branch '${}': ${.stderr}",
-      "e84f339ed9fc38e065f4a7b290dd0fc0e4dc3a48": "Run claude --teleport ${} from a checkout of ${}.\nThis repo…",
-      "e8d9b2927892874272137a86bf7953956ecb0daa": "Your session has expired for the trusted-device check. Run …",
-      "f8759c894407922ff3520f697e5d4653980d2cea": "This session requires a trusted device, and it still refuse…"
-    },
-    "position": 0,
-    "reviews": [
-      {
-        "arms": {
-          "0983db4295825d00ad4f5c51378155fdb20b1c2f": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: ${} could not be checked for a junctio…"
-          },
-          "1080ae7dd618fc81de8ca5ad5805c8af605a84df": {
-            "facing": "internal",
-            "preview": "Invalid branch name from cloud session: ${}"
-          },
-          "20f7c5451a6c9858d7714c782ca771cbd9d53ade": {
-            "facing": "ui",
-            "preview": "Your changes were stashed (\\`git stash list\\` shows them), …"
-          },
-          "4e8107aa68ecffbce2c100f8926e208608d9f7f5": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: ${} exists, so another git process may…"
-          },
-          "522a0bd51ffcff92601b47b2454d3b057b9c40b9": {
-            "facing": "ui",
-            "preview": "The stash did not finish, so /teleport stopped. Your change…"
-          },
-          "59c46364d5d11c6532261ac051c9e9d3c25a7642": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: \"${}\" is now a folder in place of a tr…"
-          },
-          "5b4a88955e09ac7aad90e32a221e4e9b5b5d58c5": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: ${} (or a folder on the way to it) is …"
-          },
-          "5ebd07d95babbcd7e4ff365ff0c0957ec376539d": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: ${((),200)} is no longer the plain fol…"
-          },
-          "63bc6fc9db9d2cb8891fd7ae609979f0b66b754b": {
-            "facing": "ui",
-            "preview": "The stash did not finish, and ${} If this stash's entry is …"
-          },
-          "6738c1196de8891de3051ff4a69f92830a0ad8be": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: \"${}\" and ${} other ${(,\"path\")} are n…"
-          },
-          "7e1c78fc261b67812dfa33514766d10a34ec0bc9": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: this checkout's index could not be loc…"
-          },
-          "8b912aab68f7a64dd49e60beb88afdbca2f34348": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: this checkout has a MERGE_AUTOSTASH re…"
-          },
-          "a2d459e26b66fd0dbfa8ab63394f008ce781372b": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: ${}: the same file also stands under a…"
-          },
-          "a77b0bb7f309afcd95336901c3d7fd1254b44fb1": {
-            "facing": "ui",
-            "preview": "Your changes were stashed, but ${}. Do that before anything…"
-          },
-          "b57f2b03a76252a303e37754a4898b200b868740": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: the stash works on a private copy of t…"
-          },
-          "c05a0daa3981f99fe15ec7f35d8ae462fe8c2a17": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: this checkout's .git/index is a link (…"
-          },
-          "d6a94046af4f555541f397471547b08fec348cc4": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: git could not read this checkout's ref…"
-          },
-          "dad00d92ebd56ddf57cb1cdd1157b97a37de2d74": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: ${} is a link, has a second name, is n…"
-          },
-          "e0272c68806f15c40e0f241f80990e1718b5339f": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: this checkout's index could not be cop…"
-          },
-          "e105a502014ce6500905d7b4d83e27efdfb9f9e9": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: ${} is a link, could not be read, is n…"
-          },
-          "e497c99e7615d76d2a44fd2c7183b6486907b5c7": {
-            "facing": "ui",
-            "preview": "Your changes were stashed, but ${} ${} Then run /teleport a…"
-          },
-          "e69d873aad8f0d892777b9dd6c047f349d7ff3e6": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: refs/stash is set, but git lists no st…"
-          },
-          "f4078253a20960c13c879ff40c11843bd5b38917": {
-            "facing": "ui",
-            "preview": "Nothing was stashed: git could not say whether this checkou…"
-          },
-          "fc0ee9243988b55b342a5f324ada5872d77f639f": {
-            "facing": "ui",
-            "preview": "You have uncommitted changes. Commit or stash them before u…"
-          },
-          "fd78bed6e6853783a85d93fe3193e0883a3f1550": {
-            "facing": "ui",
-            "preview": "Could not verify this checkout's git repository: ${} has no…"
-          }
-        },
-        "why": "These arms reach only the terminal: the stash refusals come from lFs's helpers, whose only caller K @39123593 shows the error in the stash dialog; Bzn and the invalid-branch error go to Wzn, whose branchError is shown as a system notice (xns); the uncommitted-changes error is from the CLI --teleport path (_pl in f2); the model arms are Ost errors that /teleport hands to onDone as local_command output."
-      },
-      {
-        "arms": {
-          "e8d9b2927892874272137a86bf7953956ecb0daa": {
-            "facing": "model",
-            "preview": "Your session has expired for the trusted-device check. Run …"
-          },
-          "f8759c894407922ff3520f697e5d4653980d2cea": {
-            "facing": "model",
-            "preview": "This session requires a trusted device, and it still refuse…"
-          }
-        },
-        "why": "The trusted-device and expired-session errors are thrown inside the session fetch that /teleport runs, and /teleport hands that error to its completion callback as local command output the model reads; the ui arms of the same error class are thrown on paths rendered only as terminal notices."
-      }
-    ]
-  },
   "753d0182e17ce097": {
-    "at": 34493723,
+    "at": 35830700,
     "model": {
       "633626bacf103723a11dd5e9c380c2e0fb15c92d": "${} was added by a tool.list hook, and no tool.run or tool.…"
     },
@@ -2696,7 +2709,7 @@
     ]
   },
   "7b81c2f7c4284ddd": {
-    "at": 7098003,
+    "at": 5160605,
     "model": {
       "50b18f3d0c7081b82db61d4cc03f335c32f5b55a": "${} refused: the hooks worker is being replaced, and a hook…",
       "5442032d3a7267ff7defab34466429f92707f96a": "${()}: ended: a module of the hop is off in this session",
@@ -2737,26 +2750,8 @@
       }
     ]
   },
-  "81a09643e7142b1c": {
-    "at": 8978109,
-    "model": {
-      "c100be11eb431ed852cb854c845587f6841e2a1e": "Output does not match required schema: ${.message}"
-    },
-    "position": 0,
-    "reviews": [
-      {
-        "arms": {
-          "80f1bd92512bc6e94a5bd3e8b20af41361d69ea2": {
-            "facing": "internal",
-            "preview": "REPL mode's engine check failed (${}); REPL mode is ${?\"kep…"
-          }
-        },
-        "why": "A is the generic error class. The model arm 'Output does not match required schema' is thrown at 5894858 inside the StructuredOutput tool's call() (5892904, tool-throw [model] per trace), so it becomes an is_error tool_result. The internal arm is REPL mode's engine check in we @5897052: its message s is built there, passed to t(s,{level:'error'}) and the c() telemetry, then wrapped in a(new A(s,...)) for reporting only (traces show debug-log sinks only). Never returned to the model."
-      }
-    ]
-  },
   "844600da59503b79": {
-    "at": 37874679,
+    "at": 46498368,
     "model": {
       "a4adce9cebb33f8a9de8ba2cfd72cb5e2f384900": ". ${===\"subscription\"?\"The subscription\":\"This\"} went to th…"
     },
@@ -2773,81 +2768,8 @@
       }
     ]
   },
-  "86dcbe170fc5be8b": {
-    "at": 5990126,
-    "model": {
-      "08dc06b67f0cd39e0afc141c4579054ed2418233": "Server \"${.name}\" is the account memory server; its resourc…",
-      "2c14f5a68503d89ad10fa50b40eca8aea06cfbe9": "Server \"${.name}\" is the Artifacts MCP server; Claude Code …",
-      "2d56c187c1eda9fd0f4555ea7ecb62bac88a559c": "Server \"${.name}\" does not support resources",
-      "414ee3b562f22e1e4551ee93206c19a65cd4fdb4": "Server \"${.name}\" is not connected",
-      "aace96d60d9665d917a0df3ed14bd09941d9799b": "Claude Code doesn't read resources of server \"${.name}\" fro…"
-    },
-    "position": 0,
-    "reviews": [
-      {
-        "arms": {
-          "08dc06b67f0cd39e0afc141c4579054ed2418233": {
-            "facing": "model",
-            "preview": "Server \"${.name}\" is the account memory server; its resourc…"
-          },
-          "2d56c187c1eda9fd0f4555ea7ecb62bac88a559c": {
-            "facing": "model",
-            "preview": "Server \"${.name}\" does not support resources"
-          },
-          "414ee3b562f22e1e4551ee93206c19a65cd4fdb4": {
-            "facing": "model",
-            "preview": "Server \"${.name}\" is not connected"
-          }
-        },
-        "why": "R is the TelemetrySafeError class. 414ee3b5/2d56c187 are dCr (13341121) and 08dc06b6 is sDn (13341799), called from the ReadMcpResource/ListMcpResources tools' call() (18157287, 18161687), so they become tool errors. 92777172 is czn (13686852), thrown from Rlt (13694347, marketplace add) and gfs (13749072, refresh) when the session is diskless, reaching /plugin marketplace output like the carried marketplace-write model arms."
-      },
-      {
-        "arms": {
-          "2c14f5a68503d89ad10fa50b40eca8aea06cfbe9": {
-            "facing": "model",
-            "preview": "Server \"${.name}\" is the Artifacts MCP server; Claude Code …"
-          }
-        },
-        "why": "R is TelemetrySafeError. The new Artifacts-MCP arm is ERr @13066327, the same resource-refusal route as the carried 'Server ... does not support resources' and 'account memory server' arms (called from the ReadMcpResource/ListMcpResources tools' call()), so it becomes an is_error tool result. The internal arm remains the CCR listener log."
-      },
-      {
-        "arms": {
-          "04a9e276fef9f0ff9ef28f4ad594ce12403574da": {
-            "facing": "internal",
-            "preview": "${} may only contain letters, digits, hyphens, and undersco…"
-          },
-          "3f47541f0bf490bb1a6c31e464e1d46602a93e33": {
-            "facing": "internal",
-            "preview": "the early ask for a sender's address threw: ${()}"
-          },
-          "bcb21abef3e65b21981b266f2bac72fadc0dff74": {
-            "facing": "internal",
-            "preview": "it is interpolated into the claude.googleapis.com request p…"
-          }
-        },
-        "why": "R is the generic TelemetrySafeError. The model arms are the ReadMcpResource/ListMcpResources refusals thrown from the tools' call() and become is_error tool_results. The three internal arms never reach a tool call: Id @5850261 (the early sender-address ask, called from Lbs/V1i/K1i catch blocks) only passes the error to the logger, and un @5835586 validates ANTHROPIC_GOOGLE_CLOUD_* env values while tU @5856418 builds the API client, a startup/API-client failure shown to the user, not a tool result."
-      },
-      {
-        "arms": {
-          "7dec74ee46c148b2b679f460b219881fd15c5ac5": {
-            "facing": "internal",
-            "preview": "The tools-used header could not be built: ${(().name)??\"Err…"
-          },
-          "aace96d60d9665d917a0df3ed14bd09941d9799b": {
-            "facing": "model",
-            "preview": "Claude Code doesn't read resources of server \"${.name}\" fro…"
-          },
-          "b34fa3b3a5673a84165279ebfb81cea607293c8e": {
-            "facing": "internal",
-            "preview": "Could not compare a model request with what an http.fetch h…"
-          }
-        },
-        "why": "C is the TelemetrySafeError class. The new model arm (subagent/background resource refusal) is returned by rf @5855136 beside the carried 'account memory server' and 'Artifacts' refusals and thrown from the ReadMcpResource/ListMcpResources call() as an is_error tool_result. The two internal arms are built only to be logged: 'tools-used header could not be built' @5990133 and 'Could not compare a model request…' @5945912 (pm's catch) go to a() (the logError import from chunk-mddke2ke), never into a tool call."
-      }
-    ]
-  },
   "87a8c00e6388d228": {
-    "at": 10265988,
+    "at": 10322941,
     "model": {
       "139e9843a0e06c2b6cd859dc6c378cd7b2e7b484": "Refusing to send: cannot vet reply target",
       "243fec921ab88752b92b6d9d3cf06be0277bc7bf": "Refusing to send: reply target is a symlink",
@@ -2883,7 +2805,7 @@
     ]
   },
   "8f827ee62495860d": {
-    "at": 1909067,
+    "at": 4577292,
     "model": {
       "bff7b4b9c8104509a9db70486b3739cbad40d53a": "${}: ${} does not parse: ${()}",
       "c5c87c2402ee7c465a063d933adf69a1a2e80e50": "${}: ${} was not linked"
@@ -2975,7 +2897,7 @@
     ]
   },
   "9ffc9b979c85f9c0": {
-    "at": 43116523,
+    "at": 46638057,
     "model": {
       "13af6fd999593d8d98a8c63704948fb95f2cf236": "Send a message to Claude session ${.to}? It reaches the rec…",
       "8587a049c27a9956f9fe786512c31b1c21656a45": "Send a message to Remote Control session '${.displayName}'?…",
@@ -3006,7 +2928,7 @@
     ]
   },
   "a83389c41cca381b": {
-    "at": 20545736,
+    "at": 20635556,
     "model": {
       "18b06475c299682f97ba9393635c19203107b16a": "No view's shared state is held right now, so there is nothi…",
       "36283aeaa7c5b16a6e2df07dcee12015da2fcea4": "What these views shared is too large to return. If you need…",
@@ -3228,46 +3150,8 @@
       }
     ]
   },
-  "a8e46b44bacf3309": {
-    "at": 28843976,
-    "model": {
-      "07fdd734318c9729a244a053a1d7098baf903c41": "Couldn't save your answer, so nothing changed",
-      "111037872a9107af97054cf91e7a47babe4783e7": "Cloud settings forwarding isn't available right now, so not…",
-      "3216eee5a2e524ec024fccc066317de4b34030fc": "Couldn't turn on fast mode: the model changed while PreMode…",
-      "b2df612c060136e1104a771d54a431e2353ebef4": "needs usage-credits consent — run /model first"
-    },
-    "position": 0,
-    "reviews": [
-      {
-        "arms": {
-          "45246b897bffae666b292d32e8f4811a1b023aad": {
-            "facing": "ui",
-            "preview": "Turn this on from the /config panel, which shows what will …"
-          }
-        },
-        "why": "Fr errors returned from /config row onChange handlers. The model arms are reached through /config key=value (yo, 22878843), which lets consent-gated rows through only when they withdraw. \"Turn this on from the /config panel…\" is the remoteHomeSettings onChange(true) refusal (22858739). key=value refuses to enable a consent-gated row before calling onChange, so only the interactive panel can show it."
-      },
-      {
-        "arms": {
-          "07fdd734318c9729a244a053a1d7098baf903c41": {
-            "facing": "model",
-            "preview": "Couldn't save your answer, so nothing changed"
-          },
-          "111037872a9107af97054cf91e7a47babe4783e7": {
-            "facing": "model",
-            "preview": "Cloud settings forwarding isn't available right now, so not…"
-          },
-          "3216eee5a2e524ec024fccc066317de4b34030fc": {
-            "facing": "model",
-            "preview": "Couldn't turn on fast mode: the model changed while PreMode…"
-          }
-        },
-        "why": "The three new arms are Pr errors returned from /config row onChange handlers (@28816045, @28816610, @28819226) that /config key=value reports to the model, while the ui arm is the remoteHomeSettings refusal only the interactive panel can show."
-      }
-    ]
-  },
   "ace52307cc689fe8": {
-    "at": 37777251,
+    "at": 46388600,
     "model": {
       "031172f40b5ec3640210557d8e413ed1a10336e3": "read only:",
       "26b2a91412034b4b02339f5bd2b78232b908c884": "Required for action",
@@ -3446,7 +3330,7 @@
     ]
   },
   "b94b680491f0af80": {
-    "at": 12228697,
+    "at": 14964077,
     "model": {
       "24fd55c1988611762d73bc714a49bfbd8e7043a8": "on possibly-empty variable path${?\" inside command substitu…",
       "411b9185a638ef2ef5d11b0cec9b2b56c0996651": "not ruled out — some nested commands or function substituti…",
@@ -3531,7 +3415,7 @@
     ]
   },
   "bb36c0369890d716": {
-    "at": 38563274,
+    "at": 45467942,
     "model": {
       "04ed9cdebf63225471648e3fb9e649e9f71077b8": "doc_id is not accepted with db_op \"${}\"",
       "091973d54a26403f6cdb618938bde0301d7bb916": "\\`writes[${}].op\\` changed after this batch was approved — …",
@@ -3606,7 +3490,7 @@
     ]
   },
   "c5260bec43fe26fb": {
-    "at": 19855597,
+    "at": 22622727,
     "model": {
       "17f32d8c65b8d5662f712e54b17d69370ce32295": "the resumed live watch could not connect, so the earlier st…",
       "42891921cccc91964f42397ab18876f10ac00f4e": "the live connection kept failing and reconnecting has stopp…",
@@ -3626,7 +3510,7 @@
     ]
   },
   "c8d12b1e83cd2f75": {
-    "at": 15796785,
+    "at": 16156087,
     "model": {
       "65aef7197cd0b4f89d2c09f2aeca4b13788a9939": "Marketplace \"${}\" was not refreshed: ${(.status)??\"claude.a…",
       "aae1a4f28f93716ae1b4ce922d89ff6a208772c5": "Marketplace \"${}\" was not refreshed: this session can't sav…"
@@ -3676,52 +3560,8 @@
       }
     ]
   },
-  "ca115a964461db39": {
-    "at": 39534106,
-    "model": {
-      "00b8125ef2d179a6e7b08f707ccbc09bfacb78cc": "no row at ${} to place in",
-      "04e551dbe498e000b200185bdd8f57fd00b7855d": "no row at ${}",
-      "0c33128e9309bbefac165e23b953682b6efa445d": "workflow run ${this.runId} was restored from the journal on…",
-      "2261583c462885e7ce2a5319136e3598b05bfae8": "world full (${this.maxRows} rows) — a rule is probably putt…",
-      "30559ec01955da80083cc1404b6aaef9e6f54f4f": "atleast(N, pattern): N must be a non-negative integer",
-      "35069eec6ef02d04af7a471290cb11c26b6b9f3a": "a pattern must be a JSON object (nested objects as subsets,…",
-      "44125371e50c5a619d6f3c62684956f9b1536162": "a fact may not carry \\`${}\\` — the host sets it on the row",
-      "4edee5fb9a5da1f272fc000b43d5506285529f9f": "child workflow row landed at ${}, expected ${}",
-      "5b0ed091b2ac1a6dfbf0dfdc71cd302191636ab0": "row ${} is retracted; nothing can be placed inside it",
-      "6219e1265ca6fe60444f8606d0c9861fea40d455": "atleast(N, pattern) expects a non-negative integer",
-      "6b0a0e76ee8578bc3bef9205c052e340e8bd7764": "agent failed",
-      "8b86a30678c7e7ff7f4fa734b8c6b5613a48ea5f": "child workflow failed",
-      "a431013487fb61620917f65c5497b294f56f03d0": "v(name) expects a non-empty string",
-      "a50be4dd593ace1c6542621383c182bc8f690ae8": "agent produced no result (skipped, blocked, or gave up afte…",
-      "a8e7b6c3fc0fe168f293244da75adc47852654ef": "a fact must be an object with a non-empty string `topic`",
-      "b54f8ab28aaee15636305e8161916b6b838c9694": "workflow run ${this.runId} was killed",
-      "b5b0ade244f116900072ade6fd46915905a44fe3": "a run restored from the journal cannot be founded",
-      "c4a234b66d6a74ef169e77e96eb9a421a678e4ed": "founding row landed at ${}, expected ${this.scope}",
-      "ee8d2955093e7a757789c944a4216e0b4bd73d73": "workflow run ${this.runId} is not founded"
-    },
-    "position": 0,
-    "reviews": [
-      {
-        "arms": {
-          "2702e7c4de3cf627990763394e8a17dad5b7587c": {
-            "facing": "internal",
-            "preview": "Workflow aborted"
-          },
-          "7ad72a26e2f4aa73d7e756b55b4fa20416275508": {
-            "facing": "internal",
-            "preview": "restore() on a non-empty world"
-          },
-          "d77a74254784fb86c3df8e8a49cd0b98a1d25e5b": {
-            "facing": "internal",
-            "preview": "restore(): row ${.addr} out of order"
-          }
-        },
-        "why": "x is the generic TelemetrySafeError in the workflow v2 world/runtime. The model arms are rule, fact and agent failures that the workflow script awaits, and they come back in the run's result. \"Workflow aborted\" is thrown only on the kill signal (34152667 child retracted by kill, 34159869 awaited agent retracted with s.aborted), when the run is being killed and is reported as killed instead. The restore() arms are journal-restore invariants of world.restore (34144453)."
-      }
-    ]
-  },
   "d01be9f0786f5518": {
-    "at": 50680830,
+    "at": 56677882,
     "model": {
       "3180cff2ac4e0b0c160773d3696033b69b9d1e59": "Could not check this MCP server against your organization's…"
     },
@@ -3779,7 +3619,7 @@
     ]
   },
   "d9b2e737d0883337": {
-    "at": 8514920,
+    "at": 7214232,
     "model": {
       "02195b1aecb48e11e4fbb262e3fcd6832c08fc39": "every hop must satisfy the archive URL policy (${.replace(/…",
       "42ca58b6458d33e37febc8e583af71a0dd453ae0": "Plugin archive integrity check failed for ${}: expected sha…",
@@ -3822,10 +3662,6 @@
             "facing": "ui",
             "preview": "which could not be read as a directory (${??\"unknown error\"…"
           },
-          "3bd010b8d4d1ab25444aba7d2abc71e20bafa3d5": {
-            "facing": "ui",
-            "preview": "Plugin source command \\`${}\\` was killed by ${.signal} befo…"
-          },
           "3bf852ecbe2d8dcb5216c691ca7d2a1eb0f2a110": {
             "facing": "ui",
             "preview": "A top-level entry of the plugin directory its command produ…"
@@ -3838,14 +3674,6 @@
             "facing": "ui",
             "preview": "Plugin source command \\`${}\\` printed nothing; it must prin…"
           },
-          "8b4546bf68f3fec12de79b36544fceb505709b9a": {
-            "facing": "ui",
-            "preview": "Plugin source command \\`${}\\` did not finish within ${/1000…"
-          },
-          "9baf2ec559601bad7540e41c775ea855a6641405": {
-            "facing": "ui",
-            "preview": " and no error output."
-          },
           "a7baa9788cac020ec2e95e6a9206b586f41b869f": {
             "facing": "ui",
             "preview": "Plugin source command \\`${}\\` printed \\`${(,200)}\\`, which …"
@@ -3853,10 +3681,6 @@
           "a9be2a6e1d00f9f95dcc35fe0e8754a4d52128dd": {
             "facing": "ui",
             "preview": "Plugin source command \\`${}\\` could not be started: "
-          },
-          "e60eb91371f7fc31d25855b81bf154d48caac74c": {
-            "facing": "ui",
-            "preview": "Plugin source command \\`${}\\` exited with code ${.exitCode}"
           },
           "f74f252d9443a8aea3d76ae5b199642b8b487425": {
             "facing": "ui",
@@ -3881,7 +3705,7 @@
     ]
   },
   "e504fa7e5ff25693": {
-    "at": 7491798,
+    "at": 8497414,
     "model": {
       "003ddee10141938fcca2a7fcc69246f27d590df6": "windows.backend is 'mxc' but the probe failed: ${.message}",
       "076d7aa1216b6907da0f00137ad49e0e7172cabe": "srt-win profile: spawn failed: ${.message}",
@@ -4198,7 +4022,7 @@
     ]
   },
   "e6e1c1a8ed7c90dc": {
-    "at": 11749801,
+    "at": 12526901,
     "model": {
       "2b17877fb4833a341b8f7341dfeecb1fb1a83fe8": "Could not resolve ${} from the npm registry: the registry d…",
       "2e04840f8ee157b1e0aa9c35c62591b26c6eb0e4": "The npm package was not installed: ${}",
@@ -4225,7 +4049,7 @@
     ]
   },
   "e84d71000c81358c": {
-    "at": 8607145,
+    "at": 8499754,
     "model": {
       "0d24144c04f1079f76ee957be07d2ac61facfdb5": "sandbox: the task output directory chain under the temp roo…",
       "63e3b33526e050e829d55272796ec47fcc322d56": "Claude Code did not run this command: it could not look up …",
@@ -4301,259 +4125,8 @@
       }
     ]
   },
-  "f339e82454150149": {
-    "at": 24466232,
-    "model": {
-      "003c22f3e1c458335750a6491767122f73ec9860": "Call app_screenshot first — app_ax_find searches the elemen…",
-      "01c0e5d438ace6e6257137379183124892e39ebc": "\"${()}\" is granted at tier \"read\" — ",
-      "0237515380c84943aacaaab0dc43b3e79efffac0": "${(.reasonCode??\"canvas\",,,)}.",
-      "0244d4ff0fbf02abdbddb6c90d3412a8af44ea46": "window_id ${} no longer belongs to ${()}. Call app_list_win…",
-      "044942bd44166cb22af1e189beb2926fffa4f0b5": "${}: ${}. Keystrokes follow key focus, so the ",
-      "08d983245c37338cb0d8b2bae47155786346efb5": "Unknown app-scoped tool \"${}\".",
-      "0a12582be61d4dd5b27daaef2ae148d3fff903e1": "Text may not contain tab or newline characters while a save…",
-      "0a32f491e4a5a6a5b7adf501a4ed33c122f30870": "display-scope `scroll`, or scroll vertically and rely on th…",
-      "115bb1eeb1093b8359095f1d893d5bb9b8b5093e": "menu can open terminals and run programs. Left-click still …",
-      "134cc41c85dd74674f9d8b7b9ce660f676d9a4f2": "Typing into this window is not allowed: it is editing a pro…",
-      "13efa39768a9503bbca10ad0d1b7fad7754508e2": "The desktop shell is frontmost. Double-click, right-click, …",
-      "15f00557025e411ff978a3ec6e9db789330757ca": "scroll_amount must be a non-negative int",
-      "177ff01450c507454034c8315c02b44c15596466": "app cannot be used to inject text. Bring a tier-\"full\" app …",
-      "1c9f89a496b3427cf7f696ac6704a8820b5e4cd7": "Tool \"${}\" failed: ${()?():}",
-      "1ec8ed944396c48f09848585dabb82df813b0399": "Could not verify the click target — the Claude overlay inte…",
-      "2028bcc5aabff4e75a302023732c3db792645a84": "coordinate frame — take an app_screenshot of this window fi…",
-      "2114566d1e132184060605ca529a5b373f29f7d7": "Key \"${.chord}\" is not allowed while ${} — ",
-      "2188f2b964c49578b8f96ec308513b69a628938a": "element_index ${} is out of range (AX summary has ${.axSumm…",
-      "27d6ce02e91405e317d404e2838837b191957c16": "These coordinates are outside the visible screen, so the ta…",
-      "29f1b047343c10a1b442b7f9d20ab71b0c9e30b3": "repeat must be a positive integer",
-      "2a93f9f2452003d8aea65f346988125afa870d3e": "Could not verify keyboard focus for the key sequence \"${.ch…",
-      "2b029f9f9f40412bff8b91671f81d4150bbb57db": "scroll_amount exceeds maximum of 100",
-      "2c98ec5a98b9862f29d7e1043d3a14ec979e3027": "applications, which exceeds the ${()} grant.",
-      "2d1e18fc98acaf5e1d08fb241afa093317f5ef77": "app_menu cannot press Apple-menu items (Shut Down, Restart,…",
-      "2d8edae71cd5b1ad7bcbadfdc5e188168238176a": "mouse button already held, call left_mouse_up first",
-      "2f3e3b7683ebc9d79bbcef24e09fa08664b87680": "fail the same way until then.",
-      "2f5ba2ee243708cf0f928af6c63457135d97fc8a": "app_menu: provide exactly one of `path` (array of titles to…",
-      "3121fe0b1da83fedabeb4e872fcda19bf8f093b3": "A password field has secure input active; keyboard actions …",
-      "329b1752fc19b4c4159f923d54a32c1bf2c968a2": "${?`\"${()}\"`:\"a different focus state\"} only. Take a screen…",
-      "34366f896e5ac313a3b865f4bf7a07c5f2eda0c1": "app_menu cannot press Services items — they invoke other ",
-      "35aa22d2315c0f02bcfa91d7671557ebd2a11e7a": "name only, then press Return as a separate action.",
-      "3610bf79f87e9a83951921339306f24c57168421": "The screen is locked. app_screenshot continues to work in b…",
-      "3757c861299fdf55163276361ab8eac544de2217": "Click at these coordinates would land on \"${()}\", which is …",
-      "380c3c062ebd51e38406e2e6ca8130597f57b68e": "or continue with the app_* tools for the granted background…",
-      "3969222bce28457fe83a5c27b12e294b8bcab3cb": "Keyboard input is not allowed here: a file dialog is open a…",
-      "3981455c21eb1faa96f79580eeff13e3b7db3f22": "Call app_screenshot first — app_ax_find searches the elemen…",
-      "39fc10b923306f832fa62bcf2c0c541d78313d2a": "Alt+click or Alt+double-click on an item opens its Properti…",
-      "3a0078189d0e3375818439cc26491416ba7550fd": "region y1 must be greater than y0",
-      "3a316117663e7b4592dc422bc70548d7ba59b875": "Another Claude session is currently controlling window_id $…",
-      "3bfe59a6fb26faaf2311ed8366556c37a74f9123": "region percentages must be between 0 and 100",
-      "3c20107b608c6fd439cd1352c4c34fbfe51f652c": "The screen is locked. app_screenshot continues to work in b…",
-      "3f45820d034c5d243c7fdb79c8bf278b42e64c69": "element may have moved or been removed since the last captu…",
-      "402887e8933d520e03a707dabd6d33c24d67c1fb": " Use the Claude-in-Chrome MCP for browser interaction (tool…",
-      "419535763d198a1ab2bd63c969ef6216fb6c3984": "since your last one.",
-      "424238f5864a9e8aa7ed3fecbe2ebb904bb3d2c4": "delivered. Take a fresh app_screenshot to see what landed —…",
-      "453180d4263ddfa3776163c626de6a827cdb1c1d": "The user took over ${()??\"this app\"} ",
-      "4636898426bef07e33e91f40cc2657b2e3745b55": "region exceeds the coordinate frame (${}×${})",
-      "4673421406fadaaf2a049e2831b856a879d35ed2": "Cannot target the host application itself — the app-scoped …",
-      "469053afcf1328ed234ea1cd03d928537b55afb2": "app_scroll only supports vertical (dy). Horizontal scroll i…",
-      "47693fce59fd20bd0086600240ec959b371aeec2": "Right-clicks are not allowed inside a file dialog — its con…",
-      "4815eebba9e46a21a6c3f75f008cdac6d7ae11ce": "coordinate values are pixels in the latest app_screenshot's…",
-      "496b4b370ca7d49b1bc2588984fecaacd5b1d26f": "\"${}\" is a system key combo. The user has not granted the s…",
-      "49b763359e89f35eed5a303e376d288c233e8af2": "Right-clicks are not allowed inside a file dialog — its con…",
-      "49db0f33cd545005c12766fc46653a994d67f46d": "app_menu: `path` must be a non-empty array of strings.",
-      "4c886c270958245f1f6a4674f9a9f11de247c436": "The screen is locked. Background app tools are blocked unti…",
-      "4cccec51ebd845b836fb14b6f2f79f8179c3a36c": "Typing and keyboard shortcuts are disabled at this tier. ",
-      "4d4ef0dfea10253bec4414cdc5033c3a37097092": "Wait aborted (user interrupt).",
-      "4de84e62d20329b9f8df38622a6b268bc68ce12d": "\"${()}\" is not in the allowed applications and is ",
-      "4e462e69338d1dc2209a834abdac36a5084af30c": "clicks with modifier keys require tier \"full\" (they can Pas…",
-      "4f6f7cf3bc640248b19ce836345cd062c3c53684": "Could not verify which document this window is editing. Tak…",
-      "50b53f12ba9471db1116c520e6a90a2f309fd756": "No coordinate, element_index, or target given and no prior …",
-      "50edddfea51ea0864af750d43f5a49edfe215bef": "actions[${}].action must be one of: ${[...].join(\", \")}.",
-      "50fcbed52d9ccb4b328b6cc5b20ffe877af52e9b": "not implemented for the background AX path — use ",
-      "531aed01eb6781a17df70d9d299c3be573d377b7": "No monitor named \"${}\" is connected. Available monitors: ${…",
-      "53adeef9839e0f36c3d1687b22ffbd636de2c773": "which is granted at tier \"click\" — right-click, middle-clic…",
-      "54b0983ba30b945d059002d2f6b8ce17872da6d7": "Saving here is not allowed: the target ${} is a protected s…",
-      "578ee9afb1c4bd78e0ecc70868ba147d495cf3d4": "Typing this into the save sheet is not allowed: ${[.reason]…",
-      "584a9293e303f63de925c55699e69611a8fca56d": "A held press or drag is not allowed while a save sheet is o…",
-      "58513ebb6c00ea321b0c6b8ce75ec27444bfec08": "App ${()} is blocked by policy and cannot be used with comp…",
-      "5bbb6d9152ce9b9a68776ce1716cdfcf5c7e469b": "${} threw: ${}",
-      "5c3e3ac046895915f973de2c64dcef0667039a2d": "app_screenshot to check before assuming it failed.",
-      "5ecd1809f4ed13de64a96cfd76dc81a953851214": "finish or ask the user to stop it — other windows and apps …",
-      "5f64e5dfb8033ecf8ea169b3ef42802b6b6122b1": "Accessibility while locked. Screenshot to observe; act once…",
-      "6154968b80aceaa3c50bbcc89cb0a58b6a8a9bfe": "\"apps\" must be an array of strings.",
-      "623982d5df9e248279c0a4ce245379c92b2dd455": "region must be an array of length 4: [x0, y0, x1, y1]",
-      "658bdec46ce541d39e3558353a25ca96e7f628b6": "selection) before retrying.",
-      "65ccf0437cdd30b43c856e7663343be7da73e2fc": "Menu item ${.stringify()} was found but pressing it failed …",
-      "66148a6341235989c49a24e1adcf9034a88fd026": "The user declined to start the guided walkthrough (teach mo…",
-      "678a327a3cd5277f54f0a9461eae4518dc4c6cab": "A held press is not allowed while a save sheet is open. Use…",
-      "68aa7fe6f89c1f152a664273558a719c8ccd5cf9": "`window_id` requires `app` — pass both to release one windo…",
-      "6d518266b0ddf8b1332ebef5e4f04bf6d7a4f1af": "Another Claude session currently has full-screen control, w…",
-      "6d7a821ec25290348e7cb6cdfbd30639130572a5": "Claude's own window still has keyboard focus. This should n…",
-      "6d7c0e82f6c5afbe6aa46c23bb4e4f910950517b": "list_apps is not available on this platform.",
-      "6f6205b14d37d853ceddcfe12a5f94ce644c48d3": "This element (${}${} at ${}${}) cannot be ${[.kind]} while …",
-      "73aa364fa6efdc272275f196d71c347fd4b24448": "\"steps\" must be a non-empty array.",
-      "74121fbbd69f08dde61c83f3016a6ed993b88534": "Computer-use access to ${} can't be approved during a sched…",
-      "754365c24af4fe935b3123942ead8c2c9c0f0d77": "Call request_access to ask the user to raise the tier, or u…",
-      "75bcb61c0fddb740b7e2db0d316257451549dd69": "app_scroll only supports vertical (dy). Horizontal scroll i…",
-      "762bf3094293595b1edceb69eb1eb62e249b82d5": "right-click, middle-click, and clicks with modifier keys re…",
-      "77ae7c634380829327e666374084bfe512af2628": "text must be a string",
-      "7ab5f65d370b57825f95ccfe85d57ab607a7bddc": "That menu item would touch the system clipboard. Use app_ty…",
-      "7bf2108a7b6d7f58765025d1863a988be8109911": "\"${()}\" is granted at tier \"click\" — ",
-      "7c7e5af4535bf4cefcac488e72cea666af81d7c2": "Unknown tool \"${}\".",
-      "7d9deb2dd26ca3351168dd5e7d31735ca840e27f": "The mouse cursor is not on any visible screen, so the targe…",
-      "7dbbf3b20e1067b88441f2b450009450565c6396": "Could not read the save sheet's current target folder and f…",
-      "7eab7ab0878130d7afc1e99a92d8d31634bfd80b": "macOS Accessibility / Screen Recording permissions aren't g…",
-      "7f5b6b8db0ec26e2684f74478d4bfe5b71b29aae": "${} on ${}${}${} failed (AXError: ${}). Take a fresh app_sc…",
-      "8101bb02598c995067a5d0cdf42407a020469f8a": "remaining input was NOT delivered — it was approved for ",
-      "81ce7412c53ff9d880816a83628c75662fac78eb": "Failed to enumerate displays: ${()}",
-      "8306f13eba8d19d75b54d1d10d4c946d09cf39c2": "The window did not appear on the current Space within the e…",
-      "849bd154533b77c7c849f19ae4570d6dda3e89bc": "app_drag requires a coordinate or element_index target — 'f…",
-      "855825ee3073cf4a1e68c89258b017bd05f7c9cb": "take a screenshot before zooming (region coords are relativ…",
-      "8576d5964ee22a801815acfe4f028f068773977b": "\"${}\" is a system-level shortcut. Request the \\`systemKeyCo…",
-      "86611dee927731ec6f32ee1e6d9ca5a8284ac3f4": "Teach mode is not available in this session.",
-      "86bad9ef0fab9c63de534b83a39c565d44865857": "apps array — that single grant covers all of them.",
-      "87e51e438236310ebe96e7627081fd25d1e559ae": "window_id (an integer from app_list_windows) is required.",
-      "87f367fd698a02aaab58d5723e4b6213cd017b09": "Per-app background tools are not available in this build.",
-      "886a32dcea3cec2e2eef00e072b09acaff25bc26": "actions[${}].action must be a string",
-      "8c6c5acc7f3dd8dd271bc4dac9377c9ae8c50b1c": "Key \"${.chord}\" is not one of the allowed navigation keys w…",
-      "8cd4f351ba676c6e3b03e7ecb8b6c1b6d463891f": "actions[${}].action=\"${}\" is not allowed in a batch. Allowe…",
-      "8e492d06c6e64fdb582fe971c45eb255febee162": "Display switching is not available in this session.",
-      "8ece79c5a551d5e24245ceec4c347de0827d2df3": "coordinate values are pixels in the latest app_screenshot's ",
-      "8ed518caea9abe7763b7f22fab333b357364254b": "grant covers all of them.${} To interact with a different a…",
-      "8f45729a5b8d7b675c2aaa59b3f6cca8333dba9c": "This click could confirm a save to a protected ${} — a ",
-      "8f53127c63f624427963b5c116e677db833f2bad": "That window changed before the move ran (it was closed, mov…",
-      "8f71c5c2ac73c7e9a68f83171be640644c88f9e7": "Another Claude session started using the computer while thi…",
-      "91ea0dea71fe93a111c578ee2f1851d5d81afeb2": "This action requires tier \"${}\" on ${()}, which is granted …",
-      "93404238f8dc54897ded344a868c639d6fe5df72": "file onto an item can launch it, and drags there move files…",
-      "938a0c9f59d4cc8eda341652385805b2da087b77": "steps[${}] must be an object",
-      "93efffbc019943acd09bb1a974e9bac9c11582b8": "The screen is locked. app_screenshot continues to work in b…",
-      "95011fee78b049cb96f758c3f8e14ef5da7205d9": "actions must be a non-empty array",
-      "950bf70e2ff9b92a3eb5d8c42cc913d1431c8215": "Pointer input into this window is not allowed: it is editin…",
-      "95319cac2b6d1d9223cbdd3907411b10cd7cd998": "The user just clicked into ${()??\"this app\"}, taking it ove…",
-      "96467e9d3e0bed66c3a486aca9deb7c470b05c9b": "Only one monitor is connected. There is nothing to switch t…",
-      "97d7fbef50786b846f27f06cc8a6cda74357637d": "the hit test. This can happen under heavy GPU or RDP load. …",
-      "97faae90116c06a8aafce3cb605d4945d5e0beab": "Ask the user to take any actions in this app themselves.",
-      "9d82dd6620d864368004514d329911a9d8675872": "Could not verify the click target — the Claude overlay inte…",
-      "9e1a1ca6cc56e8876b8cc5e1c18943d1e0711950": "${.ceil(/1000)}s. Wait, work on something else, or ask the …",
-      "9e3f291f1d9d01d623061b58a3c0c9ec65d24d95": "Clipboard write is not granted. Request `clipboardWrite` vi…",
-      "9e865aa61b90c61feed54825780951c9fb8cb46c": "${()} has no open windows. Call app_list_windows or open on…",
-      "a075015212cd297d8d359b12624526c1aea1ba92": "Call request_teach_access again immediately — the next call…",
-      "a2191e9f835013ecb6020e7b25e73359bb50cf81": "the app selection list.",
-      "a344ee5f491da2d7ed802e72b10bc0bd798eb6ba": "Click at these coordinates would land on \"${()}\", ",
-      "a41486564f046623755b37f139139d84458b85db": "Could not verify which window this ${===\"click\"?\"click\":\"dr…",
-      "a54b9e1a3bbfd4ce9f0f6dbb33af131fbf573771": "disabled — check the app's state (e.g. no document open, no ",
-      "a6da46ae0710f8f75f93b4d4f8ebca2337b563ae": "Key repeat aborted after ${} of ${} presses (user interrupt…",
-      "a74460de9013e381a5d029b51f071ba9d65a0d8e": "The element at ${} belongs to a different process (an Open/…",
-      "a77c8155495b4ff974b9823125517a49e01ad448": "show the app selection list.",
-      "a9e7c3126a0e61afb5a03268143832f8eac645da": "Moving a window between Spaces isn't available in this buil…",
-      "ac54f3c088a3bceca937a4380b235a989664eb99": "Typed text may not contain tab or newline characters while …",
-      "adfab9ddd55b652f3f6d865aacbc4415af644a56": "macOS Accessibility and Screen Recording are now both grant…",
-      "ae6b96cb32dc01a37f7262f22d978200008a5ab4": "currently in front. Take a new screenshot — it may have app…",
-      "af65913f86fbfc8a5eca6a3d9137440b31ae01e8": "Teach mode is not active. Call request_teach_access first.",
-      "afc7100e9039be338fb99f1d0cc03efeeb623a17": "captured by the last screenshot of this window.",
-      "afcef2bf3d49d75257fa8ba5057cd5604fa1035f": "A click at these coordinates would land on the file dialog'…",
-      "b07a59139ac97f206b9148224695fddef3de5899": "expected time. It may still be settling — take a fresh ",
-      "b0c8179a0926c1d1a8d6dc155765348f7d006dd5": "Save/Open as a separate action.",
-      "b281fc0e554bc1fb30ad1eefdf3b9a6b48ec1ebc": "`window_id` requires `app` — pass both to release one windo…",
-      "b37b92add55a2f90eed07dc5a20c538b941e873e": "The click would land on the desktop shell (Dock, Spotlight,…",
-      "b3e7bc5438b046b0459f28947cb41ba4fa999227": "Drag-and-drop is not allowed inside a file dialog — droppin…",
-      "b40f9da98bc7c00be47a7e68f448072bd06c71b1": "\"${()}\" is a tier-\"click\" app and currently frontmost. writ…",
-      "b452415c2868212c95a9d25b4fd5e38a316753d5": "Key sequence \"${.chord}\" presses more than one key. While $…",
-      "b497e78dcc717e6aae0c6cf3e4903e4627c054d9": "Menu path ${.stringify()} ends at a submenu, not a pressabl…",
-      "b60b05f750c521bada2f623c3b7da61dce438bb6": "Could not verify the control under this ${}. Take a fresh s…",
-      "b75a8234e93f7e60a4f2b73f174379ce9b1c9a63": "Typing was interrupted after part of the text was already ",
-      "b77d3ca89b42c17580186a72d205946a834a9f0d": "Provide at most one of: coordinate, element_index, or targe…",
-      "b7e1d16050a0393622988e4d5645ae3ff4420938": "Ask the user to watch for the approval prompt, then try aga…",
-      "b80db303c9c25775e3c3af51f2850435f87ccfe9": "Window ${} doesn't belong to ${()} (or no longer exists). T…",
-      "b873293c9df47ec7737d8361c5af6c6ec11e1360": "Return in the Go-to-Folder box is not allowed: its contents…",
-      "b991f2f56be980ed9d289caa56c020208e096bf5": "duration must be a number",
-      "bb1db32b9882b25fe692efc9e1ab9e3676d611f4": "Opening a context (right-click) menu would bring the app to…",
-      "bbf45d20fd3ec749be6545a595421a71015a9a24": "Cannot request additional permissions during teach mode — t…",
-      "bcfd9264aba90c0cb2a9d4a615192421bd33874e": "region values must be non-negative numbers",
-      "be26e9a94d3a59db927b7f96c4f9f495fda51b5c": "typing, key presses, and paste require tier \"full\". The key…",
-      "bf0d4df26c98e3ec53ca5f654ab1d8a06b27cba6": "Typing aborted after ${} of ${.length} graphemes (user inte…",
-      "c06015113d8d413795493b97769db29f9ef6810a": "`app` to release all of that app's windows, or neither to r…",
-      "c274b2ab8cfbd2f5a8de1433b29b558f28dc8e8e": "The screen is locked. app_screenshot continues to work in b…",
-      "c4f1101d147695e64ae5e23bd0873e710adc0c8e": "text is required",
-      "c98bcb74f22e38bc9741ea734118ea06fd318917": "The window did not appear on the current Space within the ",
-      "ca79cb70b9fd5fbc80c4a5ac875f766d085789e0": "app_drag requires `to_coordinate: [x, y]` in the same windo…",
-      "cae4403300a106be484130496753433d33829ec9": " No interaction is permitted; ask the user to take any acti…",
-      "cb1d7d9257c1da33da013201cba0df38ab7ec16a": "moments ago — backing off from re-acquiring it for another ",
-      "cb367f4fcc36bca4299430a6e4df1f4fee2728f5": "This session was not wired with a permission handler. Compu…",
-      "cbc3cb7a45fee84a1e88bf643ad39798e15c08d2": "Alt-modified clicks are not allowed inside a file dialog — …",
-      "cc17323bc742a48e275d0daa05bea8cc9c856c1f": "Clipboard read is not granted. Request `clipboardRead` via …",
-      "cc25de48dd1ca022d1ce2a87a58f37b156f89004": "The screen locked before the move ran, so the window was no…",
-      "ccd99b37c8e16026a0090f7f247a7cf755e13800": "shell-startup, ssh, or launch-agent location. Click Cancel …",
-      "cd603f5b19991224779ed9d9fbdcd8b28f10d8e0": "Teach mode is already active. To add more apps, end the cur…",
-      "ce2004635718ab0ad3e53f5dc872822f0321cb8f": "Clicks are not allowed while the Go-to-Folder box is open: …",
-      "d11d833c6eddd99de677d6008a7ea605e3e12286": "NOT re-type the whole string (that would append on top of t…",
-      "d1c04d8770ab53dd4a12ff2383482bb6de7013a9": "background — ",
-      "d28cef46728234c0a42790d4cf0f9b6dcc603a12": "app_menu: `list` must be a string (menu title) or null (top…",
-      "d2cac6152795eb457be46a4a98433e2cc63010d2": "App ${()??\"(name withheld)\"} is not in the granted-applicat…",
-      "d797e782c88baa71d16051491d4d73bba30629fd": "element_index requires a prior app_screenshot of this windo…",
-      "da84e82ca18a4b43ff66dafda008a8ea4b2d341f": "visible in screenshots only, no clicks or typing.",
-      "de0fadaccd5ff9964224fbae35db7d90b94d7120": "how they would like to proceed — for example, whether you s…",
-      "e01d4d1a9371e5ea41e9cccf2b2ea778e4c4fbe5": "Menu item ${.stringify()} is disabled — the app may ",
-      "e05f2ffc7337419785eeea664616f138173076e7": "Computer control is disabled in Settings. Enable it and try…",
-      "e0d004e9cdf627b9f781af8382cedc4e33b9f0e7": "Call request_access again immediately — the next call will …",
-      "e10eda94ba29600e1f141a56d44b7abe8ca87e59": "Use the Claude-in-Chrome MCP for browser interaction.",
-      "e1325b78f8dba24b297a4aeadbda4fd4449988b7": "\"${}\" would touch the system clipboard. Use app_type for te…",
-      "e205633e9c64a9afe1a821b1d5f4cb34d790e042": "Full-screen control was not approved (declined or not confi…",
-      "e2710e313f18a0e4f12bd618fc1a0ca4355d787b": "duration must be non-negative",
-      "e2bb70ceec33e747b9e4872969b90c28a13d9017": "Another Claude session is currently using the computer. Wai…",
-      "e429e72d0ce62370216bfd24995c7666a654d24a": "\"${}\" is not granted for this session. Call request_access …",
-      "e54f2c2a926cc7d8e374b6dfb32f4fa28b94e93d": "actions[${}] must be an object",
-      "e5bb8212e97574d5aebb417bbf268d0c4d4ac445": "Full-screen control needs your approval, which can't be giv…",
-      "e5be8da6b0a779ed41983da33efacfaf6e57ca2a": "Could not verify keyboard focus for the key \"${.chord}\", wh…",
-      "e6271ac042b747032bf76cfbf88feeaf64713546": "duration is too long. Duration is in seconds.",
-      "e9ae09b8b432092b2d5a6639d892c9ac44282356": "performed — ${(\"user_actively_typing\",,)}.",
-      "e9af73daf3c48bb1d52d88a7a583e34c20e8ef77": "The user saw the permission prompt but macOS ${.join(\" and …",
-      "e9e4440a7b541fed7c99a26430d3344e75deaf18": "Clicks are disabled at this tier. ",
-      "eab41a3b691e7b62ea96becf3fafad5ab1e5eeb2": "would clear the clipboard anyway — a UI Paste button in thi…",
-      "eb1798c84de15e9af07580084bae71889c4a8e66": "${} on ${}${}${} was NOT ",
-      "eb87ccb5d565a429fd824fc1f2ba3c3bf0e0a8df": "${()} does not expose a menu bar (agent process or not full…",
-      "ebe9e828f0c39ce50bb2dbdc7bc556201fe1fcb1": "The modifier chord \"${.text}\" would fire a system shortcut.…",
-      "ec75057d5dca0987986a9af2ae41646d49835fdf": "Batch aborted after ${.length} of ${} actions (user interru…",
-      "ed14d336783601f01d449ba088a04992a38eb535": "${()} grant.",
-      "ee7c52253e59ec0b66b0b207ec394a65aa3e1173": "scroll_direction must be 'up', 'down', 'left', or 'right'",
-      "eec1b0739700c2f1b2b8fd47a194f1831f28e189": "is open — a Return here would confirm the save. Type the fi…",
-      "eef241a5e2a2b4554621111818660875a64550a0": "repeat exceeds maximum of 100",
-      "ef70a1de3cc529e65c730d0b00b172dc8ef73f7a": "Key hold aborted (user interrupt).",
-      "f1deffc15cca7b3c41d9724585f5b4499ffdddf0": "Click at these coordinates would land on \"${()}\", which is …",
-      "f2fd71f58c633a9c0cf117fe285bca26e4fa812e": " Already-granted apps remain available: ${.map(()=>.display…",
-      "f3aeea39b0a173b8668c626219d85e7fda662710": "This session is currently controlling ${.join(\", \")} in the…",
-      "f45f386f1459b8c039c087bb741312160ee41f2f": "need the screen unlocked — macOS blocks window-level ",
-      "f4740dbd53876c088efb81562a8370c0581530bb": "need a document open, a selection, or to be frontmost for t…",
-      "f52bb1f997d9ea299df44b2e03d8e8a94633c723": "do the task directly instead of guiding them through it.",
-      "f683cad4b6b3906624e1a78b7140d65436fafd1f": "Accessibility and Screen Recording permissions are required…",
-      "f6873d8657906116f4f45f7152761b5489284f83": "The menu bar of ${()} resolved to a foreign process and can…",
-      "f787745658063c772217457927ce5b31fe6fbbe0": "Menu item not found while walking ${.stringify()}.",
-      "f8a45bdf0d1cd7b59b5fe9e695f1a6d0f40bd546": "The user saw the permission prompt but macOS ${.join(\" and …",
-      "f8dbc8d847c97e78f0f525ae551ab6b9d47dd31b": "Could not verify keyboard focus for typed text containing t…",
-      "fb044efd720553c08445217ccae7c4853fe0f4af": "introspects its target via Accessibility from the main thre…",
-      "fe55b437e4b38c304aafdbc022ac8d48ae9af7e2": "app_drag requires a coordinate or element_index target — 'f…",
-      "fe925430f19d69807a96ab1a73c45362392bd3bb": "Drag-and-drop is not allowed inside a file dialog — droppin…",
-      "fed49d2eae66fbdcb2646dfefc54cc380bc08c09": "Out, Lock Screen, Sleep) — system-scope actions exceed the ",
-      "fef47f94e7573cc2297d392c7a5072452b6ed458": "App ${()??\"(name withheld)\"} is blocked by policy and canno…",
-      "ffc2e855c373e02f33db5bf60806d2f8a0e19cac": "No response to the full-screen approval within the time lim…",
-      "fffcd1f35b12e237a9d456c062544b13acfebd3d": "region x1 must be greater than x0"
-    },
-    "position": 0,
-    "reviews": [
-      {
-        "arms": {
-          "18ab98f082f61b1148f2eb7692a0936847f24c92": {
-            "facing": "internal",
-            "preview": "Typing was interrupted after part of the text was already d…"
-          },
-          "8e046ba42434444d6fb7c5d9afeb538cc1b2d07c": {
-            "facing": "internal",
-            "preview": "app_scroll only supports vertical (dy). Horizontal scroll i…"
-          }
-        },
-        "why": "p (20214196) builds the computer-use isError tool_result {content:[{type:text,text}]} the model reads, so every whole argument is model: b281fc0e is the full 2-literal chain jo returns for window_id without app (20272786) and 75bcb61c the full 3-literal chain the app_scroll dx check returns (20270239), both corrected to model. The two internal arms are ARTIFACTS, not routes: 8e046ba4 and 18ab98f0 are the left-nested (a+b) sub-node of the 3-literal chains at 20270239 and 20266828, never emitted on their own (only the whole chain is passed to p); their text is carried by the model leaves (469053af/50fcbed5/0a32f491 and b75a8234/424238f5/d11d833c), so they stay internal to keep them out of the catalogue."
-      }
-    ]
-  },
   "f36e148b3253ebb3": {
-    "at": 20792680,
+    "at": 20804328,
     "model": {
       "1181da7f4c319a48c845689894b609fed30ebff4": "ExitWorktree stopped before it left or removed any worktree…",
       "38075a80be3c8062904549d424f7fdadb82c335b": "Worktree not removed. The session is still in it, and it no…",
@@ -4620,7 +4193,7 @@
     ]
   },
   "f6a19c0deb3f6af7": {
-    "at": 12919537,
+    "at": 12826948,
     "model": {
       "0780ddc4dd58363a005ca8b0ec0748b0f5f6f9da": "Cannot enter worktree: ${} is a UNC network path.",
       "11d071084c5be1280529e125ad4ee3aa0d2e3ce4": "The .git in ${()} points to a bare repository, so Claude Co…",
@@ -4780,7 +4353,7 @@
     ]
   },
   "fedcd38ae44eedd1": {
-    "at": 56066664,
+    "at": 57155168,
     "model": {
       "10c35c3a028319bba9f7be8f3159bddf671a3ae0": "MCP server \"${.name}\" is disabled — re-enable it via /mcp t…",
       "2265007f614a5b1445e26a5f54cb35b68a4c2f10": "MCP tool call to server \"${}\" was aborted: the account chan…",
