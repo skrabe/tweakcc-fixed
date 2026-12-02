@@ -6364,5 +6364,58 @@
     "reason": "separator before the output path in h @45811850",
     "text": ", writing to ",
     "verdict": "glue"
+  },
+  "8169a5fda2f843f2": {
+    "label": "TOOL_RESULT_PLUGIN_HOOK_READ_ONLY_PROPS_CHANGED_VAR_1",
+    "promptId": "tool-result-plugin-hook-read-only-props-changed",
+    "reason": "component label in Vr @1699727: `a changed props.${o} (${r} is read-only; pass e.props on unchanged)`; names which prop the Ask component guards",
+    "text": "what the person is asked",
+    "verdict": "glue"
+  },
+  "32eb7ddcc63acfa3": {
+    "label": "TOOL_RESULT_PLUGIN_HOOK_READ_ONLY_PROPS_CHANGED_VAR_1",
+    "promptId": "tool-result-plugin-hook-read-only-props-changed",
+    "reason": "component label in Vr @1699727 (CommandRow arm of r); names which prop is read-only",
+    "text": "the command of a row",
+    "verdict": "glue"
+  },
+  "270c32f52afffa13": {
+    "label": "TOOL_RESULT_BASH_SANDBOX_REFUSED_PROTECTED_NAME_SCOPE_VAR_0",
+    "promptId": "tool-result-bash-sandbox-refused-protected-name-scope",
+    "promptIds": ["tool-result-bash-sandbox-refused-link-unresolved"],
+    "reason": "fallback noun for the protected file name in t6 @8200281 (r = n ?? <literal>); stands in for an unnamed file",
+    "text": "a file that the sandbox protects",
+    "verdict": "glue"
+  },
+  "0bc83bfe8e0d075f": {
+    "label": "TOOL_RESULT_PERMISSION_DENY_RULE_FULL_PATH_CWD_MATCH_VAR_1",
+    "promptId": "tool-result-permission-deny-rule-full-path-cwd-match",
+    "reason": "source label in E_o @15548945: `(source: ${F})`, the cliArg/flagSettings arm beside MS(source) names",
+    "text": "the options given to this session",
+    "verdict": "glue"
+  },
+  "7c58f1a4ac51d1b1": {
+    "label": "TOOL_RESULT_FILE_READ_SAVED_SESSION_OTHER_ORG_RETENTION_VAR_7",
+    "promptId": "tool-result-file-read-saved-session-other-org-retention",
+    "reason": "credential-state phrase in z @5848788 (`This sign-in is ${y}.`); describes which sign-in, carries no instruction",
+    "text": "a Console API key, whose organization isn't known",
+    "verdict": "glue"
+  },
+  "3e756348a21fd59f": {
+    "label": "SLASH_COMMAND_AUTOCOMPACT_AUTO_NEAR_SIZE_FOR_1M_MODELS_VAR_1",
+    "promptId": "slash-command-autocompact-auto-near-size-for-1m-models",
+    "promptIds": [
+      "slash-command-autocompact-auto-near-size-for-model-others-keep"
+    ],
+    "reason": "parenthetical label before the model name in gMs @30915507 (` (this one was ${i})`)",
+    "text": " (this one was ",
+    "verdict": "glue"
+  },
+  "48afe0ac3e80190b": {
+    "label": "SYSTEM_REMINDER_TOOL_CALLS_LOST_TO_SESSION_RESTART_VAR_0",
+    "promptId": "system-reminder-tool-calls-lost-to-session-restart",
+    "reason": "in n_ @38639549 \"behind results\" is only the comparison operand of h===\"behind results\"; the slot renders the arms, not this text",
+    "text": "behind results",
+    "verdict": "not-a-slot"
   }
 }
