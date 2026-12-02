@@ -3,14 +3,14 @@
 Patch Claude Code's prompts, UI and tools. A fork of [Piebald's tweakcc](https://github.com/Piebald-AI/tweakcc) with fff filename search, effort routing, Fable planning and editable runtime reminders.
 
 [![npm](https://img.shields.io/npm/v/tweakcc-fixed?color=cb3837&label=npm&style=flat-square)](https://www.npmjs.com/package/tweakcc-fixed)
-[![Claude Code](https://img.shields.io/badge/Claude%20Code-2.1.332-d97757?style=flat-square)](https://github.com/anthropics/claude-code)
+[![Claude Code](https://img.shields.io/badge/Claude%20Code-2.1.334-d97757?style=flat-square)](https://github.com/anthropics/claude-code)
 [![license](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
 [Install](#install) · [Fork additions](#fork-additions) · [Prompt editing](#prompt-editing) · [Build from source](#build-from-source)
 
 ## Install
 
-Requires Node.js 20+ and pnpm. Supports npm and native Claude Code installations; the tested target is 2.1.332.
+Requires Node.js 20+ and pnpm. Supports npm and native Claude Code installations; the tested target is 2.1.334.
 
 ```sh
 pnpm dlx tweakcc-fixed@latest            # open the settings UI
@@ -49,15 +49,15 @@ Upstream provides the themes, spinners, thinking text, toolsets, subagent model 
 
 |                           | tweakcc-fixed | upstream |
 | ------------------------- | :-----------: | :------: |
-| Prompt sites (CC 2.1.331) |    20,842     |  1,325   |
-| Unique prompt IDs         |    19,473     |  1,325   |
-| Patches                   |      84       |    62    |
+| Prompt sites (CC 2.1.332) |    21,155     |  1,337   |
+| Unique prompt IDs         |    19,762     |  1,337   |
+| Patches                   |      84       |    63    |
 
-Same Claude Code 2.1.331 catalogue, compared with [upstream 0d87972a](https://github.com/Piebald-AI/tweakcc/tree/0d87972ac8a58bea313d9d55a2dbfb602636cf2d). Counts describe source inventory; active prompts depend on model, tools and settings.
+Same Claude Code 2.1.332 catalogue, compared with [upstream f8d323c9](https://github.com/Piebald-AI/tweakcc/tree/f8d323c9bea2935c0e93c407be4d71adde4ab3aa). Counts describe source inventory; active prompts depend on model, tools and settings.
 
 <!-- coverage:end -->
 
-Refresh this table from a checkout with `git fetch upstream main`, then `node tools/readmeStats.mjs 2.1.332 --write`. When upstream has no catalogue for that version yet, it compares the newest one both sides have.
+Refresh this table from a checkout with `git fetch upstream main`, then `node tools/readmeStats.mjs 2.1.334 --write`. When upstream has no catalogue for that version yet, it compares the newest one both sides have.
 
 ## Prompt editing
 
