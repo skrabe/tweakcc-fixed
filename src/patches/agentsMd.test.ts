@@ -340,4 +340,60 @@ describe('agentsMd', () => {
       );
     });
   });
+
+  describe('writeAgentsMd readFile-override shape (CC >=2.1.334)', () => {
+    const reader =
+      'async function bkt(e,n,r,g,h,y){try{let k,R=!1;if(h){let F=await h(e,skn);return F===void 0?{info:null,includePaths:[]}:wkt(F,e,n,r)}' +
+      'if(g){let F=await lns(g);switch(F.kind){' +
+      'case"absent":return{info:null,includePaths:[]};' +
+      'case"error":return TBn(F.code,e),{info:null,includePaths:[]};' +
+      'case"skipped":R=F.isDirectory,k=null;break;case"content":k=F.content;break}}' +
+      'else{let F=re();k=await vv(y?{...F,readFile:y}:F,e,skn,(z)=>{R=z.isDirectory()})}' +
+      'if(k===null){if(t(`[CLAUDE.md] skipping ${e}: not a regular file or exceeds ${skn} byte limit`),!R)SBn();return{info:null,includePaths:[]}}' +
+      'return wkt(k,e,n,r)}catch(k){return ins(k,e),{info:null,includePaths:[]}}}';
+    const walk =
+      'to=async(vs,Fs,Zs)=>wn.has(vs)?vhe(vs,Fs,Z,Te):Dhe(vs,Fs,Z,ye,0,void 0,void 0,Te,Zs);' +
+      'z.push(...wn.has(vs)?vhe(vs,"User",Z,Te):await Dhe(vs,"User",Z,!0,0,void 0,h!==void 0?{backend:h,key:ut.state("user-memory")}:void 0,Te))';
+    const file = reader + ';' + walk;
+
+    it('appends didReroute after the readFile override and threads it through every reroute', () => {
+      const result = writeAgentsMd(file, altNames)!;
+      expect(result).not.toBeNull();
+      expect(result).toContain(
+        'async function bkt(e,n,r,g,h,y,didReroute){try{let k,R=!1;if(h){let F=await h(e,skn);if(F===void 0&&!didReroute'
+      );
+      expect(result).toContain(
+        'let rerouteResult=await bkt(altPath,n,r,void 0,h,y,true)'
+      );
+      expect(result).toContain(
+        'let rerouteResult=await bkt(altPath,n,r,void 0,void 0,y,true)'
+      );
+      expect(result).toContain('case"absent":{if(!didReroute');
+      expect(result).toContain(
+        'else{let F=re();k=await vv(y?{...F,readFile:y}:F,e,skn,'
+      );
+      expect(result.match(/if\(found\.length\)return found/g)).toHaveLength(2);
+    });
+
+    it('returns the alternative file through the readFile override', async () => {
+      const result = writeAgentsMd(reader, altNames)!;
+      const run = new Function(
+        'function wkt(c,e){return{info:{content:c,path:e},includePaths:[]}}' +
+          'function re(){return{}}function t(){}function SBn(){}function ins(){}' +
+          'async function vv(fs,p){if(!fs.readFile)return null;let c=await fs.readFile(p);if(c===void 0){let x=new Error();x.code="ENOENT";throw x}return c}' +
+          `const skn=1;${result.replace('async function bkt', 'globalThis.bkt=async function bkt')};return globalThis.bkt`
+      )();
+      const y = async (p: string) =>
+        p.endsWith('AGENTS.md') ? 'alt body' : undefined;
+      const found = await run(
+        '/p/CLAUDE.md',
+        'Project',
+        'x',
+        undefined,
+        undefined,
+        y
+      );
+      expect(found.info.path).toBe('/p/AGENTS.md');
+    });
+  });
 });

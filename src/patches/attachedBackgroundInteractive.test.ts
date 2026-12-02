@@ -211,6 +211,25 @@ describe('writeAttachedBackgroundInteractive', () => {
     expect(writeAttachedBackgroundInteractive(out)).toBe(out);
   });
 
+  it('2.1.334: moves the continuation gate whose five-hour wrapper calls it last', () => {
+    const autoContinue334 =
+      'import{Lt}from"/$bunfs/root/chunk-9dpf1mt6.js";' +
+      'var n="You can continue now. Continue the task you were working on when the usage limit was reached; do not repeat work that is already complete.";' +
+      'function kvl(e){return e===n}' +
+      'function Hbe(){return Ot()&&An()?.billingType!=="usage_based"&&ei()&&dl()&&!Vn()&&!Lt()}' +
+      'function dqt(e){return fR(e)&&e.rateLimitType==="five_hour"&&Hbe()}var o=["five_hour","seven_day"];' +
+      'export{Hbe,dqt};';
+    const out = writeAttachedBackgroundInteractive(
+      FIXTURE_326.replace(AUTO_CONTINUE, autoContinue334)
+    )!;
+    expect(out).not.toBeNull();
+    expect(out).toContain(
+      `function Hbe(){return Ot()&&An()?.billingType!=="usage_based"&&ei()&&dl()&&!Vn()&&!${BRIDGE}()}` +
+        'function dqt(e){return fR(e)&&e.rateLimitType==="five_hour"&&Hbe()}'
+    );
+    expect(writeAttachedBackgroundInteractive(out)).toBe(out);
+  });
+
   it('publishes the unattended predicate beside its definition, once', () => {
     const out = writeAttachedBackgroundInteractive(FIXTURE)!;
     expect(out).toContain(

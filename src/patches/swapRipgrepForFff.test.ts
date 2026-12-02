@@ -262,6 +262,36 @@ describe('swapRipgrepForFff', () => {
     expect(lines.at(-1)).toBe('# tail');
   });
 
+  it('installs into the 2.1.334 producer that reads a value before returning', () => {
+    const setup334 = SETUP.replace(
+      'return null;return[',
+      'return null;let $extra=extraDirs();return['
+    );
+    const snapshot334 =
+      ';function extraDirs(){return[]}' +
+      ';function lines($kind){let $lines=$kind==="function"?["# rg"]:[],$commands=snippets();if($commands!==null)$lines.push("# Shadow find/grep with embedded bfs/ugrep",$commands);$lines.push("# Shadow pkill",pk());let $more=more();if($more!==null)$lines.push("# Shadow pgrep",$more);return $lines}' +
+      'function pk(){return"# pk"}function more(){return null}' +
+      'function snapshot(){let $end=`CLAUDE_CODE_END_${"x"}`,$body=lines("alias");return $body.join("\\n")}';
+    const source = BASE.replace(SETUP, setup334).replace(SNAPSHOT, snapshot334);
+    expect(source).toContain(setup334);
+    const patched = writeSwapRipgrepForFff(source, WRAPPER)!;
+    expect(patched).not.toBeNull();
+    expect(patched).toContain(setup334);
+    expect(patched).toContain(
+      'snippets()].filter(Boolean).join("\\n");if($commands!==null)$lines.push("# Shadow find/grep with embedded bfs/ugrep",$commands);$lines.push("# Shadow pkill",pk());'
+    );
+    expect(hasFffShellIntegration(patched, WRAPPER)).toBe(true);
+    expect(writeSwapRipgrepForFff(patched, WRAPPER)).toBe(patched);
+    const lines = shellCommands(patched);
+    expect(lines[0]).toBe('# Shadow find/grep with embedded bfs/ugrep');
+    expect(lines[1]).toContain(`if [ -x '${WRAPPER}' ]; then`);
+    expect(lines).toContain('unalias find 2>/dev/null || true');
+    expect(lines.slice(-2)).toEqual(['# Shadow pkill', '# pk']);
+    const disabled = shellCommands(patched, false);
+    expect(disabled[1]).toContain(`if [ -x '${WRAPPER}' ]; then`);
+    expect(disabled).not.toContain('unalias find 2>/dev/null || true');
+  });
+
   it('requires the 2.1.316 consumer to push into the snapshot line array', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
@@ -417,6 +447,43 @@ describe('swapRipgrepForFff', () => {
     ]) {
       expect(patched).not.toContain(stale);
     }
+  });
+
+  it('composes guidance at the 2.1.334 serializer with a hoisted recorded description', async () => {
+    const serializer334 =
+      ';async function $describe($tool,$options){let $cached=$options.cached??{name:$tool.name,description:await $tool.prompt(),input_schema:$tool.input_schema},$entry=$options.recordedEntry;' +
+      'let $recorded=$entry?.description??$options.recordedDescription,$redescribed=$options.isRedescribed===true&&$recorded!==$cached.description,$result={name:$cached.name,description:$redescribed?$cached.description:$recorded??$cached.description,input_schema:$entry?.input_schema??$cached.input_schema};return $result;}';
+    const source = BASE.replace(SERIALIZER, serializer334);
+    expect(source).toContain(serializer334);
+    const patched = writeSwapRipgrepForFff(source, WRAPPER)!;
+    expect(patched).not.toBeNull();
+    expect(patched).toContain(
+      'let $recorded=$entry?.description??$options.recordedDescription,$redescribed=$options.isRedescribed===true&&$recorded!==$cached.description,$result={name:$cached.name,description:(function __tweakccFffDescription('
+    );
+    expect(writeSwapRipgrepForFff(patched, WRAPPER)).toBe(patched);
+    const describe = new Function(patched + ';return $describe;')() as (
+      tool: unknown,
+      options: unknown
+    ) => Promise<{ name: string; description: string }>;
+    const bash = {
+      name: 'Bash',
+      prompt: async () => 'Run commands.',
+      input_schema: {},
+    };
+    expect((await describe(bash, {})).description).toBe(
+      'Run commands.\n\n' + FFF_BASH_GUIDANCE
+    );
+    expect(
+      (await describe(bash, { recordedDescription: 'Recorded.' })).description
+    ).toBe('Recorded.\n\n' + FFF_BASH_GUIDANCE);
+    expect(
+      (
+        await describe(
+          { name: 'Grep', prompt: async () => 'Search.', input_schema: {} },
+          {}
+        )
+      ).description
+    ).toBe('Search.');
   });
 
   it('preserves custom Grep descriptions at the tool boundary', async () => {

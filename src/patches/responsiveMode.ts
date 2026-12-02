@@ -49,9 +49,25 @@ export const writeResponsiveMode = (oldFile: string): string | null => {
   // has to tolerate it or a re-apply cannot find the listing it already edited.
   // Captures: 1=head through `description:`, 2=description value,
   //           3=tail from the first following prop, 4=isAvailable binding.
-  const listingPattern =
-    /(\{name:"(?:cc-plugin-)?responsive-mode",description:)("(?:[^"\\]|\\.)*")((?:,defaultEnabled:![01])?,isAvailable:([$\w]+)(?:,defaultEnabled:![01])?\})/;
-  const listing = oldFile.match(listingPattern);
+  const listingTail =
+    '("(?:[^"\\\\]|\\\\.)*")((?:,defaultEnabled:![01])?,isAvailable:([$\\w]+)(?:,defaultEnabled:![01])?\\})';
+  const listingPatterns = [
+    new RegExp(
+      '(\\{name:"(?:cc-plugin-)?responsive-mode",(?:[$\\w]+:"(?:[^"\\\\]|\\\\.)*",)*description:)' +
+        listingTail
+    ),
+    new RegExp(
+      '(\\{name:"(?:cc-plugin-)?responsive-mode",description:)' + listingTail
+    ),
+  ];
+  const matchListing = (file: string): RegExpMatchArray | null => {
+    for (const pattern of listingPatterns) {
+      const m = file.match(pattern);
+      if (m) return m;
+    }
+    return null;
+  };
+  const listing = matchListing(oldFile);
   if (!listing || listing.index === undefined) {
     if (!/"(?:cc-plugin-)?responsive-mode"/.test(oldFile)) {
       console.log(
@@ -123,7 +139,7 @@ export const writeResponsiveMode = (oldFile: string): string | null => {
 
   // 2. Default it OFF so unlocking does not silently turn it on. Re-match the
   //    listing against the rewritten file: splice 1 may have moved its offset.
-  const listing2 = newFile.match(listingPattern);
+  const listing2 = matchListing(newFile);
   if (!listing2 || listing2.index === undefined) {
     console.error(
       'patch: responsiveMode: listing vanished after the gate rewrite'

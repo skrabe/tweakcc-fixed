@@ -10,6 +10,7 @@ export const writeDisableCtrlZSuspend = (oldFile: string): string | null => {
     return oldFile;
   }
   const patterns = [
+    /if\(([$\w]+)\.name==="z"&&\1\.ctrl&&[$\w]+\(\)\)\{[$\w]+\.props\.terminal\.handleSuspend\(\);return\}/,
     /if\(([$\w]+)\.name==="z"&&\1\.ctrl&&[$\w]+\(\)\)\{[$\w]+\.props\.terminal\.handleSuspend\(\);continue\}/,
     /if\(([$\w]+)\.name==="z"&&\1\.ctrl&&[$\w]+\(\)\)\{[$\w]+\.handleSuspend\(\);continue\}/,
   ];

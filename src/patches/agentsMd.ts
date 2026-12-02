@@ -17,7 +17,7 @@ export const writeAgentsMd = (
   altNames: string[]
 ): string | null => {
   // CC >= 2.1.87 ships alternative MD file support natively — detect and skip.
-  if (/CLAUDE\.md.{0,100}for\(let \w+ of \["AGENTS\.md"/.test(file)) {
+  if (/CLAUDE\.md.{0,100}for\(let [$\w]+ of \["AGENTS\.md"/.test(file)) {
     console.log(
       'patch: agentsMd: alternative MD file support already present natively - skipping'
     );
@@ -180,7 +180,7 @@ const writeAgentsMdAsyncBackend = (
   altNames: string[]
 ): string | null => {
   const funcPattern =
-    /(async function ([$\w]+)\(([$\w]+),([$\w]+),([$\w]+),([$\w]+)(?:,([$\w]+))?)\)\{try\{let ([$\w]+),([$\w]+)=!1;((?:if\([$\w]+\)\{let [$\w]+=await [$\w]+\([$\w]+,[$\w]+\);return [$\w]+===void 0\?\{info:null,includePaths:\[\]\}:[$\w]+\([^()]*\)\})?)(if\(\6\)\{[\s\S]*?\}else\{[\s\S]*?\})if\(\8===null\)\{([\s\S]*?\[CLAUDE\.md\] skipping[\s\S]*?return\{info:null,includePaths:\[\]\})\}return ([$\w]+)\(\8,\3,\4,\5\)\}catch\(([$\w]+)\)\{return ([$\w]+)\(\14,\3\),\{info:null,includePaths:\[\]\}\}\}/;
+    /(async function ([$\w]+)\(([$\w]+),([$\w]+),([$\w]+),([$\w]+)(?:,([$\w]+)(?:,([$\w]+))?)?)\)\{try\{let ([$\w]+),([$\w]+)=!1;((?:if\([$\w]+\)\{let [$\w]+=await [$\w]+\([$\w]+,[$\w]+\);return [$\w]+===void 0\?\{info:null,includePaths:\[\]\}:[$\w]+\([^()]*\)\})?)(if\(\6\)\{[\s\S]*?\}else\{[\s\S]*?\})if\(\9===null\)\{([\s\S]*?\[CLAUDE\.md\] skipping[\s\S]*?return\{info:null,includePaths:\[\]\})\}return ([$\w]+)\(\9,\3,\4,\5\)\}catch\(([$\w]+)\)\{return ([$\w]+)\(\15,\3\),\{info:null,includePaths:\[\]\}\}\}/;
 
   const m = file.match(funcPattern);
   if (!m || m.index === undefined) return null;
@@ -191,14 +191,21 @@ const writeAgentsMdAsyncBackend = (
   const typeParam = m[4]; // t
   const thirdParam = m[5]; // r
   const customReader = m[7]; // g (CC >=2.1.291 only)
-  const contentVar = m[8]; // o
-  const dirFlag = m[9]; // i
-  const customBranch = m[10]; // if(g){…return w===void 0?…:md_(w,e,t,r)} or ''
-  const backendBranch = m[11]; // if(n){…}else{…}
-  const nullBody = m[12]; // if(E(`[CLAUDE.md] skipping …`)…return{…}
-  const processor = m[13]; // md_
-  const catchVar = m[14]; // o (catch-scoped)
-  const errorHandler = m[15]; // Td_
+  const readOverride = m[8];
+  const contentVar = m[9]; // o
+  const dirFlag = m[10]; // i
+  const customBranch = m[11]; // if(g){…return w===void 0?…:md_(w,e,t,r)} or ''
+  const backendBranch = m[12]; // if(n){…}else{…}
+  const nullBody = m[13]; // if(E(`[CLAUDE.md] skipping …`)…return{…}
+  const processor = m[14]; // md_
+  const catchVar = m[15]; // o (catch-scoped)
+  const errorHandler = m[16]; // Td_
+  const optArgs = (custom: string): string =>
+    readOverride
+      ? `${custom},${readOverride},`
+      : customReader
+        ? `${custom},`
+        : '';
 
   const altNamesJson = JSON.stringify(altNames);
 
@@ -211,7 +218,7 @@ const writeAgentsMdAsyncBackend = (
   const reroute =
     `if(!didReroute&&(${pathParam}.endsWith("/CLAUDE.md")||${pathParam}.endsWith("\\\\CLAUDE.md"))){` +
     `for(let alt of ${altNamesJson}){let altPath=${pathParam}.slice(0,-9)+alt;` +
-    `try{let rerouteResult=await ${funcName}(altPath,${typeParam},${thirdParam},void 0,${customReader ? 'void 0,' : ''}true);if(rerouteResult.info)return rerouteResult}catch{}}}`;
+    `try{let rerouteResult=await ${funcName}(altPath,${typeParam},${thirdParam},void 0,${optArgs('void 0')}true);if(rerouteResult.info)return rerouteResult}catch{}}}`;
 
   // A missing file never reaches the null branch below. The backend read
   // returns from its own switch, as `absent` or as an `error` whose code is
@@ -228,7 +235,7 @@ const writeAgentsMdAsyncBackend = (
         (head, _all, result) =>
           `${head}if(${result}===void 0&&!didReroute&&(${pathParam}.endsWith("/CLAUDE.md")||${pathParam}.endsWith("\\\\CLAUDE.md"))){` +
           `for(let alt of ${altNamesJson}){let altPath=${pathParam}.slice(0,-9)+alt;` +
-          `try{let rerouteResult=await ${funcName}(altPath,${typeParam},${thirdParam},void 0,${customReader},true);if(rerouteResult.info)return rerouteResult}catch{}}}`
+          `try{let rerouteResult=await ${funcName}(altPath,${typeParam},${thirdParam},void 0,${optArgs(customReader)}true);if(rerouteResult.info)return rerouteResult}catch{}}}`
       )
     : customBranch;
   const backendBranchWithReroute = backendBranch
