@@ -814,5 +814,16 @@
     "promptId": "tool-result-computer-use-access-request-unanswered",
     "text": "what you wanted to walk them through",
     "verdict": "catalogue"
+  },
+  "ffddab6643cb6fa7": {
+    "builder": "mXe",
+    "note": "Label passed as mXe's second argument by k_i @16454576 ($.turn.background): `${plugin}: $.turn.background` names the calling plugin and API in the turn errors (tool-result-plugin-turn-abort-no-turn-running-asked, …-running-turn-hook-ends-turn-turn). Labels the caller; nothing to override.",
+    "param": "n",
+    "promptId": "tool-result-plugin-turn-abort-no-turn-running-asked",
+    "promptIds": [
+      "tool-result-plugin-turn-abort-running-turn-hook-ends-turn-turn"
+    ],
+    "text": "${}: $.turn.background",
+    "verdict": "glue"
   }
 }

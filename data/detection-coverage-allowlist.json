@@ -1305,5 +1305,35 @@
     "note": "not model-facing: computer-use first-use consent dialog (Ink 'Turn on computer use?' card bullets, @64389042)",
     "shape": "array",
     "verdict": "ui"
+  },
+  "a7d5c9fb9cb3d02d": {
+    "note": "not model-facing: plugin command-source path-check reason set, only compared (@6548149)",
+    "shape": "array",
+    "verdict": "internal"
+  },
+  "067f725535f01866": {
+    "note": "not model-facing: 403 reason strings matched to classify a credential rejection (@21720497)",
+    "shape": "array",
+    "verdict": "internal"
+  },
+  "ca9c5d304bafb5e7": {
+    "note": "not model-facing: changed-files panel empty-state text (@50748336)",
+    "shape": "array",
+    "verdict": "ui"
+  },
+  "2988ae1ce6064adb": {
+    "note": "not model-facing: Ink trust-dialog dimColor note about settings grants (@54633373)",
+    "shape": "array",
+    "verdict": "ui"
+  },
+  "6a1e2496c58eff9c": {
+    "note": "not model-facing: plugin package-check reason fills a plugin MCP launch error (@59474565)",
+    "shape": "array",
+    "verdict": "ui"
+  },
+  "8bb098cec286ecac": {
+    "note": "not model-facing: plugin package-check reason fills a plugin MCP launch error (@59474676)",
+    "shape": "array",
+    "verdict": "ui"
   }
 }

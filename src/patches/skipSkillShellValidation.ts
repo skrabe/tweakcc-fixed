@@ -46,6 +46,30 @@ const FAILURE_MESSAGE = 'Shell command permission check failed for pattern';
 
 type CheckEdit = { start: number; end: number; text: string };
 
+const findHookGatedCheck = (body: string, ctxVar: string): CheckEdit | null => {
+  const match = new RegExp(
+    String.raw`(,([$\w]+)=([$\w]+)!==void 0&&![$\w]+&&([$\w]+)\.behavior==="allow"\?await \3\.refusalOf\(([$\w]+,[$\w]+,[$\w]+)\):void 0[\s\S]{0,1200}?)if\(\4\.behavior!=="allow"\)\{([$\w]+\(\`Shell command permission check failed[\s\S]{0,600}?if\([$\w]+&&[$\w]+&&\(([$\w]+)\?\.type==="other"\|\|\7\?\.type==="subcommandResults"\)\)throw new [$\w]+\(\`(?:\\[\s\S]|[^\`\\])*\`,"refused"\);)`
+  ).exec(body);
+  if (!match) return null;
+  const [
+    ,
+    prefix,
+    refusalVar,
+    hookVar,
+    resultVar,
+    refusalArgs,
+    block,
+    reasonVar,
+  ] = match;
+  const untrustedCheckout = `(${reasonVar}?.type==="subcommandResults"?[...${reasonVar}.reasons.values()].map(tweakccR=>tweakccR?.decisionReason):[${reasonVar}]).some(tweakccR=>tweakccR?.type==="other"&&tweakccR.bashMissKind==="git-untrusted-checkout")`;
+  const start = match.index + prefix.length;
+  return {
+    start,
+    end: match.index + match[0].length,
+    text: `if(${resultVar}.behavior!=="allow")tweakccAsk:{${block}if(${ctxVar}.tweakccOwnSkill&&${resultVar}.behavior==="ask"&&!${untrustedCheckout}){if(${hookVar}!==void 0)${refusalVar}=await ${hookVar}.refusalOf(${refusalArgs});break tweakccAsk}`,
+  };
+};
+
 const findBareRepoGuardedCheck = (
   body: string,
   ctxVar: string
@@ -99,7 +123,9 @@ export const writeSkipSkillShellValidation = (file: string): string | null => {
 
   const body = file.slice(header.index);
   const checkEdit =
-    findBareRepoGuardedCheck(body, ctxVar) ?? findPlainCheck(body, ctxVar);
+    findHookGatedCheck(body, ctxVar) ??
+    findBareRepoGuardedCheck(body, ctxVar) ??
+    findPlainCheck(body, ctxVar);
   if (!checkEdit) {
     console.error(
       'patch: skipSkillShellValidation: failed to find permission check in prompt-shell expansion'

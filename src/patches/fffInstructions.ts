@@ -340,9 +340,39 @@ export const writeFffInstructions = (
       file,
       /(?:^|[;}])function ([$\w]+)\(([$\w]+),([$\w]+)=\[\],([$\w]+),([$\w]+)\)\{\2=([$\w]+)\(\2,\5\?\.accountMemoryWithheld,([$\w]+)\(\(\)=>\3\)\);/g
     );
-  const descriptionPattern =
-    /,([$\w]+)=\{name:([$\w]+)\.name,description:(([$\w]+)\?([$\w]+)\.description:([$\w]+)\?\.description\?\?([$\w]+)\.recordedDescription\?\?\5\.description),input_schema:/g;
-  const descriptions = [...file.matchAll(descriptionPattern)];
+  const descriptionPatterns: Array<{
+    pattern: RegExp;
+    tool: number;
+    expression: number;
+  }> = [
+    {
+      pattern:
+        /let ([$\w]+)=[$\w]+\?\.description\?\?[$\w]+\.recordedDescription,[^;]*?,[$\w]+=\{name:([$\w]+)\.name,description:([$\w]+\?\2\.description:\1\?\?\2\.description),input_schema:/g,
+      tool: 2,
+      expression: 3,
+    },
+    {
+      pattern:
+        /,([$\w]+)=\{name:([$\w]+)\.name,description:(([$\w]+)\?([$\w]+)\.description:([$\w]+)\?\.description\?\?([$\w]+)\.recordedDescription\?\?\5\.description),input_schema:/g,
+      tool: 2,
+      expression: 3,
+    },
+  ];
+  let descriptions: Array<{
+    index: number;
+    text: string;
+    tool: string;
+    expression: string;
+  }> = [];
+  for (const { pattern, tool, expression } of descriptionPatterns) {
+    descriptions = [...file.matchAll(pattern)].map(match => ({
+      index: match.index!,
+      text: match[0],
+      tool: match[tool],
+      expression: match[expression],
+    }));
+    if (descriptions.length > 0) break;
+  }
   const descriptionHelper = serialize(
     composeFffToolDescription,
     '__tweakccFffDescription'
@@ -354,11 +384,13 @@ export const writeFffInstructions = (
   if (descriptions.length === 1 && marked.length === 0) {
     const match = descriptions[0];
     const start =
-      match.index! + match[0].indexOf('description:') + 'description:'.length;
+      match.index +
+      match.text.lastIndexOf('.name,description:') +
+      '.name,description:'.length;
     descriptionSite = {
       start,
-      end: start + match[3].length,
-      replacement: `(${descriptionHelper})(${match[3]},${match[2]}.name,${escapeNonAscii(JSON.stringify(guidance))})`,
+      end: start + match.expression.length,
+      replacement: `(${descriptionHelper})(${match.expression},${match.tool}.name,${escapeNonAscii(JSON.stringify(guidance))})`,
     };
   } else if (descriptions.length === 0 && marked.length === 1) {
     const start =

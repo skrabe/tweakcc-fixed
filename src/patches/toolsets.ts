@@ -398,6 +398,36 @@ export const getAppStateSelectorAndUseState = (
     const regionStart = bounds ? bounds.start : errIdx;
     const regionEnd = bounds ? bounds.end : fileContents.length;
     const moduleRegion = fileContents.slice(regionStart, regionEnd);
+
+    const start334 = bounds ? bounds.start : Math.max(0, errIdx - 400);
+    const region334 = fileContents.slice(start334, regionEnd);
+    const throwM = region334.match(
+      /function ([$\w]+)\(\)\{throw ReferenceError\("useAppState\/useSetAppState cannot be called/
+    );
+    if (throwM) {
+      const thrower = throwM[1].replace(/\$/g, '\\$');
+      const selectorPat334 = new RegExp(
+        `function ([$\\w]+)\\(([$\\w]+)\\)\\{return [$\\w]+\\([$\\w]+,\\2,${thrower}\\)\\}`
+      );
+      const setPat334 =
+        /function ([$\w]+)\(\)\{return ([$\w]+)\(\)\.setState\}/;
+      const sel334 = region334.match(selectorPat334);
+      const set334 = region334.match(setPat334);
+      if (
+        sel334 &&
+        sel334.index !== undefined &&
+        set334 &&
+        set334.index !== undefined
+      ) {
+        return {
+          appStateUseSelectorFn: sel334[1],
+          appStateSetState: set334[1],
+          selectorIndex: start334 + sel334.index,
+          setStateIndex: start334 + set334.index,
+        };
+      }
+    }
+
     const selectorPat251 =
       /function ([$\w]+)\(([$\w]+)\)\{let ([$\w]+)=([$\w]+)\(\);return [$\w]+\(\3,\2\)\}/;
     const setPat251 = /function ([$\w]+)\(\)\{return ([$\w]+)\(\)\.setState\}/;

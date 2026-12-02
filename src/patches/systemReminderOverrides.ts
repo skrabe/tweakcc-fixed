@@ -3136,6 +3136,45 @@ No human input has been received since the last genuine user message in this con
     // {{content}} would land before the message, but no override does that).
     // isSuppressed → empty framing (`hJn=``), so qUr emits just the message.
     // Never hardcode the minified var name (churns per version/platform).
+    const moduleVarShape =
+      /([$\w]+)="\[SYSTEM NOTIFICATION - NOT USER INPUT\]"(,|;var )(([$\w]+)=`\$\{\1\}(?:[^`\\]|\\[\s\S])*`;)(function [$\w]+\(([$\w]+)\)\{)(if\(\6\.startsWith\(\4\)\)return \6;return`\$\{\4\}\$\{\6\}`\})/;
+    const mm = content.match(moduleVarShape);
+    if (mm && mm.index !== undefined) {
+      const [whole, , , framingAssign, framingVar, fnHead, param, fnBody] = mm;
+      const head = whole.slice(
+        0,
+        whole.length - framingAssign.length - fnHead.length - fnBody.length
+      );
+      const framing = isSuppressed ? '' : body.replace(/\$\{H\}/g, '');
+      const replacement =
+        framing === ''
+          ? `${head}${framingAssign}${fnHead}return ${param}}`
+          : `${head}${framingVar}=\`${framing}\`;${fnHead}${fnBody}`;
+      let tail = content.slice(mm.index + whole.length);
+      if (framing === '') {
+        const moduleEnd = tail.indexOf('/*@@TWEAKCC_MODULE:');
+        const scope = moduleEnd === -1 ? tail : tail.slice(0, moduleEnd);
+        const wrapOpen = new RegExp(
+          `([,;{]|var )([$\\w]+)=\`<system-reminder>(\\n|\\\\n)\\$\\{${escapeRe(framingVar)}\\}\``
+        );
+        const wm = scope.match(wrapOpen);
+        if (wm && wm.index !== undefined) {
+          tail =
+            tail.slice(0, wm.index) +
+            `${wm[1]}${wm[2]}=\`<system-reminder>${wm[3]}\`` +
+            tail.slice(wm.index + wm[0].length);
+        }
+      }
+      const newContent = content.slice(0, mm.index) + replacement + tail;
+      showDiff(
+        content,
+        newContent,
+        replacement,
+        mm.index,
+        mm.index + whole.length
+      );
+      return newContent;
+    }
     const lazyVarShape =
       /([$\w]+)=`\$\{"\[SYSTEM NOTIFICATION - NOT USER INPUT\]"\}\nThis is an automated background-task event, NOT a message from the user\.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question\.\n[^`]*`/;
     const lm = content.match(lazyVarShape);

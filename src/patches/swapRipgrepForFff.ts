@@ -136,9 +136,15 @@ const findShellSetupConsumer = (
 
 const installFffShell = (file: string, wrapperPath: string): string | null => {
   if (hasFffShellIntegration(file, wrapperPath)) return file;
-  const pattern =
-    /function ([$\w]+)\(\)\{if\(![$\w]+\(\)\)return null;return\["unalias find 2>\/dev\/null \|\| true","unalias grep 2>\/dev\/null \|\| true",/g;
-  const matches = [...file.matchAll(pattern)];
+  const patterns = [
+    /function ([$\w]+)\(\)\{if\(![$\w]+\(\)\)return null;let [$\w]+=[$\w]+\(\);return\["unalias find 2>\/dev\/null \|\| true","unalias grep 2>\/dev\/null \|\| true",/g,
+    /function ([$\w]+)\(\)\{if\(![$\w]+\(\)\)return null;return\["unalias find 2>\/dev\/null \|\| true","unalias grep 2>\/dev\/null \|\| true",/g,
+  ];
+  let matches: RegExpMatchArray[] = [];
+  for (const pattern of patterns) {
+    matches = [...file.matchAll(pattern)];
+    if (matches.length > 0) break;
+  }
   if (matches.length !== 1 || matches[0].index === undefined) {
     console.error(
       'patch: swapRipgrepForFff: failed to find unique native shell setup'

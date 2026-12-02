@@ -193,3 +193,166 @@ describe('writeSkipSkillShellValidation', () => {
     spy.mockRestore();
   });
 });
+
+const CHECK_334 =
+  ',pn=ze!==void 0&&!un&&$t.behavior==="allow"?await ze.refusalOf(tt,Ye,on):void 0;if(l("tengu_prompt_shell_permission",{behavior:p($t.behavior),mode:p(J(n).mode),evaluatedAs:p(J(Nt).mode),decisionReasonType:me($t.decisionReason?.type),handedToModel:un,handedOffOnAllow:Tt,grantsWithheld:st,...pn!==void 0&&{reason:w("blocked_by_hook")}}),un){ze?.passed(tt);let to={command:Ye.trim(),tool:R.name};De.push({index:tt,at:Je,entry:to}),k=k.replace(Xe,()=>o5t(tt));return}if($t.behavior!=="allow"){t(`Shell command permission check failed for command in ${r}: ${Ye}. Error: ${$t.message}`);let to=$t.decisionReason?.type==="asyncAgent"?$t.decisionReason.ask?.decisionReason:$t.decisionReason;if(st&&sn&&(to?.type==="other"||to?.type==="subcommandResults"))throw new BS(`Couldn\'t run \\`${Ye}\\` for ${r}. This folder or one above it looks like a bare git repository that may not be yours, and git can run commands named in a repository\'s files. If you trust this folder, allow the git commands this needs, for example with /permissions, and try again.`,"refused");if(ri(ct.session))throw t(`prompt shell permission denial: ${$t.message||"Permission denied"}`,{level:"error"}),new BS(`Shell command permission check failed for pattern "${Xe}" (detail withheld on this connection)`,"refused");let eo=to?.type==="subcommandResults"?[...to.reasons.values()][0]?.decisionReason:to,Mo=eo?.type==="other"&&eo.bashMissKind==="git-untrusted-checkout"?eo.reason:$t.message;throw new BS(ott("refused",Xe,Mo||"Permission denied"),"refused")}if(ze!==void 0&&!await ze.mayRun(tt))return;if(pn!==void 0){k=k.replace(Xe,()=>pn);return}';
+const CALLER_334 =
+  '=jLe();if(l4i(tt,Xe)&&(yr||k7t(ro)))xo=UM(xo,yr?void 0:BLe);else if(Zer(tt))xo=await Bst(xo,{...ro,getAppState:sq(ro,Wo())},`/${e}`,xt,void 0,aAn({source:Xe})?ro:void 0);if(Je&&!Ye)xo=`${p4i(Je)}\n${be';
+const CHUNK_334 =
+  'async function Bst(e,n,r,g,h,y){if(n=AHe(n),n.options.readOnlySkillLoad)return UM(e,HLe);let k=e;let sn=$t.behavior==="ask",Tt=!1,un=!1' +
+  CHECK_334 +
+  'ZH(R.name);};' +
+  CALLER_334;
+
+describe('writeSkipSkillShellValidation (CC 2.1.334)', () => {
+  it('bypasses only the own-skill ask and keeps every other refusal live', async () => {
+    const result = writeSkipSkillShellValidation(CHUNK_334);
+
+    expect(result).not.toBeNull();
+    expect(result).toContain(
+      'else if(Zer(tt))xo=await Bst(xo,{tweakccOwnSkill:!0,...ro,getAppState:sq(ro,Wo())}'
+    );
+    expect(result).toContain(
+      'if($t.behavior!=="allow")tweakccAsk:{t(`Shell command permission check failed for command in'
+    );
+    expect(result).toContain(
+      '{if(ze!==void 0)pn=await ze.refusalOf(tt,Ye,on);break tweakccAsk}if(ri(ct.session))throw'
+    );
+    expect(result).toContain(
+      'if(st&&sn&&(to?.type==="other"||to?.type==="subcommandResults"))throw new BS(`Couldn\'t run'
+    );
+    expect(result).toContain(
+      'if(ze!==void 0&&!await ze.mayRun(tt))return;if(pn!==void 0){k=k.replace(Xe,()=>pn);return}'
+    );
+    expect(writeSkipSkillShellValidation(result!)).toBe(result);
+
+    const block = result!.slice(
+      result!.indexOf('let sn='),
+      result!.indexOf('ZH(R.name)')
+    );
+    const AsyncFunction = (async () => {}).constructor as new (
+      ...args: string[]
+    ) => (...a: unknown[]) => Promise<unknown>;
+    const run = new AsyncFunction(
+      'n',
+      '$t',
+      'st',
+      'ze',
+      'ri',
+      'tt',
+      'Ye',
+      'Xe',
+      'on',
+      'r',
+      'ct',
+      'l',
+      'p',
+      'J',
+      'Nt',
+      'me',
+      'w',
+      't',
+      'BS',
+      'ott',
+      `let k = Xe;${block}return "ran";`
+    );
+    const hook = (refusal?: string, stop = false) => ({
+      refusalOf: async () => refusal,
+      mayRun: async () => {
+        if (stop) throw new Error('hook stop');
+        return true;
+      },
+    });
+    const exec = (
+      own: boolean,
+      behavior: string,
+      {
+        bareRepo = false,
+        offBox = false,
+        gate,
+        decisionReason = { type: 'other' } as unknown,
+      }: {
+        bareRepo?: boolean;
+        offBox?: boolean;
+        gate?: ReturnType<typeof hook>;
+        decisionReason?: unknown;
+      } = {}
+    ) =>
+      run(
+        own ? { tweakccOwnSkill: true } : {},
+        { behavior, message: 'm', decisionReason },
+        bareRepo,
+        gate,
+        () => offBox,
+        0,
+        'git status',
+        '!`git status`',
+        'id',
+        '/s',
+        { session: {} },
+        () => {},
+        (x: unknown) => x,
+        () => ({ mode: 'default' }),
+        {},
+        (x: unknown) => x,
+        (x: unknown) => x,
+        () => {},
+        Error,
+        (kind: string, pattern: string, why: string) =>
+          `Shell command permission check failed for pattern "${pattern}": ${why}`
+      );
+
+    await expect(exec(true, 'ask')).resolves.toBe('ran');
+    await expect(exec(true, 'ask', { offBox: true })).resolves.toBe('ran');
+    await expect(exec(true, 'ask', { bareRepo: true })).rejects.toThrow(
+      'bare git repository'
+    );
+    await expect(exec(true, 'deny')).rejects.toThrow(
+      'Shell command permission check failed for pattern'
+    );
+    await expect(exec(false, 'ask')).rejects.toThrow(
+      'Shell command permission check failed for pattern'
+    );
+    await expect(exec(false, 'ask', { offBox: true })).rejects.toThrow(
+      'detail withheld'
+    );
+    await expect(
+      exec(true, 'deny', {
+        decisionReason: {
+          type: 'asyncAgent',
+          ask: { decisionReason: { type: 'other' } },
+        },
+      })
+    ).rejects.toThrow('Shell command permission check failed for pattern');
+
+    const untrusted = {
+      type: 'other',
+      reason: 'Git would use a repository that Claude Code cannot match',
+      bashMissKind: 'git-untrusted-checkout',
+    };
+    await expect(
+      exec(true, 'ask', { decisionReason: untrusted })
+    ).rejects.toThrow(
+      'Git would use a repository that Claude Code cannot match'
+    );
+    await expect(
+      exec(true, 'ask', {
+        decisionReason: {
+          type: 'subcommandResults',
+          reasons: new Map([
+            ['echo a', { behavior: 'ask', decisionReason: { type: 'other' } }],
+            ['git status', { behavior: 'ask', decisionReason: untrusted }],
+          ]),
+        },
+      })
+    ).rejects.toThrow('Shell command permission check failed for pattern');
+
+    await expect(exec(true, 'ask', { gate: hook() })).resolves.toBe('ran');
+    await expect(
+      exec(true, 'ask', { gate: hook('[not run: blocked by hook]') })
+    ).resolves.toBeUndefined();
+    await expect(
+      exec(true, 'ask', { gate: hook(undefined, true) })
+    ).rejects.toThrow('hook stop');
+  });
+});

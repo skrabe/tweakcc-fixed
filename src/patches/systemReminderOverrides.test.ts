@@ -172,6 +172,63 @@ describe('task-notification-framing wrapper discovery', () => {
     );
   });
 
+  const MOCK_NOTIF_MODULE_2334 =
+    'var m6e="[SYSTEM NOTIFICATION - NOT USER INPUT]",S7e=`${m6e}\n' +
+    'This is an automated background-task event, NOT a message from the user.\n' +
+    'No human input \\u2014 none.\n\n`;' +
+    'function OHn(e){if(e.startsWith(S7e))return e;return`${S7e}${e}`}' +
+    'var u9s=`${m6e}\nOther.\n\n`;' +
+    'function Std(e){if(e.startsWith(u9s)||e.startsWith(S7e))return e;return`${u9s}${e}`}' +
+    'var r=`<system-reminder>\n${S7e}`,t=`\n</system-reminder>`;' +
+    'function jha(e){if(e.startsWith(r)&&e.endsWith(t))return e;return`<system-reminder>\n${OHn(e)}${t}`}';
+
+  it('rewrites the 2.1.334 module framing var, keeping the label var and prepend helper', () => {
+    const result = taskNotif.apply(
+      MOCK_NOTIF_MODULE_2334,
+      'MY FRAMING\n\n${H}',
+      false
+    );
+    expect(result).not.toBeNull();
+    expect(result).toContain(
+      'var m6e="[SYSTEM NOTIFICATION - NOT USER INPUT]",S7e=`MY FRAMING\n\n`;' +
+        'function OHn(e){if(e.startsWith(S7e))return e;return`${S7e}${e}`}'
+    );
+    expect(result).toContain('var u9s=`${m6e}\nOther.\n\n`;');
+    expect(result).toContain(
+      'function Std(e){if(e.startsWith(u9s)||e.startsWith(S7e))return e;return`${u9s}${e}`}'
+    );
+    expect(() => new Function(result!)).not.toThrow();
+  });
+
+  it('suppresses the 2.1.334 shape via an identity helper, leaving the framing var non-empty for sibling startsWith guards', () => {
+    const result = taskNotif.apply(MOCK_NOTIF_MODULE_2334, '${H}', true);
+    expect(result).not.toBeNull();
+    expect(result).toContain('function OHn(e){return e}var u9s=');
+    expect(result).toContain('S7e=`${m6e}\nThis is an automated');
+    expect(result).not.toContain('S7e=``');
+    expect(result).toContain('var r=`<system-reminder>\n`,t=');
+    const jha = new Function(`${result!};return jha;`)() as (
+      s: string
+    ) => string;
+    const once = jha('msg');
+    expect(once).toBe('<system-reminder>\nmsg\n</system-reminder>');
+    expect(jha(once)).toBe(once);
+  });
+
+  it('keeps the 2.1.334 reminder-open template intact when editing', () => {
+    const result = taskNotif.apply(MOCK_NOTIF_MODULE_2334, 'X\n\n${H}', false);
+    expect(result).toContain('var r=`<system-reminder>\n${S7e}`');
+  });
+
+  it('suppresses the 2.1.334 shape without a reminder-open template present', () => {
+    const bare = MOCK_NOTIF_MODULE_2334.slice(
+      0,
+      MOCK_NOTIF_MODULE_2334.indexOf('var r=')
+    );
+    const result = taskNotif.apply(bare, '${H}', true);
+    expect(result).toContain('function OHn(e){return e}');
+  });
+
   it('suppresses the 2.1.205 lazy framing var to an empty template (empty body)', () => {
     const result = taskNotif.apply(MOCK_NOTIF_LAZYVAR_2205, '${H}', true);
     expect(result).not.toBeNull();

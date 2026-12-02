@@ -158,6 +158,9 @@ const SITES: Site[] = [
     name: 'usage-limit auto-continuation',
     methods: p => [
       new RegExp(
+        `(function [$\\w]+\\(\\)\\{return [^{}]*?&&!)${either(p)}(\\(\\)\\}function [$\\w]+\\(([$\\w]+)\\)\\{return [$\\w]+\\(\\4\\)&&\\4\\.rateLimitType==="five_hour"&&[$\\w]+\\(\\)\\})`
+      ),
+      new RegExp(
         `(function [$\\w]+\\(\\)\\{return [^{}]*?&&!)${either(p)}(\\(\\)\\}function [$\\w]+\\([$\\w]+\\)\\{return [$\\w]+\\(\\)&&[$\\w]+\\([$\\w]+\\)&&[$\\w]+\\.rateLimitType==="five_hour")`
       ),
     ],
