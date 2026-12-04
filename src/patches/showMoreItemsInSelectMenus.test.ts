@@ -83,6 +83,22 @@ describe('writeShowMoreItemsInSelectMenus', () => {
     errSpy.mockRestore();
   });
 
+  it('treats the searchable uncapped commands list as a no-op (CC ≥ 2.1.336)', () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const uncapped = FIXTURE.replace(
+      'let v$=Math.max(1,Math.floor((H$-10)/2));',
+      'function G({commands:i,onOwnsEscChange:s}){"use no memo";let{headerFocused:t,focusHeader:a}=oI(),l=ih();' +
+        'return r(hd,{children:[e(tU,{children:e(Qo,{maxVisibleCount:1/0,onUpFromFirstItem:h,isDisabled:t,children:c})})]})}'
+    );
+    const out = writeShowMoreItemsInSelectMenus(uncapped, 12)!;
+    expect(out).not.toBeNull();
+    expect(out).toContain('visibleOptionCount:$opt=12');
+    expect(out).toContain('Math.max(6,Y$)');
+    expect(out).toContain('maxVisibleCount:1/0,onUpFromFirstItem:h');
+    expect(errSpy).not.toHaveBeenCalled();
+    errSpy.mockRestore();
+  });
+
   it('errors when the commands list is neither capped nor uncapped', () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const out = writeShowMoreItemsInSelectMenus(
