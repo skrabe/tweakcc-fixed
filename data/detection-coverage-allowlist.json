@@ -1335,5 +1335,11 @@
     "note": "not model-facing: plugin package-check reason fills a plugin MCP launch error (@59474676)",
     "shape": "array",
     "verdict": "ui"
+  },
+  "8fc2a7804e7b97ca": {
+    "note": "not model-facing: workflow_log progress event for the workflow display, sent straight through the progress emitter and filtered out of the transcript (@38871049)",
+    "verdict": "ui",
+    "shape": "array",
+    "excerpt": "[ ] Dropped a \"webFetchSavedFiles\" key the agent put in its structured output — that key is reserved for the harness's own record of files s"
   }
 }

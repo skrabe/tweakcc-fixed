@@ -75,5 +75,10 @@
     "system-reminder-session-continuation": "Same slots and variables; the generic slot names are replaced by the descriptive names from the upstream map, each checked against the binary. Overrides were renamed to match.",
     "agent-prompt-hook-condition-evaluator": "Same slots and variables; the generic slot names are replaced by the descriptive names from the upstream map, each checked against the binary. Overrides were renamed to match.",
     "system-prompt-self-hosted-runner-setup": "Same slots and variables; the generic slot names are replaced by the descriptive names from the upstream map, each checked against the binary. Overrides were renamed to match."
+  },
+  "2.1.334->2.1.336": {
+    "data-artifact-ask-first-intake-form-instructions": "Same slots and variables; the generic slot names are replaced by the descriptive names from the upstream map, each checked against the binary. Overrides were renamed to match.",
+    "tool-description-readfile": "Same slots and variables; the generic slot names are replaced by the descriptive names from the upstream map, each checked against the binary. Overrides were renamed to match.",
+    "agent-prompt-claude-code-guide": "Same slots and variables; the generic slot names are replaced by the descriptive names from the upstream map, each checked against the binary. Overrides were renamed to match."
   }
 }

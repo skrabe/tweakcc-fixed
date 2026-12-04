@@ -11175,5 +11175,325 @@
     "facing": "ui",
     "hash": "18a9a17d5ebe77ac012a04c02eb379defbc36e9f",
     "why": "Its text now lives inside slash-command-autocompact-set-to-auto-confirmation; the other sites holding the short phrase are /effort and plugin-update text that do not reach the model. Override was a verbatim copy of 2.1.332 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.334/."
+  },
+  "skill-claude-api-deprecated-or-retired-models-notice": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "slash-command-autocompact-save-failed": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Only a bare \"Couldn’t save setting: \" prefix survives as a constant; the message itself was removed. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "system-reminder-chosen-browser-extension-not-connected": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Reworded upstream; the new text is catalogued as system-reminder-selected-remote-chrome-browser-unreachable. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "system-reminder-mcp-task-tracking-no-notification-promise": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "system-reminder-mcp-task-tracking-short-recheck": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-claude-in-chrome-teach-step": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-claude-in-chrome-teach-step-batch-return": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-computer-teach-batch-second-page-example": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-computer-use-teach-batch-1": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-computer-use-teach-batch-2": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-computer-use-teach-batch-3": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-computer-use-teach-batch-4": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-computer-use-teach-batch-5": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-computer-use-teach-batch-6": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-computer-use-teach-step-1": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-computer-use-teach-step-2": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-computer-use-teach-step-3": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-computer-use-teach-step-4": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-computer-use-teach-step-5": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-computer-use-teach-step-6": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-computer-use-teach-step-7": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-request-teach-access-already-active-error": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-request-teach-access-part-of-teach-mode": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-request-teach-access-reason": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-teach-batch": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-teach-batch-multiple-calls": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-teach-batch-segment-anchoring": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-teach-mode-tooltip-body": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-description-teach-step-batch-actions": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-parameter-computer-onboarding-step-actions": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-parameter-computer-use-teach-explanation": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-parameter-onboarding-tooltip-anchor": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-parameter-teach-batch-steps": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-parameter-teach-step-next-preview": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-artifact-db-not-found-external-shared-non-editor": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-artifact-db-not-found-external-shared-writer": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-artifact-publish-path-in-unshown-file-list": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-artifact-read-others-may-have-written-permission-ask": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-attachment-not-sent-to-chat-viewers": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-computer-use-action-not-allowed": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-computer-use-actions-array-required": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-computer-use-anchor-tuple": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-computer-use-teach-batch-steps-empty": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-computer-use-teach-interrupted-by-other-session": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-computer-use-teach-mode-call-stopped": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-computer-use-teach-mode-declined": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-computer-use-teach-mode-not-active": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-computer-use-teach-mode-permission-blocked": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-computer-use-teach-request-unanswered-what-to-walk-through": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-doc-text-removed-placeholder": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-glob-absolute-pattern-other-root": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-plugin-catch-called-after-register": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Replaced by a message stating a different rule (.catch() goes on the same statement as its on()), which classify names separately. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-request-teach-access-declined-ask-how": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-request-teach-access-declined-do-directly": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Computer-use teach mode was removed in 2.1.336. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-webfetch-result-source-note": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-webfetch-stored-copy-retrieved-at": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-webfetch-substitute-link-fetched": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-workflow-agent-cap-until-user-writes": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-workflow-path-refused-script-or-name-only": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-workflow-session-no-more-until-user": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-workflow-session-one-at-a-time": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "tool-result-workflow-session-script-or-name-only": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Replaced by a narrower refusal (the session cannot resume or run a workflow remotely), which classify names separately. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "user-message-attachment-displaced-file-moved-clause": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "user-message-attachment-just-sent-unavailable-clause": {
+    "verdict": "archived",
+    "version": "2.1.336",
+    "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
   }
 }

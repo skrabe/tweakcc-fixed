@@ -599,11 +599,6 @@
     "version": "2.1.318",
     "why": "describe() on the initialize response field (cached internal); host protocol"
   },
-  "data-sdk-ui-invalidate-event": {
-    "verdict": "not-model-facing",
-    "version": "2.1.318",
-    "why": "describe() on the system/ui_invalidate event schema (@internal); push to remote surfaces"
-  },
   "data-ultrathink-availability-session-initialization": {
     "verdict": "not-model-facing",
     "version": "2.1.318",
@@ -948,5 +943,150 @@
     "verdict": "not-model-facing",
     "version": "2.1.332",
     "why": "chunk-nrfg9c5w.js /ship: second arg of He() in Qn() @49357561 (git_file_not_plain), returned as {word:\"cannot_put_up\",text} up to getPromptForCommand, which shows N.text through _e/no(appendSystemMessage) @49404437 as a transcript system message for the user; the model gets only the fixed say \"I didn't push anything or open a pull request. The message before this command says why.\", and headless so() keeps N.text only when it equals one of five fixed constants. Same route as allowlisted system-reminder-ship-branch-behind-a-cloud-watcher."
+  },
+  "data-sdk-permission-answer-decisionclassification-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-tool-result-file-refusal-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-task-updated-review-warning-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-user-message-local-command-run-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-tool-use-labels-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-mcp-set-servers-connect-in-background-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-subagent-mcp-app-server-metadata": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-mcp-server-manifest-replacestools-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-can-use-tool-plan-floor-ask-only-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-interrupt-response-turn-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-stream-json-written-at-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-plugin-pane-placement-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-task-notification-waiting-on-agents-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-ui-view-request-schema": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-initialize-additionaldirectories-parameter": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-init-mcp-servers-denied-by-name-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-resultendsinwaitingnote-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-summary-ends-in-waiting-note-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-can-use-tool-ask-rule-source-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-ship-refusal-for-an-unreadable-git-path": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "chunk-qx6wnb28.js /ship Qo @53196379, literal @53197723 (cached ui): refusal for a linked or unreadable git path, returned as /ship's cannot_put_up text and shown to the user as a transcript system message; same route as allowlisted data-ship-linked-git-file-recovery-guidance (the model gets only the fixed say)."
+  },
+  "data-sdk-can-use-tool-ask-only-false-cause-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-get-task-output-livereply-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-ship-commit-contents-mismatch-refusal": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "chunk-qx6wnb28.js /ship rn @53219771, literal @53220179 (cached ui): {word:\"cannot_put_up\",text:`Nothing pushed. ...`} refusal shown to the user as a transcript system message; same route as allowlisted data-ship-linked-git-file-recovery-guidance (the model gets only the fixed say)."
+  },
+  "data-organization-sign-in-certificate-chain-could-not-be-verified": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "chunk-z0q8mse9.js x @61407289, literal @61408003 (cached ui): organization sign-in TLS error (UNABLE_TO_VERIFY_LEAF_SIGNATURE / UNABLE_TO_GET_ISSUER_CERT_LOCALLY) shown to the user at sign-in, before any model request."
+  },
+  "data-sdk-user-message-wakeup-source-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-remote-control-current-model-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-user-message-wakeup-prompt-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-result-startup-failure-reason-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
+  },
+  "data-sdk-ui-invalidate-prompts-screened-field": {
+    "verdict": "not-model-facing",
+    "version": "2.1.336",
+    "why": "@internal .describe() on an SDK control-protocol / stdout schema field (same family as the allowlisted data-sdk-* rows): documentation for SDK hosts, never converted via toJSONSchema into a tool input schema, never in a model request."
   }
 }
