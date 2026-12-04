@@ -112321,5 +112321,1835 @@
     "verdict": "pristine-keep",
     "version": "2.1.334",
     "why": "Strongest cut: wipe as duplicated by write-file-created. Fails co-render: the imported transcript only contains this synthesized result; wiping would leave an empty tool_result in imported history. Keep."
+  },
+  "data-api-error-failed-to-authenticate-status-details": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the 'Run /status in Claude Code for details' line as an optional pointer. It fails: the line contains a slash command and the ordering-free path is frozen by the tripwire, and no co-rendering carrier says it (sibling auth errors are alternative arms of uBs). The rest is a 401/403 error frame whose slots must keep rendering. Nothing is covered, so keep."
+  },
+  "data-api-error-foundry-provider-credentials-rejected": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: compress the env-var enumeration. It fails the tripwire: the enumeration names env vars (ANTHROPIC_FOUNDRY_AUTH_TOKEN, ANTHROPIC_FOUNDRY_API_KEY), so it is verbatim-or-delete, and deleting it would lose the only statement of which credentials to refresh. The body also opensWithSlot. Nothing covers it, so keep."
+  },
+  "data-api-error-gcp-provider-credentials-rejected": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: collapse the two arms into one hint. It fails: the arms are selected by the enum value \"vertex\" (frozen, tripwire) and give different checks (model access vs workspace access). The body opensWithSlot and has no co-rendering carrier. Keep."
+  },
+  "data-api-error-govcloud-fips-host-hint": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the second sentence ('If your network blocks that host…') as generic advice. It fails: no co-rendering carrier gives the admin-console remedy. IKe returns this string appended to connection errors, and the cut would leave the host name with no action. Keep."
+  },
+  "data-api-error-instruction-files-too-large-thrash-stop": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'If it happens again, start a new session.' It fails: the sentence has the ordering words 'then' and 'again', so it is frozen, and it is the only fallback once the thrash-stop fires. No carrier co-renders. Note that 'after' in the first sentence also freezes that one. Keep."
+  },
+  "data-api-error-no-response-waited-timeout": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the proxy hint because api-timeout-raise-hint covers API_TIMEOUT_MS. It fails: that carrier is an alternative arm, not co-rendered, and the hint names env vars API_TIMEOUT_MS and CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS (frozen). CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS is unique in the corpus. Keep."
+  },
+  "data-api-error-redirect-refused-organizations-address": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe in favour of redirect-refused-network-sign-in. It fails co-render because it is the other arm of the same if/return. The org-address/admin-console remedy is also unique: the sibling points at api.anthropic.com instead. Keep."
+  },
+  "data-api-error-selected-model-not-found": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'It may not exist or you may not have access to it.' as explanatory. It fails: no co-rendering carrier states the cause (the sibling is an alternative arm), and the sentence tells the reader what the 404 means. Keep."
+  },
+  "data-api-error-sign-in-setting-set-aside-by-organization": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe-merge into the bedrock pair. It fails: different function and a different trigger (the generic VHe env-key list vs the bedrock token), so no co-render. The body opensWithSlot, and the slot carries the env var name. Keep."
+  },
+  "data-api-error-sign-in-unread-keychain": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim to 'Nothing was sent.' citing the keychain notice. It fails: the notice is a separate surface that does not co-render with this error, and 'then send again' is an ordering word (frozen). Keep."
+  },
+  "data-auto-mode-email-session-changes-hard-deny": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the shared closing carve-out from one of the two RUo elements, since both always render together. It fails: each element is a self-contained classifier rule, and the carve-out scopes that rule's deny. Removing it from either one leaves that rule's deny unbounded for user replies. This is a safety control (authorization/provenance) under the LCC keep list. The body's enumeration and the 'even when' clause are frozen. Neighbour data-auto-mode-email-session-data-hard-deny gets the matching keep."
+  },
+  "data-auto-mode-email-session-data-hard-deny": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: delete the 'That covers…' enumeration as an example list, or the duplicated carve-out. Both fail. The enumeration (another email address, connector, web address, upload, shell command) is a frozen tripwire list defining the exfil channels the classifier must deny. The carve-out bounds this rule independently of the neighbour data-auto-mode-email-session-changes-hard-deny, which keeps its own copy (matching keep). Keep."
+  },
+  "data-bg-session-trust-file-unreadable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the causal clause 'so trust in … isn't saved'. It fails: the sentence contains 'when this run started' and the remedy has ordering words ('start … again, then retry'), so it is frozen. No co-rendering carrier says it. Keep."
+  },
+  "data-compact-reply-start-left-out-marker": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe as a cosmetic marker. It fails: bundle refs show dmo is interpolated into cWs (` [${dmo}] `) and amo (`<!-- ${dmo} --> `), so the literal is a marker other code builds on and is frozen. Wiping would also leave a truncated reply with no notice that its start is missing. Keep."
+  },
+  "data-compaction-summary-request-text-range": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe because the surrounding note already says 'this summarization request'. It fails: the parenthetical spliced mid-sentence is the only text that bounds which text counts as the system request (from the ${qx} marker through the end). The slot is a sentinel marker (frozen), and the span is what keeps user text before it counted as user text. Keep."
+  },
+  "data-compaction-tools-not-directly-callable-note": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: shorten or wipe the lead-in. It fails: uA is a literal matched by a RegExp in DHa (an external dependency, frozen), and the text is the only signal that the listed pre-compaction tools are not callable. Keep."
+  },
+  "data-harness-audit": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the path/symlink/git-safety paragraphs as duplicated by skill-prompt-audit. It fails co-render: prompt-audit is a separate conditionally-read file that is not proven to be in context when this one is (it is read only via a pointer), and this file says its own rules 'come first' and that 'a sub-agent does not get this file's rules', so it must carry them itself. Nearly every sentence is also tripwire-frozen (paths, commands, env vars like GIT_DIR, step numbers, thresholds), and as a conditionally-loaded data-* file it costs nothing when unused, so disuse cannot justify a wipe. Keep as pristine."
+  },
+  "data-hidden-system-process-before-screenshot": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe as covered by data-hidden-apps-before-screenshot. It fails because that carrier is pushed under a separate condition and is about named apps, so it neither always co-renders nor says that a system process was hidden. Concatenated with expression It (the macOS pop-up process note) with no crossing sentence to change. Unique tool-result fact, keep."
+  },
+  "data-import-skipped-not-utf8": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut is available: this is the only text saying why the file was skipped and how to fix it, the leading slot (opensWithSlot) is the file label, and 'UTF-8' is a tripwire term. Keep."
+  },
+  "data-mcp-missing-env-vars-withheld-admin-console-api-address": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the 'Ask your IT administrator to set that address in managed settings' sentence as duplicated elsewhere. It fails co-render because the matching carriers are other modules' error messages and none is emitted with qVn's missing-env-vars message. The slot (the list of withheld variable names) and the cause are unique. Keep."
+  },
+  "data-mcp-org-blocks-local-servers": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No carrier co-renders with n3o in the /mcp 'No MCP servers loaded' text or on stderr from `claude mcp list`, and the sentence is the only one explaining why local servers are missing. Keep."
+  },
+  "data-org-settings-ip-not-allowed-session-not-started": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe as covered by data-org-settings-unavailable-session-not-started. It fails because that message is an alternative arm of qqi (c vs d vs the later return) and never co-renders. The IP-not-in-allowed-range cause and remedy are unique. Keep."
+  },
+  "data-org-settings-unavailable-reason-intermediary": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut is available: this is the reason slot for the blocked_by_intermediary case, unique to it, and it has the HTTP slot (VAR_0, used twice in the slot ternary). Keep."
+  },
+  "data-org-settings-unavailable-session-not-started": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim 'Try again. If it keeps happening, contact your admin.' as duplicated by tool-result-managed-settings-unread-try-again. It fails co-render: that carrier is a separate tool-result string, not rendered with this startup refusal. This is the only text for this startup failure. Keep."
+  },
+  "data-organization-sign-in-ended-own-account-or-logout": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the logout side-effect clause as covered by data-api-error-oauth-expired-logout-console-sign-in-hint. Fails: that carrier is a different-module API-error string with no co-render with the startup refusal Tcc(), and the sentence names `claude auth logout`/`claude auth login` (tripwire command names, all-accounts quantifier), so it is frozen. Also the ze value is concatenated into Tcc only on the non-hybrid arm, so the body is the only copy there."
+  },
+  "data-organization-sign-in-ended-sign-in-again": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none — it is the alternate arm of data-organization-sign-in-ended-startup-refused's ternary (Kt()?…:Tcc()), so the arm holding 'To sign in again, run' never co-renders with it. Both sentences contain the login command slot / ordering and are the sole recovery text on this path; slots 0-2 and the hybrid ternary that splices in the own-account tail must stay."
+  },
+  "data-organization-sign-in-ended-startup-refused": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none holds. It is the `message` of the org_signin_ended validation result (reason tag), the only explanation of why startup was refused; the ternary slots must be preserved and no co-rendering carrier states the refusal."
+  },
+  "data-remote-session-media-left-out-placeholder": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is a sentinel literal bound to `u` and stored as the data of a text/plain media block that replaces stripped images/documents; it is the model's only signal that content is missing, and bracketed sentinels are frozen by the tripwire."
+  },
+  "data-scheduled-task-environment-id-required": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the shared sentences as covered by data-scheduled-task-runner-target-selection. Fails the co-render rule — the two are alternative return arms of F(). The remaining sentences carry `environment_id`, `job_config.ccr.environment_id`, `id` (tripwire parameter names, 'Every' quantifier) and the ENVIRONMENT list slot, so they are frozen and unique on this arm."
+  },
+  "data-scheduled-task-runner-target-selection": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none holds. Every sentence carries a tripwire (exactly one, only if, `self_hosted_pool`, `job_config.ccr.self_hosted_runner_pool_id`, never, a URL), the confirm-and-disclose rule for self-hosted pools is unique, and the sibling with the overlapping sentences never co-renders."
+  },
+  "data-senduserfile-linked-copy-tool-unavailable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the trailing 'tell the person this, name the files…' clause as covered by tool-result-senduserfile-no-upload-held. Fails: exclusive arms never co-render; the body opensWithSlot with the failure prefix, names ${SEND_USER_FILE_TOOL_NAME}, and the 'absolute path' / 'ref only for a file on a linked computer' contract is unique."
+  },
+  "data-session-owner-hold-keychain-unreadable-notice": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe as covered by data-api-error-sign-in-unread-keychain. Fails the co-render rule (different module, shown on a send error, not with the session-owner-hold notice); this is the only text on the 'unsettled' arm, and wiping a UI notice leaves an empty status."
+  },
+  "data-steward-watch-blocked-plugin-shell-hook": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is a reason fragment spliced into a 'can't watch' message (opensWithSlot with the plugin-name regex test), the sibling with the shared tail is an alternative arm, and 'git and gh' is a frozen enumeration."
+  },
+  "data-task-notification-artifact-auto-reply-catch-up-resume-clause": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. A one-clause fragment whose only near-duplicate is its exclusive MCP arm; it carries the ordering word 'once' and the pluralising slot call, so it is frozen."
+  },
+  "data-task-notification-artifact-auto-reply-catch-up-resume-mcp-clause": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. Fragment on the s (MCP-hidden) arm of h, the only text telling the model user comments reach it once the watches resume; ordering word 'once' and slot call freeze it."
+  },
+  "external-editor-not-configured-error": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. Runtime error value naming env vars $EDITOR and $VISUAL (tripwire), sole copy."
+  },
+  "notification-agent-not-resumed-permission-prompt-lost": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. Thrown reason (ap) for one branch of yI(); the session-interrupted sibling is the other if-branch, so nothing co-renders."
+  },
+  "notification-agent-not-resumed-session-interrupted": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. Sole reason text for the 'beside' branch, with ordering word 'before'."
+  },
+  "notification-attachment-left-in-place-uncompared": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe as covered by user-message-attachment-left-in-place-uncompared. Fails the co-render rule (ternary alternatives in _i). Path slot and the 'not compared… may be the same file, or a copy changed' warning are unique on this arm."
+  },
+  "notification-attachment-not-saved-path-occupied": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. A minimal lead that completes with the path-occupied clause; cutting it leaves the clause headless."
+  },
+  "permission-ask-lent-tool-launch-apple-app-person-approval": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. The only ask text for launch_apple_app; contains the restrictive 'only you' and the device slot."
+  },
+  "permission-ask-lent-tool-open-link-person-approval": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. Sole ask text for open_link; frozen by 'only you' and the slot."
+  },
+  "skill-claude-api-harness-audit-unavailable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. Names the `harness-audit` command, the `shared/harness-audit.md` path and `/claude-api` retry, plus the stop-without-reading-files guard: all frozen and unique; the onboarding section covers a different request."
+  },
+  "skill-claude-api-preferred-local-authentication-instructions": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: delete the /login-billing sentence and the 'already works stays' sentence as covered by skill-claude-api-sign-in-guidance. Fails: this body is the replacement half of rewrite pair te (K(o) = H(o,[te]) replaces 'Unless the user requests otherwise:' in SKILL_PROMPT when d is set), so it is spliced into the always-loaded skill body, while sign-in-guidance is a separately emitted module-scope section with no proven co-render on every path that applies K. Every sentence also carries tripwires (`ant auth login`, ANTHROPIC_API_KEY, `/login`, `ant auth status`, `shared/api-sign-in.md`, first/second ordering), so a partial trim is impossible and whole-sentence deletes lack a proven carrier. Its lead 'Unless the user requests otherwise:' must stay matched to the needle."
+  },
+  "skill-shell-command-not-run-outside-plugin-preapproved-tools": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the second sentence as covered by the untrusted-repository placeholder. Fails: the placeholders are alternatives chosen per withheld command, so the carrier does not co-render; it also begins with the '[shell command not run:' sentinel shared by the family."
+  },
+  "skill-shell-command-not-run-untrusted-folder": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. Alternative-constant siblings never co-render; the sentinel and the operator remedy (trust the repository or keep the skill in the host's own config) are unique."
+  },
+  "skill-steward-cannot-watch-here": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. The bypassPermissions arm, Shift+Tab hint and slot 3 tail are mechanics; similar messages are alternative arms."
+  },
+  "skill-steward-no-pr-branch-other-pr": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. Exclusive arm (J!==void 0) of N; the PR number and headBranch slots are unique."
+  },
+  "skill-steward-no-pr-branch-other-prs": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. Exclusive arm (k.length>1) of N; the slice(0,3) list and ', and more' logic are a frozen numeric limit."
+  },
+  "skill-steward-pr-on-same-name-branch": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. First arm of N (w!==void 0), naming gh and the PR slot; sole copy on its arm."
+  },
+  "skill-steward-remote-watch-still-on-stop-hint": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is the T.on!==void 0 alternate of its ternary, and siblings are other arms/branches; the '/${…} stop with nothing after it' command is frozen."
+  },
+  "skill-steward-stop-over-remote-control": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. Names ${SCHEDULE_WAKEUP_TOOL_NAME} with `stop: true`, enumerates stop/cancel/abort and non-user sources (thread, channel, session, comment, log), and orders the actions; all frozen and unique. It renders only when remote control is full (oye())."
+  },
+  "skill-steward-stopped-by-remote-control": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. Thrown kqn message on the remote-stop branch; the rerun-command expression is quoted elsewhere (externalRefs quotedElsewhere), so it is frozen, and no co-rendering carrier reports a remote stop."
+  },
+  "skill-steward-watch-already-ended-remote-stop": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe as covered by skill-steward-watch-already-ended-limits-off. Fails the co-render rule: if(Ie){throw …} vs return we(k?Ka:…) are alternative paths."
+  },
+  "skill-steward-watch-limits-stay-up": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The strongest cut would be a wipe against limits-until-next-message, but that text is the other arm of the same function (an exclusive return), so it never co-renders. The sentence tells the user how the watch's limits lift (the ${d} slot and /clear), which no rendered carrier conveys, and it contains 'until' and the /clear path, so the tripwire freezes it."
+  },
+  "skill-steward-watch-limits-until-next-message": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The strongest cut would drop 'Any message that you type...', but it is unique and frozen (it enumerates phone, browser and terminal, and says 'until'). The body opensWithSlot, and there is no co-rendering carrier, so neither a wipe nor a trim holds."
+  },
+  "skill-steward-watch-other-pr-guidance": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The candidate cut was the trailing 'If there's work here that needs its own pull request, run /ship.' The no-pr-* carriers are on other branches of getPromptForCommand and do not co-render with it. Every sentence names a command or path and uses 'Then', so the tripwire freezes it. The body opensWithSlot."
+  },
+  "skill-steward-watch-own-prompt-phrase": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "This is a value fragment, h, that is interpolated into limits-stay-up's ${d} ('send a message from h' / 'type /steward stop at h'). Wiping it would break that sentence mid-clause, and fragment boundaries forbid the cut."
+  },
+  "slash-command-autocompact-higher-priority-override-suffix": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "This is a mid-sentence suffix carrying the token count or 'auto'. Its only lexical sibling is the exclusive auto arm, so there is no co-render, and the slots and threshold freeze it."
+  },
+  "slash-command-config-default-mode-not-changed-alternatives": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The candidate cut was 'Not changed.' via the Do sibling, but Do and Ho are separate constants that are alternatives, never co-rendered. The second sentence enumerates a setting key, a flag and an SDK parameter, so the tripwire freezes it."
+  },
+  "slash-command-exit-worktree-kept-holds-new-work": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The strongest cut was 'Check it, then remove the worktree.' against kept-downloads-unchecked, but that is a different-function alternative result, so it does not co-render. The text is a sole tool result, and its 'then' ordering freezes it."
+  },
+  "slash-command-exit-worktree-removed-commits-and-uncommitted": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The other 'Worktree removed.' bodies are exclusive returns, so nothing covers this one. It is the only text that reports both the commit count and the uncommitted state, and its slots and numbers freeze it."
+  },
+  "slash-command-heapdump-off-connectors-pass": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "This is a unique error value returned by ZJi, so no cut exists. It is the only explanation of why /heapdump refused."
+  },
+  "slash-command-keybindings-load-error": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "This is a slot-only result (path plus error) that opensWithSlot. No carrier exists, and the slots must be preserved, so there is nothing to cut."
+  },
+  "slash-command-mcp-computer-use-choice-save-failed": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The constant v1r is returned alone. Its siblings are separate exported constants chosen in other situations, so nothing co-renders, and it carries the /mcp path."
+  },
+  "slash-command-mcp-computer-use-enable-requires-dialog": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The candidate was a wipe against Jna/disabled-all-projects. The bundle refs prove that u3l is thrown on its own at the enable-refused site, where neither sibling renders. The text holds the ordered /mcp steps ('then'), so the tripwire freezes it."
+  },
+  "slash-command-mcp-computer-use-still-needs-approval": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The candidate was a trim of 'Run /mcp, choose computer-use, then Enable.' against u3l or disabled-all-projects, but neither co-renders at the Jna site. The step order is frozen."
+  },
+  "slash-command-mcp-connect-blocked-by-mod": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "GZr returns this string alone, and no carrier co-renders. It names the cause (a mod) and the /mcp remedy, and it must stay."
+  },
+  "slash-command-mcp-no-servers-loaded-add-remote": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The only overlapping carrier is the alternate ternary arm. The text holds the 'claude mcp add --help' command and a slot, so the tripwire freezes it."
+  },
+  "slash-command-model-picked-model-off-suffix": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "sQt returns this as a unique suffix. Nothing covers it, and its slots must be kept."
+  },
+  "slash-command-plugin-browse-already-installed-load-status": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The overlapping sibling is the alternate arm. The load-status slot is unique, so there is nothing to cut. The trailing concat neighbour is untouched."
+  },
+  "slash-command-plugin-bulk-install-some-partly-loaded": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The candidate cut was the 'See /plugin' pointer. Its carriers are exclusive H arms, so they never co-render, and the /plugin path freezes the sentence."
+  },
+  "slash-command-plugin-discover-already-installed-load-status": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The sibling is the alternate arm (see the s1 code: if(fe.changed){…A(load-status)} else A(plain)). The text is unique and its slots are frozen."
+  },
+  "slash-command-plugin-install-archive-not-downloadable-yet": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The candidate trim was 'Then try again.', but it is an ordering word that the tripwire freezes, and the other cases of the i8r switch are alternatives. The URL and steps are unique."
+  },
+  "slash-command-plugin-install-git-network-failure-reason": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "This is the why value interpolated into the HTTPS-failed-too error ': ${y.why}'. Wiping it would leave the error with a dangling colon. It is unique."
+  },
+  "slash-command-plugin-install-git-repository-not-found-reason": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The candidate trim was the 'If it's private…' remedy against ssh-retry-failed, but that carrier is a separate error that does not co-render with the ixi-category reason. The sentence names github.com, so the tripwire freezes it."
+  },
+  "slash-command-plugin-install-github-clone-https-failed-too": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "This is slot-heavy error framing that opensWithSlot. Nothing covers 'HTTPS failed too', and the slots must be kept."
+  },
+  "slash-command-plugin-install-github-clone-pinned-commit-debug-hint": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "This is the alternate of the y.why arm inside oxi, and it carries the exact --debug-file <path> flag (tripwire). No co-rendering carrier exists."
+  },
+  "slash-command-plugin-partly-loaded-suffix": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The 'See /plugin' carriers are an exclusive case or other functions, so nothing co-renders, and the path is frozen."
+  },
+  "slash-command-plugin-update-marketplace-remote-unreachable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "This is a refresh warning value (z) interpolated into the update results. Its siblings are exclusive branches, and wiping it would empty the 'stays at …: ${o}' clause."
+  },
+  "slash-command-plugin-update-stays-at-version-newer-may-exist": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The bundle text query confirms that Zn returns either this or the refresh-failed arm, never both. The 'newer version may exist' clause is unique."
+  },
+  "slash-command-plugin-update-stays-at-version-refresh-failed": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Located via the bundle query: it is the l-true arm of Zn's return ternary, so it is exclusive with its sibling. The body is slots plus 'stays at', which cannot be cut further."
+  },
+  "slash-command-plugin-validate-bin-folder-refused-by-claudeai": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "This is a unique validator warning that carries the bin/ path, which the tripwire freezes. Nothing covers it."
+  },
+  "slash-command-pr-steward-start-summary-limits-hold-run-first": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The candidate was a wipe against git-start-summary-limits-hold, but that carrier renders in a different summary builder and is never in the same output, so there is no co-render. The 'first' ordering and the stop-command slot freeze the text. The body opensWithSlot."
+  },
+  "slash-command-project-usage-reports-applies-note": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Its co-rendering siblings (status-named and others) say what the session names, never the condition, so the claim is unique. It is a constant interpolated into many results."
+  },
+  "slash-command-remote-control-needs-claude-ai-login-org-sign-in-ended": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "The candidate was a trim of the opening 'Remote Control needs a claude.ai login.' against the sibling, but the sibling is the alternate ternary arm. The second sentence names `claude auth login` and uses 'until', so the tripwire freezes it."
+  },
+  "slash-command-sandbox-exclude-refused-managed-only": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "This is a unique refusal returned alone by Ctr. Nothing co-renders with it, and the slot must be kept."
+  },
+  "slash-command-schedule-no-self-hosted-environment": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the admin/retry sentence as generic. Fails: it is the only recovery guidance in this branch (the alternate arm is a different message, never co-rendered), names /schedule (tripwire), and the body opensWithSlot so the lead must stay intact. Keep."
+  },
+  "system-prompt-computer-use-app-tools-vs-full-screen-control": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: the closing 'No `app_*` call needs it.' as a restatement of sentence 1. Fails the tripwire (tool names, enumeration of tools; frozen verbatim-or-delete) and it is the explicit contrast the setting-preference fragment Xu[e] that follows (concatenated, joined with ' ') leans on. Keep whole."
+  },
+  "system-prompt-computer-use-background-control-setting-preference": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: the open_application sentence. Fails: unique, names a tool and contains 'unless' / 'only if' (tripwire), and is the only place the background setting's launch behaviour is stated. Keep."
+  },
+  "system-prompt-computer-use-background-list-apps-rule-mapping": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: the list_apps sentence as covered by the list_apps description. Fails: that carrier is DEFERRED (conditional), and the sentence names tools (tripwire). The provenance guard is a kept control. Neighbour preferred-mode-guidance ends at a clean sentence boundary, so nothing crosses. Keep."
+  },
+  "system-prompt-computer-use-full-screen-control-setting-preference": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe-merge onto tool-result-computer-use-preferred-full-screen-control-tail. Fails co-render: that tool result renders only after a specific call, while this is the full_control arm of Xu[e] in the server instructions. Keep."
+  },
+  "system-prompt-computer-use-preferred-mode-guidance-override": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; the sentence names a parameter and tool (tripwire) and is the only precedence rule between the session setting and the request_access answer. Boundaries with Xu[e] and list-apps neighbour are whole sentences. Keep."
+  },
+  "system-prompt-lead-instructions-end-marker": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe as a bare marker. Fails externalRefs: predicateRuns lists it and the bundle matches it with endsWith; changing or emptying it breaks the dedup predicate and the marker the `lead-instructions` block depends on. Frozen. Keep."
+  },
+  "system-prompt-mcp-tools-missing-under-managed-settings": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: the scheduled-run sentence as niche. Fails: conditional prompt, so disuse is not a cut reason, and it carves an exception to the 'say once in your answer' rule kept before it. All four claims unique. Keep."
+  },
+  "system-prompt-project-attached-viewer-role-write-refusal": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none holds; the viewer-role fact names project_write and project_delete (tripwire) and is in the ternary arm that replaces the write guidance, so no co-rendering sibling carries it. Keep."
+  },
+  "system-prompt-sandbox-excluded-commands-ask-administrator": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; it is the sole option in its arm, names sandbox.excludedCommands (tripwire) and completes a sentence joined by ', or '. Wiping leaves a dangling remedy. Keep."
+  },
+  "system-prompt-saving-skills-propose-tool-packaged-skill-file": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe-merge onto tool-description-skill-proposal-packaging-instructions. Fails co-render (tool unresolved/not always-on) and the body carries four identifierMap slots, VAR_3 being the delivered-not-saved sentence; wiping drops it. Keep."
+  },
+  "system-prompt-saving-skills-report-delivered-not-saved": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; unique truthful-reporting contract (preserved class) and interpolated as xE into the packaged-skill fragment. Keep."
+  },
+  "system-reminder-agent-skills-outside-plugin-not-preloaded": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the cause sentence. Fails tripwire (enumeration of three causes; frozen verbatim-or-delete) and it is what the model reports to the requester; the slot must remain. Keep."
+  },
+  "system-reminder-attached-files-back-in-place": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; unique state notice that licenses retrying the same call. Keep."
+  },
+  "system-reminder-attached-files-could-not-load": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; the count slot and pluralization slots must survive and the fact is unique; opensWithSlot. Keep."
+  },
+  "system-reminder-attached-files-still-loading": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; this is the only text emitted in the timeout branch (returns before the others). Keep."
+  },
+  "system-reminder-auto-mode-approval-question-own-paragraph": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the example. Fails: it is the single representative example for a non-obvious output-shape rule, and the sentence holds 'for example' plus ordering 'end with' — frozen. The last sentence prevents the rule raising ask frequency. Keep."
+  },
+  "system-reminder-auto-mode-rules-allowed-title": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim to 'Allowed without asking first:'. Fails tripwire (each/only, enumeration of always blocked/denied/limit) and drops the not-complete-list clarification unique to this tier. Keep."
+  },
+  "system-reminder-auto-mode-rules-always-blocked-title": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; the 'user's yes does not lift these' contract distinguishes hard-deny from soft-deny and is unique; contains 'only'. Keep."
+  },
+  "system-reminder-auto-mode-rules-denied-tool-calls-title": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; heading explains the tool(pattern) format of the rule list below it. Keep."
+  },
+  "system-reminder-auto-mode-rules-intro": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'They are only part of what the check enforces.' Fails tripwire ('only') and it stops the model treating the list as exhaustive. Keep."
+  },
+  "system-reminder-auto-mode-rules-no-longer-current": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; bundle compares g===Ttt to decide whether to re-emit, so the literal is a predicate value and frozen; the content is unique. Keep."
+  },
+  "system-reminder-auto-mode-rules-off-limits": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Work that no rule covers goes on as usual.' as default. Fails: it counterbalances the off-limits rule against over-stopping (wanted, since both models stop early), and the other sentences are frozen (enumeration, then/ordering). Keep."
+  },
+  "system-reminder-auto-mode-rules-omitted-count": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; unique count notice with slot, says omitted rules still apply. Keep."
+  },
+  "system-reminder-auto-mode-rules-soft-deny-title": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; defines the soft-deny lifting conditions (two-item enumeration, tripwire). Keep."
+  },
+  "system-reminder-background-mcp-task-check-in": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Name the task to the user by what they asked for, not by its id.' as covered by the task-notification body. Fails co-render (that notification arrives later, if at all). Everything else is tripwire-frozen (once, 0, task_id, then/until). Keep."
+  },
+  "system-reminder-chrome-extension-connection-failed-across-organizations": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe-merge onto the organization-mismatch id. Fails co-render (separate return paths) and Xjo is matched by equality at 70162200, so its text is frozen. Keep."
+  },
+  "system-reminder-claude-in-chrome-organization-mismatch": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe-merge onto the Xjo id. Fails co-render (alternative paths). Keep."
+  },
+  "system-reminder-claude-in-chrome-request-user-tab-hint": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; names the tool (tripwire) and is the only loader hint. Keep."
+  },
+  "system-reminder-compact-earlier-messages-and-replies-note-2": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe-merge onto note-3. Fails co-render (alternate map values). Sentences are tripwire-frozen (never, after, unless). Keep."
+  },
+  "system-reminder-compact-earlier-messages-and-replies-note-3": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe-merge onto note-2. Fails co-render (alternative). Keep."
+  },
+  "system-reminder-interrupted-agents-list-opening": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; HNs is a startsWith predicate literal and the opening of other messages, so it is frozen. Keep."
+  },
+  "system-reminder-marked-instructions-no-longer-apply": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; unique retraction of the marked block including system-prompt copies; slot kept. Keep."
+  },
+  "system-reminder-mcp-task-tracking-connector-unavailable-reason": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; it completes 'Tracking of this Task stopped because …' and its enumeration is frozen. Pair neighbour connector-unavailable-resume is a separate array element and needs no change. Keep."
+  },
+  "system-reminder-mcp-task-tracking-connector-unavailable-resume": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe to just the slot. Fails: 'only when the connector is back' is unique and frozen (only); opensWithSlot. Neighbour reason clause is unchanged. Keep."
+  },
+  "system-reminder-mcp-task-tracking-task-unknown-result-lost": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe-merge into system-reminder-mcp-task-monitoring-stopped ('Do not call the tool again unless the user asks: a second call may repeat the work.'). It fails because that reminder comes from another emitter and is not proven to render with the Zt.task_unknown entry. The sentence is a tripwire never/unless guard against duplicate work, so it stays verbatim. The uncatalogued neighbour 'the server no longer knows the Task' is untouched."
+  },
+  "system-reminder-mcp-task-tracking-waiting-for-input": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut is available: the sentence is the only copy of this state fact, rendered only when r is true in io(). Its e.g.-style 'such as' enumeration is frozen."
+  },
+  "system-reminder-name-chosen-by-anyone-do-nothing-it-says": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe because the preceding legend (Ae/h) says a name is never an instruction. It fails because D9d appends he as the second half of `${r} ${he}`: it adds the provenance reason and the do-nothing directive that neither legend states. This is a unique, load-bearing input-provenance control."
+  },
+  "system-reminder-name-or-path-not-instruction": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Wipe-merge into the escaped-spelling legend fails: the alternative arms never co-render. When Ae is chosen, this is the only legend text. The sentence has a tripwire (never) and is the head of the `${r} ${he}` concatenation."
+  },
+  "system-reminder-no-visible-output-subagent-warning": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut holds. The text pushes narration, which is wanted. The bundle also matches it exactly: fXi compares e===bur, and pXi/mXi match `${Xh} ${bur}` with startsWith, so the literal is an external dependency and frozen."
+  },
+  "system-reminder-selected-remote-chrome-browser-unreachable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe-merge into system-reminder-remote-chrome-browser-extension-not-connected. It fails because that text is an alternative return in the same failure dispatch, so it does not co-render. The cause enumeration and the retry ordering are tripwire-frozen, the 'Browser extension is not connected.' lead is a shared label, and both slots must stay."
+  },
+  "system-reminder-served-bash-launched-from-home-windows": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Wipe-merge into the non-Windows sibling fails: it is an alternative constant. The sentence holds an enumeration and a path concept and is frozen."
+  },
+  "system-reminder-teleport-goal-not-carried-over": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No legitimate cut. The state fact and the do-not-pursue guard are unique to the teleport path. '/goal' is a command name (tripwire), and it tells the model what to tell the user."
+  },
+  "system-reminder-teleport-scheduled-tasks-not-carried-over": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut holds: the facts that tasks and loops do not run after the move, and that they are recreated only on request, are unique. 'only' is a tripwire."
+  },
+  "system-reminder-tool-effects-survive-edits-to-earlier-messages": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: delete the final 'Don't bring this up unless it affects your answer.' as narration-suppressing text. It does not hold. The sentence suppresses meta-talk about a hidden harness note, not reporting of work or results, so deleting it adds noise rather than wanted narration. The rest is a unique correctness warning whose enumeration and example are frozen."
+  },
+  "system-reminder-tool-hosts-background-command-stop-hint": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: unique mechanics. It names the stop tool, the ID and the host-name parameter through slots that must all be preserved, and it renders only when servedTools has the stop tool."
+  },
+  "system-reminder-workflow-stopped-no-result-rerun-note": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Wipe-merge into the resumed-variant note fails: an exclusive ternary arm never co-renders. This is the only no-result statement on its arm."
+  },
+  "tool-description-app-click-native-popup-lists-options": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut holds: the clause is the only statement that a native pop-up click returns a choosable option list on non-win32. app_type's 'Another: …' clause depends on it."
+  },
+  "tool-description-app-type-native-popup-option-text": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: unique mechanics. It names app_click (tripwire) and continues the 'One exception:' sentence it follows."
+  },
+  "tool-description-bash-sandbox-no-external-hosts": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: delete the example enumeration or the closing sentence. The first fails because the enumeration (tool and command names, 'such as') is frozen. The second fails because the closing sentence is anti-early-stop guidance, a keep. The managed-settings fact and the fallback (MCP tool or give the user the command) are unique."
+  },
+  "tool-description-propose-skills-other-files-proposal-only": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Wipe-merge into the packaging instructions fails: bundle ref @9329218 shows `${e?s:o}`, an exclusive ternary. On this arm it is the only statement of the SKILL.md-only limit. It contains frozen never/any/only clauses."
+  },
+  "tool-description-release-full-control-terminal-lead": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Wipe-merge into tool-description-release-full-control fails: they are exclusive arms. The 'No ' tail crosses into tool-description-release-full-control-terminal-no-prompt, so any cut would have to span both, and nothing there is redundant."
+  },
+  "tool-description-release-full-control-terminal-no-prompt": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the 'Has no effect if you never held full-screen control.' sentence that crosses into -terminal-tail. It fails because -terminal-tail is also the shared tail of tool-description-computer-release-full-control (site s2), and the sentence tells the model that the release call is harmless. Both boundary sentences cross the lead and tail neighbours and stay whole."
+  },
+  "tool-description-release-full-control-terminal-tail": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Cannot be cut alone: it completes sentences from both -terminal-no-prompt and tool-description-computer-release-full-control (two sites), so a cut would orphan both. The no-op guarantee is useful."
+  },
+  "tool-description-request-user-tab": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: it is the tool's own description. The 'only' scope rule and the no-repeat rule are unique and tripwire-frozen."
+  },
+  "tool-description-skill-proposal-packaging-instructions": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the report-as-delivered and org-settings sentences, citing the saving-skills system-prompt sections. It fails because those sections are not proven to render whenever this description renders. Nearly every sentence holds a tripwire (`<skill-name>.skill`, SKILL.md, ordering, never, every) and is frozen. The SEND_USER_FILE_TOOL_NAME slot is required."
+  },
+  "tool-parameter-agent-isolation-mode-git-worktree-only": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Wipe-merge into tool-parameter-agent-isolation-mode fails: the alternative schema variant does not co-render. On this arm it is the only description of 'worktree' (an enum value, frozen)."
+  },
+  "tool-parameter-agent-isolation-mode-remote-option": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Wipe fails: opensWithSlot (Ro prefix) and the alternative arms. The 'remote' enum value and 'always runs in background' are frozen mechanics."
+  },
+  "tool-parameter-agent-model-sonnet-haiku-not-offered": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: a unique enum-restriction fact. The model names are tripwire-frozen and the slot opens the body."
+  },
+  "tool-parameter-bash-command-description-for-changes": {
+    "verdict": "trim",
+    "version": "2.1.336",
+    "why": "Strongest cut: delete two of the three same-shape example lines and keep the first, so 'Keep it brief (5-10 words):' still introduces an example. Each line is a frozen enumeration deleted whole and none is referred back to, so the trim holds. The never-words rule, the plain-words rule and the leave-it-out rule are unique and stay verbatim."
+  },
+  "tool-parameter-navigate-force": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: the default value, the ordering ('only after that error') and the consent condition are tripwire-frozen, unique mechanics."
+  },
+  "tool-parameter-powershell-command-description-for-changes": {
+    "verdict": "trim",
+    "version": "2.1.336",
+    "why": "Same strongest cut as the Bash variant: delete two same-shape example lines and keep the first, so the colon still introduces one example. Whole frozen lines are deleted and nothing refers back to them, so the trim holds. Everything else is unique contract and stays verbatim."
+  },
+  "tool-parameter-projects-content-inline-only": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Wipe fails: this is the only content-parameter description on the 'none' arm, and the alternatives do not co-render. project_write is a tool name (frozen)."
+  },
+  "tool-parameter-projects-local-path-unavailable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe it as covered by tool-result-project-write-localpath-unavailable. That fails the co-render rule because the result renders only after the model has already misused local_path, while this description is what stops the misuse up front. It is the 'none' arm of the $e(...) choice, so it is the only local_path text in this session. Both sentences name parameters (content, local_path), so the tripwire freezes them."
+  },
+  "tool-parameter-request-user-tab-hint": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Omit if they named none.' as a model default. That fails because the sentence is the only statement of when to leave the optional parameter out, and the guidance against inventing a hint is not stated anywhere else. With nothing covering either sentence, the body stays whole."
+  },
+  "tool-parameter-workflow-script-path-precedence": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe it as covered by its sibling. That fails because the sibling is the alternative arm of the same ternary (an exclusive arm), so it never co-renders. The sentence is the only precedence rule for scriptPath in this branch, and the tripwire freezes it (parameter names)."
+  },
+  "tool-parameter-workflow-script-path-precedence-session": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Send it without `script`.' That fails because the instruction is unique to this arm (the sibling arm never co-renders). It is a mechanics constraint that names a parameter, so it is frozen."
+  },
+  "tool-result-account-memory-hook-changed-read-denied": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe it. That fails because this is the whole deny message and the only explanation the model gets for why the read did not run. The rewrite-denied text is the exclusive arm, so there is no co-rendering carrier."
+  },
+  "tool-result-admin-settings-denied-not-auto-mode": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Nothing was changed.' as generic. That fails because it is the outcome statement the model must report truthfully, and no co-rendering carrier says it for this call. The remedy sentence has an enumeration and the path claude.ai/admin-settings, so the tripwire freezes it."
+  },
+  "tool-result-admin-settings-main-conversation-only": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: compress the enumeration. That fails under the tripwire (ONLY, a five-item enumeration). The text is the sole explanation for this refusal, so a wipe is not possible either."
+  },
+  "tool-result-admin-settings-mcp-bearer-withheld": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the remedy as covered by tool-result-admin-settings-not-sent-remote-control. That fails because that string is a separate refusal for a different condition and does not render with withheldBearerRefusal. The remedy has the path claude.ai/admin-settings, so it is frozen."
+  },
+  "tool-result-admin-settings-not-sent-needs-typed-message": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Not sent.' and fold it into the rule. That fails because the outcome is load-bearing for truthful reporting, and the 'only' sentence is frozen under the tripwire. Every sentence is unique for this condition."
+  },
+  "tool-result-admin-settings-not-sent-remote-control": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the cause sentence. That fails because the cause is what tells the model why to start a new session without remote control, and the remedy names the path claude.ai/admin-settings (frozen). No sibling co-renders."
+  },
+  "tool-result-app-action-real-double-click-not-confirmed": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe it. That fails because it is the lo() reason string for case real_double_click, which other results interpolate, so an empty body would leave a hole in those sentences. It is the only statement of this failure reason."
+  },
+  "tool-result-app-click-real-double-click-sent": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the screenshot/fallback guidance as covered by the unconfirmed sibling. That fails because the two are alternative returns in qc() and never co-render. The text names app_screenshot and app_menu, so the tripwire freezes it. Both slots must stay."
+  },
+  "tool-result-app-click-real-double-click-unconfirmed": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Check with app_screenshot before you click it again.' as a default. That fails because it guards against a duplicate double click after an uncertain send, and the tripwire freezes it (tool name, 'before'). The fallback sentence names app_menu, so it is frozen too. The four slots carry the target."
+  },
+  "tool-result-app-popup-another-menu-up": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Try once more in a moment.' That fails because it bounds retries to one before the If-this-repeats slot, and the tripwire freezes it ('once', ordering). The case is unique in Pc()."
+  },
+  "tool-result-app-popup-chose-first-of-several": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe it. That fails because it is the only warning that an ambiguous match picked the first option, which the model cannot infer. It is appended only when choseTheFirstOfSeveral is set, so it costs nothing otherwise. The leading-space boundary stays untouched."
+  },
+  "tool-result-app-popup-chose-option": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the screenshot sentence as a default. That fails because it names a tool (app_screenshot), so the tripwire freezes it, and no co-rendering carrier says it. Both models stop early, so the explicit next step is a keep. The four slots must stay."
+  },
+  "tool-result-app-popup-control-disabled": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe it. That fails because it is the entire result for case control_disabled and has no co-rendering carrier."
+  },
+  "tool-result-app-popup-could-not-read": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe it. That fails because it is the sole result for case could_not_read, with no co-rendering carrier, and the slot carries the next-step guidance."
+  },
+  "tool-result-app-popup-folder-menu": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe it. That fails because it states a unique capability limit (app_* tools cannot choose folders), which the tripwire freezes (tool names). It is the sole result for its case."
+  },
+  "tool-result-app-popup-interrupted": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the screenshot sentence as covered by press-not-confirmed. That fails because that sibling is an alternative switch case, never co-rendered. The sentence is frozen (tool name, 'before'), and 'That press may have chosen an option.' is a unique warning."
+  },
+  "tool-result-app-popup-listed-options": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the how-to-choose sentence as covered by option-not-found. That fails because that case is an exclusive arm. The sentence is frozen (app_type, element_index, enumeration), and the deferred app_type description is a conditional carrier."
+  },
+  "tool-result-app-popup-menu-still-open": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe it. That fails because it is the only warning that the menu may still hold the user's keyboard. It is appended only when menuIsStillOpen and has a tool name, so it is frozen."
+  },
+  "tool-result-app-popup-option-disabled": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe it. That fails because it is the sole result for case option_disabled, with no co-rendering carrier."
+  },
+  "tool-result-app-popup-option-not-found": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the how-to-choose sentence as covered by the truncated variant. That fails because the variant is an exclusive arm. The sentence is frozen (app_type, element_index)."
+  },
+  "tool-result-app-popup-option-not-found-truncated": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the how-to-choose sentence as covered by option-not-found. That fails because option-not-found is the alternative arm of the hasMoreOptions ternary. All sentences are frozen (tool and parameter names), and the three slots must stay."
+  },
+  "tool-result-app-popup-option-refused": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: compress the enumeration. That fails under the tripwire (a five-item enumeration). The text is unique, and the B neighbour concatenated after it is unchanged, so no boundary sentence moves. The VAR_1 suffix slot must stay at the end."
+  },
+  "tool-result-app-popup-press-not-confirmed": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the screenshot sentence as covered by interrupted. That fails because the two are exclusive switch cases. The body opensWithSlot, so the lead must stay intact. The text is frozen (tool name, 'before')."
+  },
+  "tool-result-app-popup-user-busy": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Try again in a moment.' as a default. That fails because it tells the model the failure is transient and to retry rather than give up, and no co-rendering carrier says it for this case."
+  },
+  "tool-result-app-popup-user-pressed-meanwhile": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe it. That fails because it is the only warning that the user's input may have gone to the controlled app. That content is unique and safety-relevant, and it renders only when userPressedMeanwhile."
+  },
+  "tool-result-artifact-approval-covers-later-edits": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe it as covered by tool-result-artifact-approving-covers-files. That fails because that string is emitted from a different module and states a different scope (files). This clause is the only statement that approval covers later edits, and the ternary inside the slot must stay intact."
+  },
+  "tool-result-artifact-db-external-org-data-unreachable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'This is how the product works, not a fault.' as rhetoric. It fails because the sentence is the only thing telling the model that the failure is by design rather than a bug to work around, and no co-rendering carrier says that. The rest contains frozen tripwires ('do not retry', 'there is no setting') with no carrier. Conditional tool result, so no wipe."
+  },
+  "tool-result-attachment-not-sent-chat-already-has-file": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut exists: the single clause is the only explanation of why the attachment was not sent, and it is returned as the per-file result (z9i). Wiping it would leave an empty refusal."
+  },
+  "tool-result-attachment-not-sent-only-claude-can-send": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: it is the folder.error value for the onlyAsListed refusal and carries a unique contract (only Claude can send this file). It contains 'only', so it is frozen."
+  },
+  "tool-result-attachment-not-sent-to-chat-error": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: the fragment is a structural partial_error element whose slots (chat name, the error formatter on c.error/errorCode) must be preserved. There is nothing to trim, and a wipe would hide the chat failure reason."
+  },
+  "tool-result-attachment-unsaveable-skill-reason": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: under CLAUDE_CODE_ATTACHMENTS_BY_PATH this string is returned alone and is the only carrier of the reason (${...why}). The not-sent wrapper is the alternative arm, so it never co-renders as coverage."
+  },
+  "tool-result-auto-mode-server-added-read-no-own-verdict": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: it is the classifier 'reason' for this specific skipped-verdict path. Its claim (the server added this read, so it runs without its own verdict) is unique and explains why the call ran unjudged."
+  },
+  "tool-result-bash-cat-heredoc-may-be-empty": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: the first sentence names the construct ($(cat <<…)) and contains 'before', so it is frozen. The second sentence is the only remedy. No carrier co-renders with this permission reason."
+  },
+  "tool-result-bash-head-start-shell-stopped-waiting": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: this is executable code (version gate, byte read, eval) that must not be refactored, and its echo line is the only message the model sees when the shell stops waiting. The slots must stay."
+  },
+  "tool-result-bash-sandbox-mxc-sdk-non-error-failure": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: it is the Error message for a non-Error thrown by the MXC SDK. It is the only description of that failure and is a single clause."
+  },
+  "tool-result-chat-files-upload-disabled-policy-unreadable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Whoever manages its network or settings can mend that.' It fails because that sentence is the only routing of the fix to the person who manages the network, and no co-rendering carrier says it. The first sentence names an env var, so it is frozen."
+  },
+  "tool-result-chat-files-upload-hand-over-failed": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: the second sentence is unique, contains a command (claude /login) and refers back to the embedded retry ('When you do'), so it is frozen. The slot must stay."
+  },
+  "tool-result-chat-files-upload-invalid-files-list": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: the body is full of tripwires (the '1 to ${N}' range, the 'ref_ and 26 characters' format, 'must', and 'Paths aren't taken'), and it is the only statement of the files-list contract in this result."
+  },
+  "tool-result-chat-files-upload-login-unusable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: the enumeration of causes and the remedy naming 'claude /login' and 'then call again' are frozen, unique contracts for this login/login_moved/signed_out mapping."
+  },
+  "tool-result-chat-files-upload-name-not-passable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: it is the xt.name reason string, the only remedy for this failure kind."
+  },
+  "tool-result-chat-files-upload-not-offered-plugin-server-said": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: the per-file line carries the ref and the server's words (slots), and 'If nothing there can be done, tell the person.' is the only escalation rule for this case."
+  },
+  "tool-result-chat-files-upload-not-stored-computer-says": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: the mayPass ternary chooses between the retry slot and a unique rule ('won't help unless', make the change and use the new ref, otherwise tell the person). Every clause is frozen ('unless', ordering) and has no co-rendering carrier."
+  },
+  "tool-result-chat-files-upload-not-uploaded-reason": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: it is the default per-file line that looks up the reason table (xt[why]). The slots must stay, and wiping it would drop every reason string for these kinds."
+  },
+  "tool-result-chat-files-upload-nothing-uploaded-computer-says": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: the retry clause holds frozen tripwires ('once', 'a minute', 'otherwise') and its near-twin does not co-render, so nothing covers it."
+  },
+  "tool-result-chat-files-upload-retry-once-later": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: this is the shared Je constant embedded in hand-over-failed and the mayPass arm of not-stored. Those bodies refer back to it ('When you do'), and it carries the once/one-minute limit."
+  },
+  "tool-result-chat-files-upload-summary": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: the 'only once you pass its ref' sentence is a unique contract ('only'). The header is structural, and the concatenated neighbour (the per-file map) is untouched."
+  },
+  "tool-result-chat-files-upload-too-large": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: the size cap slot (${…/1048576} MiB, a number) is frozen. The remedy and the fallback 'tell the person that it stays on that computer' are unique."
+  },
+  "tool-result-chat-files-upload-uploaded-line": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: it is the per-file success line reporting name, size, history flag and ref. The model needs the ref to send the file, and all the slots must stay."
+  },
+  "tool-result-chat-files-upload-version-history-disclosure": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: delete the last sentence whole ('Every upload ... each time.'; it contains 'each', so deletion must be whole). It fails because the sentence is unique, not redundant: no co-rendering carrier covers it, and it sets the product's disclosure cadence for a data-provenance fact. Cutting it would change behaviour rather than remove a duplicate, and the decision rule forbids manufacturing cuts. The rest is a unique provenance disclosure that the LCC rule says to preserve."
+  },
+  "tool-result-claude-in-chrome-call-not-sent-permission-record-lost": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: 'nothing was done in the browser' and 'A new call gets a new check.' tell the model that a retry is safe and that the action did not happen. This is unique for this error."
+  },
+  "tool-result-claude-in-chrome-call-not-sent-site-unknown": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'A tab that shows no web page has no site.' or 'An action that is sent as its own call is checked on its own.' It fails because both describe the auto-mode gate's behaviour (validation mechanics, 'only', 'before', 'after') and are frozen. No co-rendering carrier states this gate."
+  },
+  "tool-result-cloud-environment-create-failed-self-hosted-hint": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: the body opens with a slot (opensWithSlot), so a wipe would also drop the error slot. The /remote-env hint is unique on this path."
+  },
+  "tool-result-computer-browser-read-tier-chrome-mcp": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe-merge into tool-result-computer-use-use-chrome-mcp-toolsearch. It fails co-render: in fu() this string is the alternative arm of the ternary (o?vt:…), and the near-twin carriers are emitted by other functions, so none renders whenever this arm does. It also names the tool pattern and ToolSearch, so it is frozen."
+  },
+  "tool-result-computer-released-full-control-terminal": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: it is the terminal-host arm of the release result, and its sibling is an alternative arm. Wiping it would leave the terminal arm without a release confirmation."
+  },
+  "tool-result-computer-takeover-guidance-no-approver-card-arm": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut: this text completes the no-approver lead's sentence ('...and the user ' + this arm), so a partial cut would break the crossing sentence. 'Don't ask first in words: request_full_control shows them a card.' is unique and names a tool, so it is frozen."
+  },
+  "tool-result-computer-takeover-guidance-no-approver-said-arm": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut would be a wipe, but this fragment completes the sentence 'call it only if ... and the user' carried by tool-result-computer-takeover-guidance-no-approver; deleting it leaves that neighbour's sentence dangling (fragment boundary). No co-rendering carrier states the said-you-may-take-over condition, so the condition is a unique gate on request_full_control. Keep."
+  },
+  "tool-result-computer-use-access-unattended-terminal": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the retry parenthetical as duplicated. Fails: none of those carriers renders in this terminal-host arm (ternary alternatives and other functions), so the retry fact and the send-a-message remedy exist only here; the slot ${...VAR_0} must stay too. Keep."
+  },
+  "tool-result-computer-use-app-lock-held-by-other-session": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe in favour of tool-description-computer-lock-held-other-session. Fails: it is a DEFERRED tool carrier whose co-render with this wordsForClaude result is unproven, and it does not say that other windows and apps fail the same way or to tell the user and not retry. Conditional tool result, unique content: keep."
+  },
+  "tool-result-computer-use-app-not-approvable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the menu/panel/sheet sentence as overlapping key-focus wording. Fails: those carriers live in other functions/arms and never render with this refusal; the sentence is frozen (enumeration). The trailing 'Otherwise, bring ${l}' crosses into the concatenated neighbour expression `ud`/l, so it cannot be cut alone. Keep."
+  },
+  "tool-result-computer-use-app-tier-browser-cannot-raise": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut would be a wipe, but this is a mid-sentence fragment whose 'Use ' is completed by the appended 'app_screenshot for read-only inspection.' and which carries the vt slot; removing it breaks the concatenated sentence. Remote-desktop arm is an alternative, not coverage. Keep."
+  },
+  "tool-result-computer-use-approval-card-closed-unanswered": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the cause enumeration. Fails: it is frozen (enumeration of four causes, tripwire) and is the only text telling the model why nothing was approved; the 'stop and say what is left' rule is a wanted-stop statement unique to this result. Keep."
+  },
+  "tool-result-computer-use-background-refuses-own-terminal": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the Bash sentence as duplicated. Fails: the carriers are separate tool results in other code paths, never co-rendered; the sentence names a tool (frozen). Keep."
+  },
+  "tool-result-computer-use-browser-access-chrome-mcp-only": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe in favour of the chrome tool description. Fails: that carrier is DEFERRED with unproven co-render, and the vt arm is the exclusive alternative of the same ternary. Sentence is frozen (must, enumeration). Keep."
+  },
+  "tool-result-computer-use-browser-tools-guidance": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe as covered by the chrome MCP results. Fails: vt is a shared const spliced into several results where it is the only browser-routing text (e.g. the browser-cannot-raise arm), and those carriers are alternatives or other modules. The mcp__claude-in-chrome__* name and ToolSearch are frozen. Keep."
+  },
+  "tool-result-computer-use-coordinate-must-be-length-2-array": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Validation error with a number (length 2) and opensWithSlot; tripwire-frozen and the only message for this failure. No cut possible. Keep."
+  },
+  "tool-result-computer-use-coordinate-must-be-non-negative": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Runtime validation-gate message opening with the parameter slot; frozen and unique per failure. No legitimate cut. Keep."
+  },
+  "tool-result-computer-use-coordinate-non-negative-finite-tuple": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Validation-gate error string with slot lead; frozen, sole message for this check. Keep."
+  },
+  "tool-result-computer-use-coordinate-percentages-range": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Range 0-100 is a number threshold (frozen) on a runtime gate; unique message. Keep."
+  },
+  "tool-result-computer-use-dwell-mouse-release-note": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe as duplicated by claude-window-covering-point. Fails: that carrier is a different tool result, not co-rendered with the Dwell refusal; the sentence carries an ordering word (frozen). It is the concatenated tail r of dwell-onscreen-keyboard and stays whole. Keep."
+  },
+  "tool-result-computer-use-dwell-onscreen-keyboard": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the Dwell definition clause as repeated. Fails: those carriers render in other cases only; the body holds a settings path and tool names (frozen) and opensWithSlot. Neighbour r (dwell-mouse-release-note) is kept, so no crossing-sentence change. Keep."
+  },
+  "tool-result-computer-use-key-focus-dismiss-panel-retry": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Mid-sentence fragment between key-focus-left-click-lead and the retry slot; cutting it would change the concatenated sentence with key-focus-left-click-lead, and no co-rendering carrier says to ask the user to dismiss the panel. Keep."
+  },
+  "tool-result-computer-use-key-focus-left-click-lead": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Lead of the jr sentence completed by key-focus-dismiss-panel-retry or key-focus-refusal-repeats-sheet; a cut would break the crossing sentence with those neighbours, and the remedy is unique. Keep."
+  },
+  "tool-result-computer-use-key-focus-refusal-repeats-sheet": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the repeat-fallback sentence as covered by the sheet-holds-focus result. Fails: that carrier is another function's result and does not co-render; the leading ', ${slot}' completes key-focus-left-click-lead's sentence. Keep."
+  },
+  "tool-result-computer-use-macos-system-popup-process": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'A script that presses it would be answering for the user.' as rhetoric. Fails: it is the guard against scripting a permission pop-up (an authorization control), and no co-rendering carrier states it; the steps sentence has ordering words (frozen). Keep."
+  },
+  "tool-result-computer-use-macos-tcc-nobody-answered-lead": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Lead arm of a ternary concatenated with macos-tcc-not-granted-tail; wiping it would leave the tail starting mid-sentence. Unique. Keep."
+  },
+  "tool-result-computer-use-macos-tcc-not-granted-tail": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Do not retry in this turn.' as a blanket never. Fails: it guards a runtime gate (tripwire, mechanics) and the request_access re-call condition names a tool. Crosses with the nobody-answered lead, which is kept. Keep."
+  },
+  "tool-result-computer-use-menu-bar-held-button-refused": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'If the left button is down, call left_mouse_up first.' as duplicated. Fails: carriers are other results or a DEFERRED tool description, none co-rendered; the sentence names a tool and an ordering word (frozen). Keep."
+  },
+  "tool-result-computer-use-new-window-note": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Unique runtime note with a tool and parameter name and the windowId slot; frozen and not covered. Keep."
+  },
+  "tool-result-computer-use-os-permissions-unattended-terminal": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe as covered by os-permissions-unattended. Fails: that is the alternative arm (never co-renders) and says 'Grant them in the Claude desktop app', a different remedy than System Settings. Keep."
+  },
+  "tool-result-computer-use-own-terminal-app-rewrite": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Use the Bash tool for shell commands.' as covered by own-terminal-refusal/background-refuses-own-terminal. Fails: neither carrier is proven to render whenever j() rewrites a computer-use text result (bundle callers: j is applied per text block of the tool result only), and the sentence contains a tool name (tripwire). The rest is the spliced replacement for the cut slice between e.slice(0,s) and e.slice(i+r.length) and carries the slot ${TOOL_RESULT_COMPUTER_USE_OWN_TERMINAL_APP_REWRITE_VAR_0} and open_application; unique."
+  },
+  "tool-result-computer-use-own-terminal-refusal": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe as covered by background-refuses-own-terminal ('Use the Bash tool for shell commands.'). Fails co-render: that carrier is a separate refusal from another module and is an alternative, not rendered with L; the redirect names the Bash tool (tripwire). This is the only text the model gets when refused, so it stays."
+  },
+  "tool-result-computer-use-preferred-full-screen-control-glow": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the parenthetical '(which take over the screen with the glow border)'. Fails: it is the only statement in this result of what the full-screen tools do to the user (take over the screen); no co-rendering carrier says it, and the fragment ends with 'The ' that opens the sentence completed by -tail, so any cut must keep the boundary intact. Enumeration 'type, etc.' continues the list begun in preferred-full-screen-control (tripwire, crossing sentence)."
+  },
+  "tool-result-computer-use-preferred-full-screen-control-no-glow": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none viable; the fragment continues the enumeration 'Use screenshot, left_click, ' from preferred-full-screen-control and opens the 'The ' sentence completed by -tail, so it crosses both boundaries (cut whole across neighbours or not at all). The takeover clause is unique to this arm when n (terminal host) is set."
+  },
+  "tool-result-computer-use-preferred-full-screen-control-tail": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe-merge onto system-prompt-computer-use-full-screen-control-setting-preference. Fails co-render: that system prompt reflects the setting 'when this session's tools were set up', while ec() is called from du() (request_access result) on the current e.getPreferredMode(), guarded separately, so the system prompt is not proven to render whenever this result does (the preference can change mid-session). Also the sentence crosses the boundary with the glow/no-glow arms ('The ' + this text), so a cut would have to change both neighbour arms; neither has its own cut. Contains 'app_*' tool family name (tripwire)."
+  },
+  "tool-result-computer-use-press-refused-notification-widget": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'To open an app, use open_application.' as a generic tool hint. Fails: no co-rendering carrier carries it (the terminal arm is an alternative; computer tool descriptions are DEFERRED), and it names a tool (tripwire). 'after a few seconds' is a threshold (frozen). Unique, load-bearing."
+  },
+  "tool-result-computer-use-press-refused-session-awaits-answer": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Scrolling there and clicks in other apps still work.' Fails: unique scope info no co-rendering carrier gives (request-access-linux-wayland is DEFERRED and says something else); 'then' ordering sentence is frozen. Body opensWithSlot; no wipe considered."
+  },
+  "tool-result-computer-use-press-refused-terminal-or-view-only-window": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'That window may be left out of screenshots.' Fails: unique explanation of why the screenshot misleads, carried nowhere co-rendering; the remedy sentence has a tool name and 'then' ordering (frozen)."
+  },
+  "tool-result-computer-use-real-sizes-note": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Do not rescale click coordinates.' as covered by tool-parameter-computer-zoom-scale. Fails co-render (DEFERRED carrier) and the sentence guards the coordinate frame (mechanics, frozen). Number 100 and CSS px are frozen; unique."
+  },
+  "tool-result-computer-use-system-process-name-or-id": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; the only claim (listed names are system process names or IDs) is unique, opensWithSlot, and concatenated with It (the pop-up note) after it, so the sentence boundary must stay."
+  },
+  "tool-result-computer-use-ungranted-app-automation-warning": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: merge into scripted-keystrokes-warning. Fails: that carrier covers keyboard focus, not menus/panels of this app, and is a separate constant not proven to co-render; enumeration 'Keys, scripts or automation tools' is frozen. Unique."
+  },
+  "tool-result-connector-only-tool-listings-and-calls": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; this thrown Error is the only explanation for a non tools/call method being refused, and it enumerates the two served kinds (frozen)."
+  },
+  "tool-result-connector-request-tool-uncheckable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the second sentence as covered by mcp-proxy-address-not-claude-ai-proxy. Fails co-render: that carrier is thrown on another path and never accompanies this error; the instruction is the only guidance here."
+  },
+  "tool-result-connector-tool-not-allowed-by-desktop": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Don't call it again' as model default. Fails: neither digest establishes that retry stopping is a default, and the sentence guards a validation gate (blocked tool), so it is frozen mechanics. Unique."
+  },
+  "tool-result-connectors-pass-dropped-during-list": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; unique runtime error text with an ordering word (while) — frozen."
+  },
+  "tool-result-desktop-connector-sign-in-unavailable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the final sentence as covered by tool-result-mcp-redial-continue-tell-user-now. Fails co-render: different module and condition. 'Only Desktop can restore it' found nowhere else. Unique."
+  },
+  "tool-result-device-signature-arrived-without-valid-signature": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; the body is slots plus the status (attestation) fact; every slot must stay and the claim is unique."
+  },
+  "tool-result-device-signature-voice-call-hint-terminal": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; the only hint telling the user how to resend unsigned voice-call input, unique."
+  },
+  "tool-result-filesystem-destination-ancestor-not-directory": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; a runtime error message for WORKING_PARENT_NOT_DIRECTORY, the only description of the failure; unique."
+  },
+  "tool-result-filesystem-directory-too-many-names": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; unique runtime error for WORKING_LIST_TOO_LONG."
+  },
+  "tool-result-filesystem-file-held-by-another-program": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; unique runtime error for WORKING_FILE_HELD (both sites)."
+  },
+  "tool-result-filesystem-not-plain-file-name": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; unique runtime error for WORKING_NAME_NOT_PLAIN."
+  },
+  "tool-result-filesystem-symlink-unsupported": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; unique runtime error for WORKING_LINK_UNSUPPORTED."
+  },
+  "tool-result-filesystem-tree-anchor-root-not-canonical": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; unique runtime error for WORKING_ROOT_NOT_CANONICAL."
+  },
+  "tool-result-fs-ebadf-file-closed": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; unique runtime error for EBADF."
+  },
+  "tool-result-fs-eisdir-directory-at-name": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; unique runtime error for EISDIR."
+  },
+  "tool-result-fs-eloop-link-at-name": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; unique runtime error for ELOOP."
+  },
+  "tool-result-fs-enotdir-link-where-directory": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; unique runtime error for ENOTDIR."
+  },
+  "tool-result-gateway-sign-in-login-restart-hint": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; command names /login and claude auth login --organization-gateway and the 'then start Claude Code again' ordering are frozen, and no co-rendering carrier holds them."
+  },
+  "tool-result-gettask-not-callable-mcp-task-suffix": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'GetTask is not a tool you can call.' as covered by the wpd suffix. Fails: wpd is the other arm of the same ternary (bundle ref at 15761347), so it never co-renders; contains a tool name (frozen). Remaining sentences unique."
+  },
+  "tool-result-git-origin-not-a-repository": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none; it is a stderr value mimicking git's fatal error (an error-tag literal callers may match), frozen verbatim."
+  },
+  "tool-result-glob-folder-not-approved": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Try again.' as model default. Fails: no digest-backed default that the model retries a Glob after this refusal; it is the only remedy text and the body is already minimal."
+  },
+  "tool-result-http-compressed-response-unreadable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. The only cut would be wiping it as covered by tool-result-mcp-http-unsupported-compression, but that carrier describes a different condition (unsupported encoding) and is emitted at a different site with no co-render. The body is a mid-sentence fragment whose slots (origin, pathname, VAR_1 reason) must all be kept, so a trim would break the error message. The cut fails the co-render rule."
+  },
+  "tool-result-lent-tool-not-run-bundle-id-required": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. The sentence is tripwire-frozen because it names the parameter bundle_id, and it is the only copy of that runtime gate (the wTl check in function b), so a wipe would remove the model's only fix path. It fails the uniqueness and tripwire rules."
+  },
+  "tool-result-lent-tool-not-run-input-too-large": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It carries a number/threshold slot (P/1024 KB), so it is tripwire-frozen, and it is the only statement of the lent-tool input cap. It is emitted from the ?? branch of b() with no sibling that renders beside it. It fails the tripwire and uniqueness rules."
+  },
+  "tool-result-lent-tool-not-run-launch-apple-app-person-only": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: a wipe-merge into the open_link entry. It fails because N[v] picks exactly one entry, so the other entry never co-renders. The body is also tripwire-frozen (the restrictive 'only a person'). It is the only reason the model gets for a refused launch_apple_app."
+  },
+  "tool-result-lent-tool-not-run-no-approval": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is the sole refusal text for the allowedBy===undefined gate, which F5n throws as the tool error, and no sibling string is sent with it. Cutting it would leave the model an unexplained failure. It fails the uniqueness rule."
+  },
+  "tool-result-lent-tool-not-run-open-link-person-only": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: a wipe-merge citing the launch_apple_app entry. It fails the co-render rule because N[v] renders exactly one entry, so the alternative arm never co-renders. The body is also tripwire-frozen (restrictive 'only')."
+  },
+  "tool-result-lent-tool-not-run-sandbox-on": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. w() returns either this string or settings-turn-off, never both. The body names the specific blocking cause, the linked computer's sandbox, which appears nowhere else. externalRefs lists predicateRuns 'Claude Code ', and the text is kept verbatim. It fails the uniqueness and co-render rules."
+  },
+  "tool-result-lent-tool-not-run-settings-turn-off": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is an alternative arm, unique in naming the linked computer's settings as the blocker. predicateRuns 'Claude Code ' is in externalRefs, so the text stays verbatim. It fails the uniqueness and co-render rules."
+  },
+  "tool-result-mcp-ccr-approval-unusable-retry": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the shared lead and retry sentence as covered by ccr-approval-arguments-mismatch. It fails because that carrier is emitted by a different function for a different refusal and never co-renders with fed()'s replay error. The idempotency check ('first find out whether it has already run') is unique. The ordering words (first, Then) freeze the sentences, and 'MCP tool call requires approval.' is the shared opening that other emitters use."
+  },
+  "tool-result-mcp-consent-nonce-reserved-argument": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the shared 'Nothing was done.' lead. It fails because no co-rendering carrier says it for this deny, and the body is tripwire-frozen (__consentNonce is a parameter name, and 'only' and 'do not' guard a validation gate). The two-branch instruction (retry without the argument versus a hook added it) is unique."
+  },
+  "tool-result-mcp-file-input-artifact-refused-external-invitee": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. Every sentence is tripwire-frozen (an enumeration of formats, the quantifier 'every time', and 'If that is refused too' as an ordering). The sibling switch arms are alternatives. The ${VAR_1} nothingDone slot must be preserved. It fails the co-render and tripwire rules."
+  },
+  "tool-result-mcp-file-input-copy-into-working-folder": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the copy-and-retry sentence as covered by connector-file-tmp-not-attached. It fails because that carrier renders only for /tmp paths from another emitter and never alongside this result. Four slots must be preserved, and the 'tell the user' fallback is unique."
+  },
+  "tool-result-mcp-hearthbot-policy-listed-tools-only": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: a wipe-merge into hearthbot-policy-arguments-refused, which has near-identical wording. It fails the co-render rule: the ternary selects one Error per policy constant (o===zf here), so the sibling arms never co-render. The body is also tripwire-frozen (project_id and project_decision_id are parameter names, plus an enumeration and the quantifier 'any')."
+  },
+  "tool-result-mcp-hearthbot-policy-no-local-reach": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the 'Send no argument…' sentence as covered by the listed-tools-only arm. It fails because exclusive ternary arms never co-render. The sentence is also frozen (an enumeration and the parameter names device, computer and project_id)."
+  },
+  "tool-result-mcp-memory-policy-listed-tools-only": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is the only text naming the memory server's allowed operations under the policy, and it is tripwire-frozen (the restrictive 'only' and the enumeration list, read, save, remove). It fails the uniqueness and co-render rules."
+  },
+  "tool-result-mcp-proxy-address-not-claude-ai-proxy": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the tail as covered by connector-request-tool-uncheckable. It fails the co-render rule because that carrier is thrown on another path, never with Bgd's origin-mismatch error. Without the tail the model lacks the 'continue without this connector' directive."
+  },
+  "tool-result-memory-save-off-after-past-chat-read": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the first sentence as covered by the Io reason text. It fails because decisionReason.reason is a safety-check label and is not proven to reach the model beside the message. The recovery sentence ('run /clear after any background agent has finished') is unique and frozen (a command and the ordering word 'after')."
+  },
+  "tool-result-memory-write-denied-after-chats-read": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: a wipe-merge into rGn, which co-locates in object Io. It fails because the two fill different fields (reason versus message) whose rendering paths differ. This one is the classifier/safety-check reason and states the specific trigger ('This command writes to memory'), which rGn lacks."
+  },
+  "tool-result-mod-tool-call-auto-mode-skips-safety-check": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. FTd returns exactly one message, so the sibling is an alternative. The auto-mode reason is unique."
+  },
+  "tool-result-past-chat-call-outside-auto-checks-refused": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Call the tool directly.' as covered. It fails because neither carrier co-renders with this refusal, and the sentence is the only fix path. The first sentence is frozen (the quantifier 'only' and the enumeration)."
+  },
+  "tool-result-permission-after-unanswered-request-reason": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the first sentence as covered by Djr. It fails because QPn and Djr are separate module constants chosen at different call sites, with no proven co-render. The 'later actions won't need your approval' clause is unique."
+  },
+  "tool-result-permission-claude-ai-chat-read-network-ask": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: a wipe-merge into dWr. It fails because aWr, dWr and lWr are separate constants used in different fields or paths of wMn, and co-render with this message is not proven. The tail is also tripwire-frozen (the restrictive 'only')."
+  },
+  "tool-result-permission-claude-ai-chat-read-network-reason": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: a wipe-merge into aWr. It fails the co-render rule: a reason and a message are distinct fields with different consumers, and a proof that both reach the model together is absent. The body is also frozen by 'only'."
+  },
+  "tool-result-permission-claude-ai-chat-read-network-refused": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the anti-workaround sentence as covered by auto-mode-flagged-nobody-to-ask. It fails because that carrier renders on a different deny (the tyt path), not this lWr refusal. The body also preserves input-provenance control, which the LCC rule says to keep."
+  },
+  "tool-result-permission-needs-person-after-unanswered-request": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: a wipe-merge into QPn. It fails because the constants are alternatives chosen per path, with no proven co-render. It is the only person-approval message for the unanswered case."
+  },
+  "tool-result-permission-save-needs-approval-after-earlier-decline": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: a wipe-merge into the generic 'this one' variant. It fails because the generic constant lives in another module and is used on other paths, so co-render is unproven. It is the only save-specific wording."
+  },
+  "tool-result-plugin-agent-spawn-value-shape": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is an exact shape literal fed to X9e's check message and is tripwire-frozen (a field name and enum-like shape). Removing it would garble the 'neither … nor { deny }' error."
+  },
+  "tool-result-plugin-environment-unloaded": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. The body opensWithSlot (plugin name) and is the whole message, so a wipe would leave a bare plugin name and a trim has nothing to remove. It is unique."
+  },
+  "tool-result-plugin-file-changed-after-check": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Start a new session.' as covered. It fails because no carrier co-renders with this throw, and the sentence is the only recovery instruction. The body also opensWithSlot."
+  },
+  "tool-result-plugin-hook-value-shape": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is an exact shape literal in the plugin hook check message, tripwire-frozen as a field name."
+  },
+  "tool-result-plugin-on-catch-too-late": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is a unique error that names the fix (.catch() on the same statement as on()). It is frozen by method names and opensWithSlot."
+  },
+  "tool-result-plugin-on-register-only-event-in-session-start-hook": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. The error is thrown from _Oi and stands alone, frozen by event names and method names (session.start, register()). It opensWithSlot."
+  },
+  "tool-result-plugin-process-read-value-shape": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is the exact expected-shape enumeration ({ stream, text }, { stream, base64 }, { exit }) in the check message, tripwire-frozen as an enumeration plus field names."
+  },
+  "tool-result-plugin-prompt-mention-value-shape": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is an exact shape literal in the check message, tripwire-frozen as a field name."
+  },
+  "tool-result-plugin-publish-rate-limited-no-wait-given": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. On() returns either the explicit wait or this fallback, so the sibling never co-renders. It is the only wait guidance when claude.ai gives none, and 'A few minutes' is a range (tripwire)."
+  },
+  "tool-result-plugin-publish-refused-rate-limited": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim 'Wait, then publish again: publishing this plugin or another too soon is turned away the same way.' as covered by publishplugin-upload-and-replace. It fails because that carrier belongs to a deferred tool that reaches the model only through a droppable ToolSearch result, so it is conditional. The sentence is also frozen (ordering words 'then' and 'too soon'). 'The plugin was not published.' is unique outcome reporting."
+  },
+  "tool-result-plugin-publish-validation-copy-ended": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is the unique error text of N() and the only explanation of this publish failure."
+  },
+  "tool-result-plugin-publish-wait-before-publishing-again": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is the only carrier of the server-given retryAfterMs, frozen by its number slot and the ordering word 'before', and the slots must be preserved."
+  },
+  "tool-result-plugin-session-redact-value-shape": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is an exact expected-shape text for the session.redact check, tripwire-frozen as a field name."
+  },
+  "tool-result-plugin-settings-read-value-shape": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is an exact expected-shape text for the settings.read check, tripwire-frozen as a field name."
+  },
+  "tool-result-plugin-tool-call-value-shape": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is an exact shape literal in the check message, tripwire-frozen as a field name."
+  },
+  "tool-result-plugin-ui-ask-header-not-string": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut would be a wipe citing the sibling ui.ask errors, but each is a separate if/throw arm that never co-renders with this one, and the header-type contract is unique. Body opensWithSlot (plugin name prefix) and is a one-clause error: nothing to trim."
+  },
+  "tool-result-plugin-vcs-isolate-value-shape": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No cut possible: it is an exact object-shape literal (enumerates path and vcs fields, tripwire-frozen) interpolated into the hook-shape error the model reads; wiping would leave the error with no expected shape and no co-rendering carrier states it."
+  },
+  "tool-result-powershell-permission-check-incomplete-type-literal": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest trim would drop the opening sentence as duplicated by the parser-type-library sibling, but that sibling is an alternative result (different constant, not co-rendered), and every sentence is tripwire-frozen (enumerations, [name, path] quoted elsewhere in externalRefs, e.g.-style 'for example', ordering 'again'). Unique remedy; keep."
+  },
+  "tool-result-pretooluse-hook-host-client-unreachable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'The host client serves this tool.' as context, but the next sentence refers back to 'the host client' and 'the others that it serves', and every sentence carries ordering/quantifier tripwires (then, later, others). Appended suffix (leading space) to a PreToolUse stop reason; unique, keep whole."
+  },
+  "tool-result-read-mcp-resource-hook-only-server-connector-hint": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest wipe would cite hook-only-server-withheld, but that is an exclusive if-return arm (Lfs(e.name)) versus this ?? ternary arm, so they never co-render. The 'use a connected claude.ai connector' remedy is unique. Keep."
+  },
+  "tool-result-read-mcp-resource-hook-only-server-withheld": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No co-rendering carrier; the 'use its other copy, or run /reload-plugins if that copy is off' remedy is unique and contains a command name (frozen). Keep."
+  },
+  "tool-result-read-saved-chat-file-script-refused": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut would drop 'Don't read this file another way.' as a generic never, but it guards the refusal gate (circumvention of an access control) and is kept under the mechanics rule; the @-attach remedy is unique. Keep."
+  },
+  "tool-result-redacted-session-access-token": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "It is a sentinel marker substituted into tool output (frozen literal); wiping would replace the token with nothing and leave the model unaware a token was there. No cut possible."
+  },
+  "tool-result-remote-call-denied-safety-check-retry-limit": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest trim: drop the opener 'This call did not run.' as shared phrasing, but no co-rendering carrier says it for this deny, and all sentences carry number/ordering tripwires (three minutes, until, once). Unique; keep."
+  },
+  "tool-result-remote-host-desktop-app-update-remedy": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Only carriers are exclusive ternary arms; this is the sole remedy for the desktop_app case and contains ordering ('then'). Keep."
+  },
+  "tool-result-remote-host-session-needs-newer-claude-code-remedy": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest wipe cites the tool-hosts reminder, but co-render with this remedy property (returned by R() for a tool result) is unproven, and the sibling remedies are exclusive arms. 'before you go on' is an ordering tripwire. Keep."
+  },
+  "tool-result-remote-tool-attached-files-copy-failed": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Unique failure fact; three slots must be preserved; no cut available."
+  },
+  "tool-result-remote-tool-attached-files-still-copying": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No co-rendering carrier names files still being copied to this host; slots-only status line. Keep."
+  },
+  "tool-result-remote-tool-no-longer-available-not-sent": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Opens with a slot; exclusive error arm with no co-rendering carrier. Keep."
+  },
+  "tool-result-remote-tool-policy-notes-mcp-only-machine": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest trim would cut 'This machine's rules and hooks apply. Calls that need approval ask in this session.' as covered by local-parity, but us() replaces notes() so local-parity is an alternative, not a co-render. Keep all."
+  },
+  "tool-result-request-full-control-scheduled-no-grants": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Exclusive-arm duplicate does not co-render; this is the scheduled-run no-grants fact. Keep."
+  },
+  "tool-result-request-full-control-scheduled-stay-with-apps": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "No co-rendering carrier for the scheduled arm; contains tool name app_* (frozen). Keep."
+  },
+  "tool-result-request-full-control-unattended-send-message-tail": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest trim: drop '(Retrying now returns this same result.)' as duplicated by retry-note, but retry-note is used on the terminal-host arm, not with Pi on the scheduled arm, so it does not co-render. Every sentence has ordering/quantifier tripwires. Keep."
+  },
+  "tool-result-request-full-control-unattended-terminal": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Exclusive arm only; the sentence ends at its own period before the concatenated neighbour (grants.isEmpty ternary), so no crossing sentence is touched. Keep."
+  },
+  "tool-result-request-refused-org-address-checks-changed": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest trim would drop the shared opener, but each refusal is thrown alone; the opener is what tells the model the request was not sent. Cause sentence unique. Keep."
+  },
+  "tool-result-request-refused-org-address-managed-settings-unreadable": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Exclusive throw (jEo()) with unique cause and remedy ordering ('later', 'still'). Keep."
+  },
+  "tool-result-request-refused-org-gateway-sign-in-changed": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Alternative throws only; this is the gateway-sign-in cause. Keep."
+  },
+  "tool-result-request-refused-plain-http-org-address-via-proxy": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Unique remedy with slots (hostname, port||80, no_proxy/NO_PROXY var) that must be preserved and ordering ('then'). Keep."
+  },
+  "tool-result-sandbox-strict-managed-excluded-commands-only": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Exclusive-arm duplicate; contains setting key sandbox.excludedCommands (frozen). Keep."
+  },
+  "tool-result-sandbox-strict-only-admin-can-add": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Paired follow-up to managed-excluded-commands-only in the same Pme() call; no co-rendering carrier says only the administrator can add the exclusion. Keep."
+  },
+  "tool-result-send-file-spool-is-link": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Unique error with a path slot; nothing to cut."
+  },
+  "tool-result-senduserfile-computer-files-mixed-with-paths": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Unique; contains path and ref_ prefix (frozen) and an ordering ('first'). Keep."
+  },
+  "tool-result-senduserfile-computer-path-not-ref": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Unique remedy (send the version ref; listing printed it; computer's tools give newest ref) with slots and path prefix wd_… frozen. Keep."
+  },
+  "tool-result-senduserfile-no-upload-held": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest trim would drop the last sentence as duplicated by linked-copy-tool-unavailable, but that is the alternative arm and never co-renders; every sentence is frozen (45 minutes, slots, then, each). Keep."
+  },
+  "tool-result-served-fetch-attachment-digest-mismatch": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Unique outcome summary for digest_mismatch; no cut."
+  },
+  "tool-result-served-file-staging-failed": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe because siblings say 'a file could not be staged'. Fails the co-render rule: the switch picks exactly one case per error, so the default arm is the only text when it fires."
+  },
+  "tool-result-served-file-write-project-folder-not-in-memory": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe as a duplicate of the fetch-attachment variant. Fails co-render: the variant comes from another function and call, so this throw is the only text the model gets, and 'nothing written' is a unique outcome fact."
+  },
+  "tool-result-served-look-for-uploads-not-in-memory": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is the only text thrown by fIl when Fl() is false, there is no co-rendering carrier, and it is a unique state fact."
+  },
+  "tool-result-skill-file-package-delivery": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe-merge into tool-description-skill-proposal-packaging-instructions ('zip the complete folder as `<skill-name>.skill` with SKILL.md at the top level or inside one folder'). Fails co-render: the carrier's tool is DEFERRED or unresolved (absent from tools[]), so its co-render with this skill-file tool result is unproven. The body is also frozen by the tripwire (filename, slot tool name, enumeration)."
+  },
+  "tool-result-skill-file-propose-or-package": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the middle sentence as covered by the packaging tool description. Fails co-render: that carrier is a DEFERRED or unresolved tool's description. The sentence is also frozen by the tripwire ('any', 'never', filename SKILL.md), and the body opensWithSlot."
+  },
+  "tool-result-skill-name-now-held-by-another-skill": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is the only text of this throw, and the '/${name}' recovery hint is unique and contains a slot."
+  },
+  "tool-result-skill-reload-nothing-run-earlier-text": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim 'Follow its rules, and do not repeat finished steps.' as model default. Fails: this is an input-provenance and replay guard that no carrier states, and the tripwire freezes the sentences (enumeration, 'again', the tool-name slot). The body opensWithSlot."
+  },
+  "tool-result-subagent-no-model-larger-than-sonnet": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. The reason clause is unique and it is the only text of this throw."
+  },
+  "tool-result-taskupdate-dependency-not-added-task-missing": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is a unique runtime outcome, and the slots must stay."
+  },
+  "tool-result-tool-unavailable-artifact-tell-the-user-2": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe as a duplicate of the -tell-the-user sibling. Fails co-render: no site where both render was proven (bundle site not located; the siblings are separate literals and code paths). It is the only escalation instruction in its message."
+  },
+  "tool-result-withdrawn-hidden-picture-call-result-placeholder": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the shared first sentence as covered by the sibling placeholders. Fails: the siblings are alternatives that replace the same result, never co-rendered, and the bracketed banner shape is a sentinel the model reads as a whole."
+  },
+  "tool-result-workflow-meta-closing-brace-needs-semicolon": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the explanatory first sentence. Fails: the second sentence is frozen ('after') and the first gives the reason it refers back to. The text is unique."
+  },
+  "tool-result-workflow-meta-must-begin-script": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe-merge into tool-description-workflow. Fails: the carrier lacks the whitespace, comment and no-type-annotation constraints, and the sentence is frozen ('only', enumeration, 'before')."
+  },
+  "tool-result-workflow-meta-value-rules": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'Check the meta's commas, quotes, and brackets too.'. Fails: the clause is an enumeration and therefore frozen, and it points to the syntax-error cause this message also stands in for. Every other sentence is frozen by the tripwire (must, enumerations, numbers, reserved names)."
+  },
+  "tool-result-workflow-name-no-longer-listed": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is the only deny message of this branch, and it has a member slot (.name)."
+  },
+  "tool-result-workflow-script-html-comment-opener-refused": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the 'Some JavaScript engines...' rationale. Fails: that sentence is frozen ('even', enumeration) and gives the reason for refusing it inside strings and comments. The rewrite rules are unique mechanics with escape literals."
+  },
+  "tool-result-workflow-script-parse-forbidden-bug": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the second sentence. Fails: the 'not a fault in the script' attribution stops the model from rewriting a valid script, and it is unique in this result."
+  },
+  "tool-result-workflow-session-no-resume-or-remote": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none holds. The session restriction and the 'or remote' parameter guidance are unique, and they are frozen (parameter names)."
+  },
+  "tool-result-workflow-session-script-xor-name": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: wipe-merge into the session precedence parameter text. Fails: the carrier does not cover script+name, and the sentence is frozen (parameter names, enumeration)."
+  },
+  "tool-result-worktree-another-session-making-it": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is the only text of this throw, and the cause is unique."
+  },
+  "tool-result-worktree-create-exiting-not-made": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is a unique outcome and the sole text of the throw."
+  },
+  "tool-result-worktree-create-host-fill-failed": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. The prefix is matched by an external regex, so it is frozen, and the slot carries the error."
+  },
+  "tool-result-worktree-create-path-replaced-while-made": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. The cause is unique and it is the sole text of this branch."
+  },
+  "tool-result-worktree-folder-cannot-be-held-sandbox": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is unique and the only text of the throw."
+  },
+  "tool-result-worktree-machine-cannot-refuse-links": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. It is unique, appears at both sites (log text and throw), and is the only explanation of the failure."
+  },
+  "tool-result-worktree-unfinished-may-be-written": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'It was left as it is and may be missing files.'. Fails: that warning about possibly missing files is unique and load-bearing, and no co-rendering carrier exists."
+  },
+  "user-message-attachment-count-cap": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. The literal is matched by a bundle regex (external dependency, frozen), and it is the only statement of the cap."
+  },
+  "user-message-attachment-download-failed-http": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. The literal is regex-matched in the bundle (frozen) and is the unique failure notice."
+  },
+  "user-message-attachment-left-in-place-uncompared": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: trim the closing provenance sentence as duplicated by the not-saved-path-occupied sibling. Fails co-render: (o?pi:_i) selects one, and the notification is the other ternary arm. The provenance claim is an input-provenance control, and the sentence is frozen ('do not', bracket marker '[attachment not saved')."
+  },
+  "user-message-attachment-not-saved-path-occupied": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the provenance sentence as covered by the uncompared sibling. Fails co-render: the two are alternatives. The marker prefix '[attachment not saved' is also a sentinel."
   }
 }
