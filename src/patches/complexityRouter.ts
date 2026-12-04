@@ -454,8 +454,12 @@ const wrapEffortResolver = (
   //     if(typeof S==="number"&&NUM)S=CONVERT(S);return NORM(S,MID)}
   const patternForcedEffort =
     /(function [$\w]+\(([$\w]+),([$\w]+),\{turnEffort:([$\w]+),hookEffortValue:[$\w]+,carriedEffort:[$\w]+=[$\w]+\([$\w]+\(\2\)\)\}=\{\}\)\{if\(![$\w]+\(\2\)\)return;let ([$\w]+)=[$\w]+\(\2\),[$\w]+=[$\w]+\(\5\)!==null;if\([$\w]+!==void 0\)\{let [$\w]+=typeof [$\w]+==="number"&&[$\w]+\?[$\w]+\([$\w]+\):[$\w]+;return [$\w]+\([$\w]+,\5\)\}(?:if\([$\w]+\(\5\)\)return [$\w]+\("[a-z]+",\5\);)?let ([$\w]+)=[$\w]+\(\)\?\.effort\?\?[$\w]+\(\);)if\(\6===null&&![$\w]+\)return;let [$\w]+=[$\w]+\((?:\2|\5),[$\w]+\),([$\w]+)=\6\?\?\(\6===null\?[$\w]+:void 0\)\?\?\4\?\?\3\?\?[$\w]+;if\(typeof \7==="number"&&[$\w]+\)\7=[$\w]+\(\7\);return ([$\w]+)\(\7,\5\)\}/;
+  const patternLockedEffort =
+    /(function [$\w]+\(([$\w]+),([$\w]+),\{turnEffort:([$\w]+),hookEffortValue:[$\w]+,carriedEffort:[$\w]+=[$\w]+\([$\w]+\(\2\)\)\}=\{\}\)\{if\(![$\w]+\(\2\)\)return;let ([$\w]+)=[$\w]+\(\2\),[$\w]+=[$\w]+\(\5\)!==null;if\([$\w]+!==void 0\)\{let [$\w]+=typeof [$\w]+==="number"&&[$\w]+\?[$\w]+\([$\w]+\):[$\w]+;return [$\w]+\([$\w]+,\5\)\}let [$\w]+=[$\w]+\(\5\);if\([$\w]+!==void 0\)return [$\w]+\([$\w]+,\5\);let ([$\w]+)=[$\w]+\(\)\?\.effort\?\?[$\w]+\(\);)if\(\6===null&&![$\w]+\)return;let [$\w]+=[$\w]+\((?:\2|\5),[$\w]+\),([$\w]+)=\6\?\?\(\6===null\?[$\w]+:void 0\)\?\?\4\?\?\3\?\?[$\w]+;if\(typeof \7==="number"&&[$\w]+\)\7=[$\w]+\(\7\);return ([$\w]+)\(\7,\5\)\}/;
   const modelIdMatch =
-    file.match(patternForcedEffort) || file.match(patternModelId);
+    file.match(patternLockedEffort) ||
+    file.match(patternForcedEffort) ||
+    file.match(patternModelId);
   const modelIdRemapped = modelIdMatch
     ? Object.assign(
         [

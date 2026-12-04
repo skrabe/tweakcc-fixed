@@ -6417,5 +6417,97 @@
     "reason": "in n_ @38639549 \"behind results\" is only the comparison operand of h===\"behind results\"; the slot renders the arms, not this text",
     "text": "behind results",
     "verdict": "not-a-slot"
+  },
+  "b59479b83cce7721": {
+    "verdict": "not-a-slot",
+    "promptId": "tool-result-plugin-hook-returned-problem",
+    "label": "TOOL_RESULT_PLUGIN_HOOK_RETURNED_PROBLEM_VAR_0",
+    "text": "renderAnswerProblem is the check for this answer",
+    "reason": "second argument of id(U.result, ...) @6575395 inside the _ks(...) init of I; id @522899 is `function id(r,o){return W(r)}` with W the identity, so the label is a code annotation and never part of the slot's value."
+  },
+  "b0c2e339096c0dbf": {
+    "verdict": "not-a-slot",
+    "promptId": "tool-result-workflow-agent-type-denied-by-permission-rule",
+    "promptIds": ["tool-result-workflow-agent-type-not-found"],
+    "label": "TOOL_RESULT_WORKFLOW_AGENT_TYPE_DENIED_BY_PERMISSION_RULE_VAR_0",
+    "text": "matched against the names of known agents, and quoted in the refusal",
+    "reason": "second argument of id(eQn(ae.agentType), ...) @38842143; id @522899 returns its first argument unchanged (W is the identity), so O holds the agent type and this annotation never renders."
+  },
+  "cac3888f1cfdfb17": {
+    "verdict": "glue",
+    "promptId": "system-reminder-background-observer-report",
+    "label": "SYSTEM_REMINDER_BACKGROUND_OBSERVER_REPORT_VAR_0",
+    "text": "Your background observer (",
+    "reason": "exported const hja @7920558 that opens gja's reminder and labels the interpolated observer name; the instructions are in the catalogued body."
+  },
+  "6ef11a33ea7a06f3": {
+    "verdict": "glue",
+    "promptId": "data-api-error-foundry-provider-credentials-rejected",
+    "label": "DATA_API_ERROR_FOUNDRY_PROVIDER_CREDENTIALS_REJECTED_VAR_0",
+    "text": "Microsoft Foundry authentication failed",
+    "reason": "error heading const Gto @15192953 naming the provider whose credentials failed, beside its AWS/Google siblings; the remedy is the catalogued body."
+  },
+  "d7560db5b339f96d": {
+    "verdict": "glue",
+    "promptId": "skill-computer-use-mcp",
+    "label": "ACCESS_FLOW_HEADING",
+    "text": "**Access flow:**",
+    "reason": "markdown heading const ULt @15560783 interpolated before the access-flow paragraph; the paragraph carries the instruction."
+  },
+  "ce40b3d9df4c4500": {
+    "verdict": "catalogue",
+    "id": "system-prompt-sandbox-excluded-commands-ask-administrator",
+    "name": "System Prompt: Sandbox — ask administrator to exclude the command",
+    "desc": "Alternative offered when sandbox settings are managed by policy and no other option applies: the user asks their administrator to list the command in sandbox.excludedCommands in managed settings.",
+    "promptId": "system-prompt-linux-sandbox-private-network-user-alternatives",
+    "promptIds": [
+      "system-prompt-windows-sandbox-localhost-user-alternatives",
+      "tool-description-bash-sandbox-windows-schannel-tls-user-decides"
+    ],
+    "label": "UNSANDBOXED_COMMAND_ALTERNATIVES",
+    "text": "ask their administrator to list the command in `sandbox.excludedCommands` in managed settings",
+    "reason": "branch of fo @17614169 in Oqo whose sibling branches are all catalogued model prompts (tool-description-bash-sandbox-local-binding-exclude-clause, tool-description-bash-sandbox-local-binding-bang-option, system-prompt-windows-sandbox-excluded-commands-remedy); it tells the model the remedy to offer the user, names a setting path, and needs its own id."
+  },
+  "cf33c53f149d65dc": {
+    "verdict": "glue",
+    "promptId": "tool-result-attachment-not-sent-to-chat-error",
+    "label": "TOOL_RESULT_ATTACHMENT_NOT_SENT_TO_CHAT_ERROR_VAR_0",
+    "text": "Remote Control viewers on claude.ai or the Claude app",
+    "reason": "noun phrase (one arm of g @23492996, picked by CLAUDE_CODE_ATTACHMENTS_BY_PATH) naming who the attachment did not reach; the sentence is the catalogued body."
+  },
+  "4bfef12a4ff2a317": {
+    "verdict": "glue",
+    "promptId": "tool-result-attachment-not-sent-to-chat-error",
+    "label": "TOOL_RESULT_ATTACHMENT_NOT_SENT_TO_CHAT_ERROR_VAR_0",
+    "text": "the chat viewers",
+    "reason": "noun phrase (other arm of g @23493052) naming who the attachment did not reach."
+  },
+  "db0624c15829c8d2": {
+    "verdict": "glue",
+    "promptId": "tool-result-app-popup-listed-options",
+    "label": "TOOL_RESULT_APP_POPUP_LISTED_OPTIONS_VAR_1",
+    "text": "Its options",
+    "reason": "label of r in Pc @28822833 (`Its options${cut short}: ${list}.`) before the interpolated option list; the choose instruction is a separate literal in the catalogued bodies."
+  },
+  "a95a28a3320472d2": {
+    "verdict": "glue",
+    "promptId": "tool-result-gateway-sign-in-not-signed-in",
+    "label": "TOOL_RESULT_GATEWAY_SIGN_IN_NOT_SIGNED_IN_VAR_0",
+    "text": "Claude Code cannot start a new sign-in: ",
+    "reason": "lead of s in R4l @43839604 that labels the interpolated reason e (the other arms are the constants Q/X); states no instruction of its own."
+  },
+  "0b6b89c20b7e7125": {
+    "verdict": "glue",
+    "promptId": "data-scheduled-task-environment-id-required",
+    "label": "DATA_SCHEDULED_TASK_ENVIRONMENT_ID_REQUIRED_VAR_0",
+    "text": "Available environments:",
+    "reason": "header line of the environment list m in F @53038441; the instructions around it are the catalogued body."
+  },
+  "653c263d68e035d7": {
+    "verdict": "glue",
+    "promptId": "skill-steward-cannot-watch-here",
+    "label": "SKILL_STEWARD_CANNOT_WATCH_HERE_VAR_0",
+    "text": ", so nothing would ask before a command while nobody watches",
+    "reason": "consequence clause of te @53271147 completing the interpolated reason F inside `I can't watch a pull request here: ${te}.`; it explains, and the host's own bypassPermissions branch carries the instruction (switch permission mode)."
   }
 }

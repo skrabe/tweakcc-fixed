@@ -52,6 +52,21 @@ const fallbackFor = (s: string, def: string | null): string => {
 };
 
 describe('getAppStateSelectorAndUseState', () => {
+  it('finds the selector + setState fns in the CC >=2.1.336 let-bound selector store', () => {
+    const mod =
+      'var Yj=pn(null);function nr(){return Se(Yj)??o()}' +
+      'function o(){throw ReferenceError("useAppState/useSetAppState cannot be called outside of an <AppStateProvider />")}' +
+      'function Z(e){let t=w6i(Yj,e,o);return t}' +
+      'function Rr(){return nr().setState}' +
+      'function ia(e){return w6i(Yj,e)}';
+    expect(getAppStateSelectorAndUseState(mod)).toEqual({
+      appStateUseSelectorFn: 'Z',
+      appStateSetState: 'Rr',
+      selectorIndex: mod.indexOf('function Z('),
+      setStateIndex: mod.indexOf('function Rr('),
+    });
+  });
+
   it('finds the selector + setState fns in the CC >=2.1.334 thrower-passing store', () => {
     const mod =
       'var qN=un(null);function Jo(){return ye(qN)??o()}' +

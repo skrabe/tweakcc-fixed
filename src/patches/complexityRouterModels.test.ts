@@ -57,6 +57,11 @@ const fixture330 = fixture326.replace(
   '[el(Icon,{effort:void 0})," ",`Effort not supported${hidden?" here":""}`'
 );
 
+const fixture336 = fixture330.replace(
+  '[el(Icon,{effort:void 0})," ",`Effort not supported${hidden?" here":""}`',
+  '[el(Icon,{effort:level})," ",reason??`Effort not supported${hidden?" here":""}`'
+);
+
 function harness(source = fixture) {
   const context = vm.createContext({
     available: [] as { value: string; disabled?: boolean }[],
@@ -255,6 +260,21 @@ describe('effort router model aliases', () => {
     );
     const { context, result } = harness(fixture330);
     expect(result).toContain('" ",`Effort not supported${hidden?" here":""}`');
+    expect(vm.runInContext('display().children', context)).toMatchObject({
+      color: 'subtle',
+      children: 'Automatic effort · currently high',
+    });
+    context.focused = 'opus';
+    expect(vm.runInContext('display().children', context)).toBe('manual');
+    expect(writeComplexityRouterModels(result)).toBe(result);
+  });
+
+  it('shows automatic effort with the CC 2.1.336 reason-override label', () => {
+    expect(fixture336).toContain(
+      '[el(Icon,{effort:level})," ",reason??`Effort not supported'
+    );
+    const { context, result } = harness(fixture336);
+    expect(result).toContain('" ",reason??`Effort not supported');
     expect(vm.runInContext('display().children', context)).toMatchObject({
       color: 'subtle',
       children: 'Automatic effort · currently high',

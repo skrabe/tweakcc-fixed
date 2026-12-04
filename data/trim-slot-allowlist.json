@@ -343,13 +343,6 @@
       "MODEL_ID": "Whole prompt suppressed on the user's instruction (2026-09-02): the current-model roster is marketing; the running model is named in # Environment. The slots only enumerate model names and ids."
     }
   },
-  "system-reminder-artifact-type-instructions-trust-boundary": {
-    "bodyHash": "cd1c5dd551ef",
-    "reviewed": "2026-09-12 (CC 2.1.269)",
-    "tokens": {
-      "ARTIFACT_TYPE_INSTRUCTIONS_TAG": "CC 2.1.269 turned the tag name from an inline literal into a slot; it sits only in the origin/scope sentence the 2.1.246 trim deleted (stage-3 verified then). The kept third sentence is the unique trust-boundary mechanics; the tag itself is named by the co-rendered wrap (tool-result-artifact-type-instructions-file-wrap) that opens it."
-    }
-  },
   "agent-prompt-conversation-summarization": {
     "bodyHash": "3debb2a239a0",
     "reviewed": "2026-11-05 (CC 2.1.318)",

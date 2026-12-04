@@ -173,6 +173,17 @@ const GU_SHAPE =
 
 const FILE_GU = FILE_YT.replace(YT_SHAPE, GU_SHAPE);
 
+const YA_SHAPE =
+  'function yA(e,o,{turnEffort:r,hookEffortValue:a,carriedEffort:d=aSo(W3(e))}={}){if(!sC(e))return;' +
+  'let u=W3(e),g=ue(u)!==null;if(a!==void 0){let p=typeof a==="number"&&g?CF(a):a;return MWn(p,u)}' +
+  'let m=bce(u);if(m!==void 0)return MWn(m,u);let h=qve()?.effort??Dk();' +
+  'if(h===null&&!g)return;let L=FWn(e,d),y=h??(h===null?L:void 0)??r??o??L;' +
+  'if(typeof y==="number"&&g)y=CF(y);return MWn(y,u)}' +
+  'function MWn(e,o){let r=e;if(typeof r==="string"&&Mk(r))r=Kve(r,o);' +
+  'if(r==="max"&&!qWe(o))r="high";if(r==="xhigh"&&!rOt(o))r="high";return r}';
+
+const FILE_YA = FILE_YT.replace(YT_SHAPE, YA_SHAPE);
+
 const cfg = (
   over: Partial<ComplexityRouterConfig> = {}
 ): ComplexityRouterConfig => ({
@@ -499,6 +510,27 @@ describe('writeComplexityRouter', () => {
     expect(r).toContain(
       'await __tweakccRouterClassify(E,t,r.options.mainLoopModel);'
     );
+  });
+
+  it('wraps the CC 2.1.336 resolver after the locked-effort gate', () => {
+    expect(FILE_YA).toContain(YA_SHAPE);
+    const out = writeComplexityRouter(FILE_YA, cfg());
+    expect(out).not.toBeNull();
+    const r = out as string;
+    expect(r).toContain(
+      'let m=bce(u);if(m!==void 0)return MWn(m,u);let h=qve()?.effort??Dk();var __request=arguments[3];'
+    );
+    expect(r).toContain('if(__selected===u&&__st.baseline===void 0)');
+    expect(r).toContain('let __twkRE=__selected===u?__st.effort:void 0;');
+    expect(r).toContain(
+      'if(__twkRE&&h==null&&r==null&&(o==null||o===__st.baseline))'
+    );
+    expect(r).toContain('if(__twkRE==="max"&&!qWe(u))__twkRE="high";');
+    expect(r).toContain('if(__twkRE==="xhigh"&&!rOt(u))__twkRE="high";');
+    expect(r).toContain(
+      'if(h===null&&!g)return;let L=FWn(e,d),y=h??(h===null?L:void 0)??r??o??L;if(typeof y==="number"&&g)y=CF(y);return MWn(y,u)}'
+    );
+    expect(writeComplexityRouter(r, cfg())).toBe(r);
   });
 
   it('wraps the CC 2.1.330 resolver after the override-aware ENV read', () => {

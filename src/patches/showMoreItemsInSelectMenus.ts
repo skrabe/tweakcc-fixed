@@ -106,15 +106,17 @@ const patchHelpMenuHeight = (file: string): string | null => {
  *
  * The original divides by 2 again, severely limiting visible items.
  */
-const uncappedCommandsListPattern =
-  /\{commands:[\w$]+\}=[\w$]+,\{headerFocused:[\w$]+,focusHeader:[\w$]+\}=[\w$]+\(\)[^]{0,600}?maxVisibleCount:Infinity,onUpFromFirstItem:/;
+const uncappedCommandsListPatterns = [
+  /\(\{commands:[\w$]+,onOwnsEscChange:[\w$]+\}\)\{[^]{0,80}?\{headerFocused:[\w$]+,focusHeader:[\w$]+\}=[\w$]+\(\)[^]{0,1500}?maxVisibleCount:(?:Infinity|1\/0),onUpFromFirstItem:/,
+  /\{commands:[\w$]+\}=[\w$]+,\{headerFocused:[\w$]+,focusHeader:[\w$]+\}=[\w$]+\(\)[^]{0,600}?maxVisibleCount:Infinity,onUpFromFirstItem:/,
+];
 
 const patchCommandsVisibleCount = (file: string): string | null => {
   const pattern = /Math\.max\(1,Math\.floor\(\(([\w$]+)-10\)\/2\)\)/;
   const match = file.match(pattern);
 
   if (!match || match.index === undefined) {
-    if (uncappedCommandsListPattern.test(file)) {
+    if (uncappedCommandsListPatterns.some(p => p.test(file))) {
       debug(
         'patch: showMoreItemsInSelectMenus: commands list already uncapped (maxVisibleCount:Infinity) — no-op'
       );

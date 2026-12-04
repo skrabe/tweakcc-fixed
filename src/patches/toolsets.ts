@@ -406,12 +406,16 @@ export const getAppStateSelectorAndUseState = (
     );
     if (throwM) {
       const thrower = throwM[1].replace(/\$/g, '\\$');
+      const selectorPat336 = new RegExp(
+        `function ([$\\w]+)\\(([$\\w]+)\\)\\{let ([$\\w]+)=[$\\w]+\\([$\\w]+,\\2,${thrower}\\);return \\3\\}`
+      );
       const selectorPat334 = new RegExp(
         `function ([$\\w]+)\\(([$\\w]+)\\)\\{return [$\\w]+\\([$\\w]+,\\2,${thrower}\\)\\}`
       );
       const setPat334 =
         /function ([$\w]+)\(\)\{return ([$\w]+)\(\)\.setState\}/;
-      const sel334 = region334.match(selectorPat334);
+      const sel334 =
+        region334.match(selectorPat336) ?? region334.match(selectorPat334);
       const set334 = region334.match(setPat334);
       if (
         sel334 &&

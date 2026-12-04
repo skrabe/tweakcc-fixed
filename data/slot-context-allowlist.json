@@ -84,8 +84,8 @@
   "tool-description-bash-run-in-background-detached": {
     "bodyHash": "9ea221cd9554",
     "pristineHash": "fba9aa770ff3",
-    "valueHash": "b06da01da24b",
-    "reviewed": "2026-11-17 (CC 2.1.326: the lifetime note gained a configured wait-after-reply arm; every arm is still empty or a whole space-led sentence, all six slot expressions preserved)",
+    "valueHash": "9c77132f7c97",
+    "reviewed": "2026-12-04 (CC 2.1.336: the lifetime note now returns the notified-on-exit sentence when background notifications are on; every arm is still empty or a whole space-led sentence, all six slot expressions preserved)",
     "tokens": {
       "TOOL_DESCRIPTION_BASH_RUN_IN_BACKGROUND_DETACHED_VAR_4": "Value is empty or a whole space-led background-lifetime sentence. The preceding timeout clause ends with a full stop; VAR_5 is empty or another whole space-led sentence. Both expressions and their adjacency are unchanged. The following static Track processes sentence remains independent; only its wording was shortened."
     }
@@ -160,6 +160,15 @@
     "reviewed": "2026-11-15 (CC 2.1.325)",
     "tokens": {
       "TEXT_ONLY_CRITICAL_HEADING": "Value is the module constant wIn = \"CRITICAL: Respond with TEXT ONLY\". It still opens the body, so the literal another prompt quotes (I5r: the text from \"${wIn}\" through the end of this message) still renders first and verbatim. Renders `CRITICAL: Respond with TEXT ONLY, no tool calls — you already have the context you need. Your response is a <summary> block.`: the heading leads a complete sentence; only pristine's \". Do NOT call any tools.\" and bullet list were folded into the trailing clause."
+    }
+  },
+  "system-prompt-saving-skills-propose-via-tool": {
+    "bodyHash": "0ca105cb0944",
+    "pristineHash": "725de0be6775",
+    "valueHash": "bb5dd0096924",
+    "reviewed": "2026-12-04 (CC 2.1.336)",
+    "tokens": {
+      "SYSTEM_PROMPT_SAVING_SKILLS_PROPOSE_VIA_TOOL_VAR_1": "Value is EE(\"\") or EE(\" A skill with any other file new, changed or removed goes to them instead as a packaged .skill file …\"): empty or a whole space-led sentence. It follows the full stop of the kept 'save themselves.' sentence; the override moved the read-only-cache sentence ahead of the tool call, so the next sentence is now 'To change an existing skill's SKILL.md…', which reads correctly after it."
     }
   }
 }

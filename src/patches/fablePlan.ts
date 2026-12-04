@@ -740,6 +740,7 @@ const patchEffortContext = (
 export const PICKER_EFFORT_DISPLAY =
   /(([$\w]+)!==void 0&&![$\w]+&&[$\w]+\([$\w]+,\{marginBottom:1,flexDirection:"column",children:)([$\w]+\?)/;
 export const PICKER_EFFORT_UNSUPPORTEDS = [
+  /([$\w]+)\(([$\w]+),\{dimColor:!0,children:\[[$\w]+\([$\w]+,\{effort:[$\w]+\}\)," ",[$\w]+\?\?`Effort not supported/,
   // CC >= 2.1.330: the label became a template literal and the icon is
   // unconditional again.
   //   o(r,{dimColor:!0,children:[e(_1,{effort:void 0})," ",
@@ -789,7 +790,7 @@ const patchPickerEffortRow = (
   // CC >= 2.1.319 also returns on the "more models" row:
   //   if(as===void 0||as.disabled===!0||as.value===ig)return;
   const adjust =
-    /(=[$\w]+\(\(([$\w]+)\)=>\{let ([$\w]+)=[$\w]+\(\),([$\w]+)=[$\w]+\.find\(\(([$\w]+)\)=>\5\.value===\3\);if\(\4===void 0\|\|\4\.disabled===!0(?:\|\|\4\.value===[$\w]+)?\)return;)(let ([$\w]+)=[$\w]+\(\3\);if\(!\7\.supportsEffort\)return;)/;
+    /(=[$\w]+\(\(([$\w]+)\)=>\{let ([$\w]+)=[$\w]+\(\),([$\w]+)=[$\w]+\.find\(\(([$\w]+)\)=>\5\.value===\3\);if\(\4===void 0\|\|\4\.disabled===!0(?:\|\|\4\.value===[$\w]+)?\)return;)(let ([$\w]+)=[$\w]+\(\3(?:,[$\w]+)?\);if\(!\7\.supportsEffort\)return;)/;
   const commits = [
     // CC >= 2.1.319: the commit first returns on the "more models" row.
     //   function ws(gs){if(gs===ig)return;let Yn=nk(gs),as=tr(),Bs=Dn(),

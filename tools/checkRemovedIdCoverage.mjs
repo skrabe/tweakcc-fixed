@@ -488,18 +488,66 @@ const shapeOf = b => {
   }
   chunks.push([cursor, b.body.length]);
   const texts = chunks.map(([s0, s1]) => cookEscapes(b.body.slice(s0, s1)));
-  b.shape = { chunks, exprs, texts, fills: new Map() };
+  const cookedAt = chunks.map(([s0, s1]) => rawToCooked(b.body.slice(s0, s1)));
+  b.shape = {
+    chunks,
+    exprs,
+    texts,
+    cookedAt,
+    fills: new Map(),
+    walks: new Map(),
+  };
   return b.shape;
+};
+const COOKED_ESCAPE = /[nrt"'`\\]/;
+const rawToCooked = raw => {
+  const at = new Int32Array(raw.length + 1);
+  let c = 0;
+  let i = 0;
+  while (i < raw.length) {
+    at[i] = c;
+    if (
+      raw[i] === '\\' &&
+      i + 1 < raw.length &&
+      COOKED_ESCAPE.test(raw[i + 1])
+    ) {
+      at[i + 1] = -1;
+      i += 2;
+    } else i++;
+    c++;
+  }
+  at[raw.length] = c;
+  return at;
+};
+const walkPositions = (hay, at, line) => {
+  const pos = new Int32Array(line.length + 1);
+  let j = at;
+  pos[0] = j;
+  for (let n = 0; n < line.length; n++) {
+    const enc = encodingsOf(line[n]).find(e => hay.startsWith(e, j));
+    if (enc === undefined) return null;
+    j += enc.length;
+    pos[n + 1] = j;
+  }
+  return pos;
 };
 const fillsLiteral = (shape, lit) => {
   if (shape.fills.has(lit)) return shape.fills.get(lit);
-  const ok =
-    lit.chunks.length === shape.chunks.length &&
-    shape.texts.every((text, k) => {
-      const w = walkForward(cli, lit.chunks[k][0], text, 0);
-      return w.n === text.length && w.j === lit.chunks[k][1];
-    });
+  let walks = null;
+  if (lit.chunks.length === shape.chunks.length) {
+    walks = [];
+    for (let k = 0; k < shape.texts.length; k++) {
+      const pos = walkPositions(cli, lit.chunks[k][0], shape.texts[k]);
+      if (!pos || pos[pos.length - 1] !== lit.chunks[k][1]) {
+        walks = null;
+        break;
+      }
+      walks.push(pos);
+    }
+  }
+  const ok = walks !== null;
   shape.fills.set(lit, ok);
+  if (ok) shape.walks.set(lit, walks);
   return ok;
 };
 const claimsSite = (b, q, len, lit, at) => {
@@ -507,6 +555,8 @@ const claimsSite = (b, q, len, lit, at) => {
   if (!fillsLiteral(shape, lit)) return false;
   const k = shape.chunks.findIndex(([s0, s1]) => s0 <= q && q + len <= s1);
   if (k >= 0) {
+    const c = shape.cookedAt[k][q - shape.chunks[k][0]];
+    if (c >= 0) return shape.walks.get(lit)[k][c] === at;
     const text = cookEscapes(b.body.slice(shape.chunks[k][0], q));
     const w = walkForward(cli, lit.chunks[k][0], text, 0);
     return w.n === text.length && w.j === at;
