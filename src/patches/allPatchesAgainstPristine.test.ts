@@ -36,6 +36,7 @@ import { writeFixLspSupport } from './fixLspSupport';
 import { writeNoGlobalCacheScope } from './globalCacheScope';
 import { writeFffInstructionHygiene } from './fffInstructions';
 import { writeEmptyEnvironment } from './emptyEnvironment';
+import { writeCompactionTranscriptAnchor } from './compactionTranscriptAnchor';
 import { writeFixSummarizeFromHere } from './fixSummarizeFromHere';
 import { writeFixRewindSummaryHeader } from './fixRewindSummaryHeader';
 import { writeStatuslineUpdateThrottle } from './statuslineUpdateThrottle';
@@ -317,6 +318,14 @@ const INVOCATIONS: Record<PatchId, (src: string) => string | null> = {
   'fix-lsp-support': c => writeFixLspSupport(c),
   'fff-instruction-hygiene': c => writeFffInstructionHygiene(c),
   'empty-environment': c => writeEmptyEnvironment(c),
+  'compaction-transcript-anchor': c => {
+    const overridden = c.replace(
+      'If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: `',
+      'Overridden transcript note.\nThe transcript is at: `'
+    );
+    const out = writeCompactionTranscriptAnchor(overridden);
+    return out === overridden ? c : out;
+  },
   // The patch acts only once an identity line differs from stock, so one is
   // replaced here to exercise both of its anchors against the real bundle.
   'no-global-cache-scope': c =>
