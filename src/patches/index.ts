@@ -128,6 +128,7 @@ import { writeReadDefaultLines } from './readDefaultLines';
 import { writeSwapRipgrepForFff } from './swapRipgrepForFff';
 import { writeFffInstructionHygiene } from './fffInstructions';
 import { writeEmptyEnvironment } from './emptyEnvironment';
+import { writeCompactionTranscriptAnchor } from './compactionTranscriptAnchor';
 import { ensureRgFffWrapper } from '../ripgrepFff';
 import { writeEverythingGlob } from './everythingGlob';
 import { findEsExe, isEverythingRunning } from '../everythingEs';
@@ -266,6 +267,13 @@ const PATCH_DEFINITIONS = [
     group: PatchGroup.ALWAYS_APPLIED,
     description:
       'Omit the environment prose heading and list when every fragment is blank',
+  },
+  {
+    id: 'compaction-transcript-anchor',
+    name: 'Keep the compaction transcript link with a reworded note',
+    group: PatchGroup.ALWAYS_APPLIED,
+    description:
+      'When a prompt override rewords the note that follows a compaction summary, update the second copy Claude Code uses to find the transcript path, so "Earlier messages are saved in <file>" still shows under the compaction marker. Does nothing while the note is stock.',
   },
   {
     id: 'fff-instruction-hygiene',
@@ -1348,6 +1356,9 @@ export const applyCustomization = async (
     },
     'fff-instruction-hygiene': {
       fn: c => writeFffInstructionHygiene(c),
+    },
+    'compaction-transcript-anchor': {
+      fn: c => writeCompactionTranscriptAnchor(c),
     },
     'empty-environment': {
       fn: c => writeEmptyEnvironment(c),
