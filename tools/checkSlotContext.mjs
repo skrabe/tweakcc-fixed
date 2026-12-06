@@ -90,6 +90,11 @@
 //     --ids <file> | --ids=<file>  newline-separated ids this run changed.
 //     --all  every trimmed override in the set(s), and every allowlist row.
 //     --json <path> | --json=<path>  write the findings for a verifier packet.
+//                   Each finding carries bodyHash, pristineHash, valueHash and a
+//                   ready `key` + `row` (tokens hold "" for every open label of
+//                   that override; fill the reasons and `reviewed`).
+//     --rows <path>  write one row per id ({ key, ...row }), the array
+//                   tools/appendVerdicts.mjs takes.
 //     --allowlist <path>  reviewed rows (default data/slot-context-allowlist.json).
 //     --cli <path>  the PRISTINE bundle of the catalogue's version (default:
 //                   $TWEAKCC_PRISTINE_CLI, else ~/.tweakcc/native-claudejs-orig.js);
@@ -709,11 +714,32 @@ export const evaluate = ({
         rule.valueHash === vHash;
       if (applies) ruleUsed = true;
       const live = applies ? rule.tokens || {} : {};
+      const open = raw.filter(f => !(f.label in live));
+      const row = {
+        bodyHash: bodyHash(body),
+        pristineHash: pHash,
+        valueHash: vHash,
+        reviewed: '',
+        tokens: Object.fromEntries([
+          ...Object.entries(live),
+          ...open.map(f => [f.label, '']),
+        ]),
+      };
       for (const f of raw) {
         if (f.label in live) {
           firedLabels.add(f.label);
           justified.push({ id, set, label: f.label, reason: live[f.label] });
-        } else findings.push({ id, set, ...f });
+        } else
+          findings.push({
+            id,
+            set,
+            ...f,
+            bodyHash: row.bodyHash,
+            pristineHash: pHash,
+            valueHash: vHash,
+            key: id,
+            row,
+          });
       }
     }
     if (!rule) continue;
@@ -749,6 +775,12 @@ export const evaluate = ({
   return { findings, justified: dedupJustified, stale, checked };
 };
 
+export const allowlistRows = findings => {
+  const byKey = new Map();
+  for (const f of findings) if (!byKey.has(f.key)) byKey.set(f.key, f);
+  return [...byKey.values()].map(f => ({ key: f.key, ...f.row }));
+};
+
 const shadowedIds = setDir => {
   const shadowed = new Set();
   for (const dir of [
@@ -778,6 +810,7 @@ export const parseCliArgs = argv => {
     idsFile: null,
     all: false,
     outPath: null,
+    rowsPath: null,
     cliPath: null,
     allowPath: null,
   };
@@ -796,6 +829,8 @@ export const parseCliArgs = argv => {
     if (a === '--all') out.all = true;
     else if (a === '--json' || a.startsWith('--json='))
       [out.outPath, i] = valueOf(a, i, '--json');
+    else if (a === '--rows' || a.startsWith('--rows='))
+      [out.rowsPath, i] = valueOf(a, i, '--rows');
     else if (a === '--ids' || a.startsWith('--ids='))
       [out.idsFile, i] = valueOf(a, i, '--ids');
     else if (a === '--cli' || a.startsWith('--cli='))
@@ -828,6 +863,7 @@ const main = () => {
     idsFile,
     all,
     outPath,
+    rowsPath,
     cliPath,
     allowPath: allowArg,
     errors,
@@ -1003,6 +1039,11 @@ const main = () => {
     );
 
   if (outPath) fs.writeFileSync(outPath, JSON.stringify(findings, null, 1));
+  if (rowsPath)
+    fs.writeFileSync(
+      rowsPath,
+      JSON.stringify(allowlistRows(findings), null, 1)
+    );
 
   // A gate that checked nothing has not passed. Under --ids every named id is
   // one this run changed; if none of them is a trim in the audited set, the
