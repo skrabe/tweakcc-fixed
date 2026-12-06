@@ -49,9 +49,9 @@ Upstream provides the themes, spinners, thinking text, toolsets, subagent model 
 
 |                           | tweakcc-fixed | upstream |
 | ------------------------- | :-----------: | :------: |
-| Prompt sites (CC 2.1.336) |    22,087     |  1,406   |
-| Unique prompt IDs         |    20,634     |  1,406   |
-| Patches                   |      84       |    63    |
+| Prompt sites (CC 2.1.336) |    22,097     |  1,406   |
+| Unique prompt IDs         |    20,643     |  1,406   |
+| Patches                   |      85       |    63    |
 
 Same Claude Code 2.1.336 catalogue, compared with [upstream efdad780](https://github.com/Piebald-AI/tweakcc/tree/efdad7805c40d7ac31c8aa519337d5ad660adb63). Counts describe source inventory; active prompts depend on model, tools and settings.
 
