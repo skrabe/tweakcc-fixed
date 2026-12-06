@@ -253,9 +253,10 @@ function main() {
     .slice(2)
     .filter(a => !a.startsWith('--'));
   const update = process.argv.includes('--update-allowlist');
+  const all = process.argv.includes('--all');
   if (!cliPath || !jsonPath) {
     console.error(
-      'Usage: node tools/detectionCoverage.js <cli.js> <prompts-X.Y.Z.json> [--update-allowlist]'
+      'Usage: node tools/detectionCoverage.js <cli.js> <prompts-X.Y.Z.json> [--update-allowlist] [--all]'
     );
     process.exit(2);
   }
@@ -351,13 +352,32 @@ function main() {
         ' — extractStrings must learn the shape:'
     );
     for (const f of stillModel)
-      console.log(`    ${f.hash}  ${f.text.slice(0, 110)}`);
+      console.log(`    ${f.hash}  ${all ? f.text : f.text.slice(0, 110)}`);
   }
   if (backlog.length) {
     console.log(
       `detection-coverage: ${backlog.length} in the review backlog (not blocking) —` +
         ' work these down during the bump, they are unjudged prose.'
     );
+  }
+
+  const printFinding = f => {
+    console.log(
+      `\n  [${f.shape}] @${f.start}  ${f.text.length} ch  hash=${f.hash}`
+    );
+    console.log(`    lead: …${f.lead}`);
+    console.log(
+      all
+        ? `    text: ${f.text}`
+        : `    text: ${f.text.slice(0, 200)}${f.text.length > 200 ? ' …' : ''}`
+    );
+  };
+  if (all) {
+    const shown = new Set([...(fresh.length ? fresh : stillModel)].map(f => f.hash));
+    for (const f of findings.filter(f => !shown.has(f.hash))) {
+      console.log(`\n  [${verdictOf(f.hash) || 'new'}]`);
+      printFinding(f);
+    }
   }
 
   if (!fresh.length && !stillModel.length) {
@@ -370,13 +390,7 @@ function main() {
   for (const f of (fresh.length ? fresh : stillModel).sort(
     (a, b) => b.text.length - a.text.length
   )) {
-    console.log(
-      `\n  [${f.shape}] @${f.start}  ${f.text.length} ch  hash=${f.hash}`
-    );
-    console.log(`    lead: …${f.lead}`);
-    console.log(
-      `    text: ${f.text.slice(0, 200)}${f.text.length > 200 ? ' …' : ''}`
-    );
+    printFinding(f);
   }
   const why = fresh.length
     ? `${fresh.length} NEW composite(s) since the baseline`

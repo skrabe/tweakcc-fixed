@@ -455,26 +455,21 @@ const wrapEffortResolver = (
   const patternForcedEffort =
     /(function [$\w]+\(([$\w]+),([$\w]+),\{turnEffort:([$\w]+),hookEffortValue:[$\w]+,carriedEffort:[$\w]+=[$\w]+\([$\w]+\(\2\)\)\}=\{\}\)\{if\(![$\w]+\(\2\)\)return;let ([$\w]+)=[$\w]+\(\2\),[$\w]+=[$\w]+\(\5\)!==null;if\([$\w]+!==void 0\)\{let [$\w]+=typeof [$\w]+==="number"&&[$\w]+\?[$\w]+\([$\w]+\):[$\w]+;return [$\w]+\([$\w]+,\5\)\}(?:if\([$\w]+\(\5\)\)return [$\w]+\("[a-z]+",\5\);)?let ([$\w]+)=[$\w]+\(\)\?\.effort\?\?[$\w]+\(\);)if\(\6===null&&![$\w]+\)return;let [$\w]+=[$\w]+\((?:\2|\5),[$\w]+\),([$\w]+)=\6\?\?\(\6===null\?[$\w]+:void 0\)\?\?\4\?\?\3\?\?[$\w]+;if\(typeof \7==="number"&&[$\w]+\)\7=[$\w]+\(\7\);return ([$\w]+)\(\7,\5\)\}/;
   const patternLockedEffort =
-    /(function [$\w]+\(([$\w]+),([$\w]+),\{turnEffort:([$\w]+),hookEffortValue:[$\w]+,carriedEffort:[$\w]+=[$\w]+\([$\w]+\(\2\)\)\}=\{\}\)\{if\(![$\w]+\(\2\)\)return;let ([$\w]+)=[$\w]+\(\2\),[$\w]+=[$\w]+\(\5\)!==null;if\([$\w]+!==void 0\)\{let [$\w]+=typeof [$\w]+==="number"&&[$\w]+\?[$\w]+\([$\w]+\):[$\w]+;return [$\w]+\([$\w]+,\5\)\}let [$\w]+=[$\w]+\(\5\);if\([$\w]+!==void 0\)return [$\w]+\([$\w]+,\5\);let ([$\w]+)=[$\w]+\(\)\?\.effort\?\?[$\w]+\(\);)if\(\6===null&&![$\w]+\)return;let [$\w]+=[$\w]+\((?:\2|\5),[$\w]+\),([$\w]+)=\6\?\?\(\6===null\?[$\w]+:void 0\)\?\?\4\?\?\3\?\?[$\w]+;if\(typeof \7==="number"&&[$\w]+\)\7=[$\w]+\(\7\);return ([$\w]+)\(\7,\5\)\}/;
-  const modelIdMatch =
-    file.match(patternLockedEffort) ||
-    file.match(patternForcedEffort) ||
-    file.match(patternModelId);
-  const modelIdRemapped = modelIdMatch
-    ? Object.assign(
-        [
-          modelIdMatch[0],
-          modelIdMatch[1],
-          modelIdMatch[5],
-          modelIdMatch[3],
-          modelIdMatch[4],
-          modelIdMatch[6],
-          modelIdMatch[7],
-          modelIdMatch[8],
-        ],
-        { index: modelIdMatch.index, input: modelIdMatch.input }
-      )
-    : null;
+    /(function [$\w]+\(([$\w]+),([$\w]+),\{turnEffort:([$\w]+),hookEffortValue:[$\w]+,carriedEffort:[$\w]+=[$\w]+\([$\w]+\(\2\)\)\}=\{\}\)\{if\(![$\w]+\(\2\)\)return;let ([$\w]+)=[$\w]+\(\2\),[$\w]+=[$\w]+\(\5\)!==null;if\([$\w]+!==void 0\)\{let [$\w]+=typeof [$\w]+==="number"&&[$\w]+\?[$\w]+\([$\w]+\):[$\w]+;return [$\w]+\([$\w]+,\5\)\}let ([$\w]+)=[$\w]+\(\5\);if\(\6!==void 0\)return ([$\w]+)\(\6,\5\);let ([$\w]+)=[$\w]+\(\)\?\.effort\?\?[$\w]+\(\);)if\(\8===null&&![$\w]+\)return;let [$\w]+=[$\w]+\((?:\2|\5),[$\w]+\),([$\w]+)=\8\?\?\(\8===null\?[$\w]+:void 0\)\?\?\4\?\?\3\?\?[$\w]+;if\(typeof \9==="number"&&[$\w]+\)\9=[$\w]+\(\9\);return \7\(\9,\5\)\}/;
+  const remap = (found: RegExpMatchArray, groups: number[]) =>
+    Object.assign(
+      groups.map(group => found[group]),
+      { index: found.index, input: found.input }
+    );
+  const lockedMatch = file.match(patternLockedEffort);
+  const modelIdMatch = lockedMatch
+    ? null
+    : file.match(patternForcedEffort) || file.match(patternModelId);
+  const modelIdRemapped = lockedMatch
+    ? remap(lockedMatch, [0, 1, 5, 3, 4, 8, 9, 7])
+    : modelIdMatch
+      ? remap(modelIdMatch, [0, 1, 5, 3, 4, 6, 7, 8])
+      : null;
   const turnMatch =
     modelIdRemapped ||
     file.match(patternCarriedEffort) ||

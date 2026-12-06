@@ -116528,6 +116528,22 @@
       "version": "2.1.296"
     },
     {
+      "name": "Plugin hook error: …: next() takes the event's argument",
+      "id": "tool-result-plugin-next-takes-event-argument",
+      "description": "Error thrown inside a running plugin hook when next() is called without the event object; uncaught, it reaches the model through the mod-under-development failure notice.",
+      "pieces": [
+        "${",
+        "}: next() takes the event's argument: next(e) passes it on, next({ ...e, x }) rewrites it"
+      ],
+      "identifiers": [
+        0
+      ],
+      "identifierMap": {
+        "0": "TOOL_RESULT_PLUGIN_NEXT_TAKES_EVENT_ARGUMENT_VAR_0"
+      },
+      "version": "2.1.336"
+    },
+    {
       "name": "Tool result: plugin hook has no handler for event",
       "id": "tool-result-plugin-hook-no-event-handler",
       "description": "Error raised when a dispatch reaches a plugin environment with no handler for the event",
@@ -222633,6 +222649,17 @@
       "version": "2.1.331"
     },
     {
+      "name": "Plugin UI Tree: Number Or String",
+      "id": "tool-result-plugin-ui-tree-prop-value-number-or-string",
+      "description": "UI-tree prop value rule for size props (width, height, flexGrow): must be a number or a string.",
+      "pieces": [
+        "must be a number or a string"
+      ],
+      "identifiers": [],
+      "identifierMap": {},
+      "version": "2.1.336"
+    },
+    {
       "name": "Plugin validate: engines version range invalid",
       "id": "slash-command-plugin-validate-engines-version-range-invalid",
       "description": "Plugin validate warning when engines.claude-code is not a valid version range.",
@@ -232337,6 +232364,38 @@
         "0": "TOOL_RESULT_ARTIFACT_READ_TYPE_FILE_NOT_REQUESTED_EARLIER_FAILED_VAR_0"
       },
       "version": "2.1.299"
+    },
+    {
+      "name": "Slash Command: /resume — not resumed",
+      "id": "slash-command-resume-not-resumed",
+      "description": "Tells the model /resume did not resume the chosen session, with the reason.",
+      "pieces": [
+        "Not resumed · ${",
+        "}"
+      ],
+      "identifiers": [
+        0
+      ],
+      "identifierMap": {
+        "0": "SLASH_COMMAND_RESUME_NOT_RESUMED_VAR_0"
+      },
+      "version": "2.1.336"
+    },
+    {
+      "name": "Slash Command: /resume — not resumed",
+      "id": "slash-command-resume-not-resumed",
+      "description": "Tells the model /resume did not resume the chosen session, with the reason.",
+      "pieces": [
+        "Not resumed · ${",
+        "}"
+      ],
+      "identifiers": [
+        0
+      ],
+      "identifierMap": {
+        "0": "SLASH_COMMAND_RESUME_NOT_RESUMED_VAR_0"
+      },
+      "version": "2.1.336"
     },
     {
       "name": "Tool Result: Bash rm check nested spans reason",
@@ -247426,6 +247485,17 @@
         "0": "TOOL_RESULT_ARTIFACT_EDITS_EDIT_PERMISSION_DENIED_VAR_0"
       },
       "version": "2.1.299"
+    },
+    {
+      "name": "Slash command: /cd previous directory's .claude edit permission ended",
+      "id": "slash-command-cd-previous-claude-edit-permission-ended",
+      "description": "Line of the /cd success output noting that permission to edit the previous directory's .claude files ended with the move.",
+      "pieces": [
+        "Permission to edit the previous directory's .claude files ended with the move"
+      ],
+      "identifiers": [],
+      "identifierMap": {},
+      "version": "2.1.336"
     },
     {
       "name": "Artifact Publish Eval Hard-Link Denied",
@@ -273321,6 +273391,17 @@
       "identifiers": [],
       "identifierMap": {},
       "version": "2.1.286"
+    },
+    {
+      "name": "Trusted device: sign in again remedy",
+      "id": "tool-result-trusted-device-retry-sign-in-again",
+      "description": "Remedy arm telling the user to sign in again with /login, then retry, after a trusted-device reason.",
+      "pieces": [
+        "sign in again with /login, then retry"
+      ],
+      "identifiers": [],
+      "identifierMap": {},
+      "version": "2.1.336"
     },
     {
       "name": "Slash command: /send-to-project sign in again hint",
@@ -348842,6 +348923,17 @@
       "version": "2.1.331"
     },
     {
+      "name": "Slash Command: /usage-credits — request already sent",
+      "id": "slash-command-usage-credits-request-already-sent",
+      "description": "Tells the model a usage credit request to the admin is already pending, so another is not filed.",
+      "pieces": [
+        "You've already sent a usage credit request to your admin."
+      ],
+      "identifiers": [],
+      "identifierMap": {},
+      "version": "2.1.336"
+    },
+    {
       "name": "Agent Prompt: Parent agent context handoff",
       "id": "agent-prompt-parent-context-handoff",
       "description": "Subagent context handoff from a parent agent",
@@ -349981,6 +350073,17 @@
       "version": "2.1.201"
     },
     {
+      "name": "Slash Command: /usage-credits — already unlimited",
+      "id": "slash-command-usage-credits-already-unlimited",
+      "description": "Tells the model the organization already has unlimited usage credits, so no request is needed.",
+      "pieces": [
+        "Your organization already has unlimited usage credits. No request needed."
+      ],
+      "identifiers": [],
+      "identifierMap": {},
+      "version": "2.1.336"
+    },
+    {
       "name": "Data: organization blocks local MCP servers",
       "id": "data-mcp-org-blocks-local-servers",
       "description": "Sentence saying the organization blocks MCP servers running on this computer unless the admin allows them",
@@ -350039,6 +350142,17 @@
         "0": "TOOL_RESULT_SEND_TO_PROJECT_SETUP_CARD_THREADS_DISABLED_VAR_0"
       },
       "version": "2.1.314"
+    },
+    {
+      "name": "Slash Command: /usage-credits — organization out of credits",
+      "id": "slash-command-usage-credits-org-out-of-credits",
+      "description": "Tells the model the organization is out of usage credits and an admin must add more.",
+      "pieces": [
+        "Your organization is out of usage credits. Contact your admin to add more."
+      ],
+      "identifiers": [],
+      "identifierMap": {},
+      "version": "2.1.336"
     },
     {
       "name": "Tool Result: Read connector download blocked by organization",
@@ -350473,6 +350587,17 @@
       "identifiers": [],
       "identifierMap": {},
       "version": "2.1.316"
+    },
+    {
+      "name": "Slash Command: /usage-credits — organization credit cap reached",
+      "id": "slash-command-usage-credits-org-cap-reached",
+      "description": "Tells the model the organization's usage credit cap is reached for this period and only an admin can raise it, so no request can be filed.",
+      "pieces": [
+        "Your organization's usage credit cap is reached for this period. Contact your admin to raise it."
+      ],
+      "identifiers": [],
+      "identifierMap": {},
+      "version": "2.1.336"
     },
     {
       "name": "System Reminder: connector isolation web tools refused",

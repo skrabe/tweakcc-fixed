@@ -44,7 +44,7 @@ const patchEffortControls = (file: string): string | null => {
   const display =
     /(([$\w]+)!==void 0&&![$\w]+&&[$\w]+\([$\w]+,\{marginBottom:1,flexDirection:"column",children:)/;
   const texts = [
-    /([$\w]+)\(([$\w]+),\{dimColor:!0,children:\[[$\w]+\([$\w]+,\{effort:[$\w]+\}\)," ",[$\w]+\?\?`Effort not supported/,
+    /([$\w]+)\(([$\w]+),\{dimColor:!0,children:\[[$\w]+\([$\w]+,\{effort:(?<locked>[$\w]+)\}\)," ",[$\w]+\?\?`Effort not supported/,
     // CC >= 2.1.330: unconditional glyph, label is a template literal.
     /([$\w]+)\(([$\w]+),\{dimColor:!0,children:\[[$\w]+\([$\w]+,\{effort:void 0\}\)," ",`Effort not supported/,
     // CC >= 2.1.326: the effort glyph is conditional on a compact flag.
@@ -66,11 +66,24 @@ const patchEffortControls = (file: string): string | null => {
     );
     return null;
   }
+  const displayMatch = result.match(display);
+  const locked = text.groups?.locked;
+  if (
+    locked &&
+    displayMatch &&
+    (text.index! < displayMatch.index! ||
+      text.index! - displayMatch.index! > 4000)
+  ) {
+    console.error(
+      'patch: complexityRouterModels: locked effort label is outside the picker effort display'
+    );
+    return null;
+  }
   result = replace(
     result,
     display,
     m =>
-      `${m[0]}${isRouter(m[2])}?${text[1]}(${text[2]},{color:"subtle",children:"Automatic effort"+(globalThis.__tweakccRouterState?.()?.effort?" · currently "+globalThis.__tweakccRouterState().effort:"")}):`,
+      `${m[0]}${isRouter(m[2])}${locked ? `&&${locked}===void 0` : ''}?${text[1]}(${text[2]},{color:"subtle",children:"Automatic effort"+(globalThis.__tweakccRouterState?.()?.effort?" · currently "+globalThis.__tweakccRouterState().effort:"")}):`,
     'picker effort display'
   );
   if (result === null) return null;

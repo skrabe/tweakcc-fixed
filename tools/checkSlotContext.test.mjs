@@ -8,6 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   BOUNDARY,
+  allowlistRows,
   bodyHash,
   classifyValue,
   contextFindings,
@@ -1035,6 +1036,38 @@ describe('checkSlotContext: allowlist', () => {
     expect(r.checked).toBe(1);
   });
 
+  it('carries the hashes and a ready allowlist row that round-trips', () => {
+    const v = vals({ FIXTURE_TOOL_NAME: ['ReadNotifications'] });
+    const valuesById = new Map([[id, v]]);
+    const first = evaluate({
+      entriesById,
+      bodiesById,
+      ids: [id],
+      allow: {},
+      valuesById,
+    });
+    const [f] = first.findings;
+    expect(f.bodyHash).toBe(bodyHash(danglingBody));
+    expect(f.pristineHash).toBe(pristineHash([nudge]));
+    expect(f.valueHash).toBe(valueHash(v));
+    expect(f.key).toBe(id);
+    expect(f.row.tokens).toEqual({ FIXTURE_TOOL_NAME: '' });
+    const [built] = allowlistRows(first.findings);
+    const { key, ...row } = JSON.parse(JSON.stringify(built));
+    expect(key).toBe(id);
+    row.tokens.FIXTURE_TOOL_NAME = 'reviewed';
+    const second = evaluate({
+      entriesById,
+      bodiesById,
+      ids: [id],
+      allow: { [key]: row },
+      valuesById,
+    });
+    expect(second.findings).toEqual([]);
+    expect(second.stale).toEqual([]);
+    expect(second.justified.map(j => j.label)).toEqual(['FIXTURE_TOOL_NAME']);
+  });
+
   it('suppresses a reviewed finding whose body hash matches', () => {
     const r = run({
       [id]: {
@@ -1151,6 +1184,7 @@ describe('checkSlotContext: CLI arguments', () => {
       parseCliArgs(['--json', 'out.json', 'prompts.json', '--all'])
     ).toEqual({
       jsonPath: 'prompts.json',
+      rowsPath: null,
       idsFile: null,
       all: true,
       outPath: 'out.json',
