@@ -114151,5 +114151,50 @@
     "verdict": "pristine-keep",
     "version": "2.1.336",
     "why": "Strongest cut: drop the provenance sentence as covered by the uncompared sibling. Fails co-render: the two are alternatives. The marker prefix '[attachment not saved' is also a sentinel."
+  },
+  "tool-result-plugin-next-takes-event-argument": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop the two next() examples as restating the clause. Fails: the examples are the only statement of the two legal call forms a mod author's hook must use; the error is thrown inside a running hook and is the model's only guide to the fix."
+  },
+  "tool-result-plugin-ui-tree-prop-value-number-or-string": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. A seven-word type constraint completing the catalogued size-prop problem template; its siblings (number or a percentage, finite within) stay pristine."
+  },
+  "slash-command-resume-not-resumed": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. A two-word status lead around the reason slot; the second site is the /rewind notice, which shares the key and reaches only the terminal."
+  },
+  "slash-command-cd-previous-claude-edit-permission-ended": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop it as implied by the move. Fails: it is the only statement that the earlier .claude edit grant no longer applies, a permission fact the model must not assume carried over."
+  },
+  "tool-result-trusted-device-retry-sign-in-again": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. The remedy arm naming /login; its claude auth login sibling stays pristine."
+  },
+  "slash-command-usage-credits-request-already-sent": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. One status sentence that stops a duplicate request; sibling of the catalogued request-already-pending arm."
+  },
+  "slash-command-usage-credits-already-unlimited": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: drop 'No request needed.' as implied. Fails: it is the instruction that ends the flow; the first sentence alone does not say not to request."
+  },
+  "slash-command-usage-credits-org-out-of-credits": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. Status plus the one remedy (contact the admin)."
+  },
+  "slash-command-usage-credits-org-cap-reached": {
+    "verdict": "pristine-keep",
+    "version": "2.1.336",
+    "why": "Strongest cut: none. Status plus the one remedy (ask the admin to raise the cap)."
   }
 }

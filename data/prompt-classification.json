@@ -10256,7 +10256,12 @@
   },
   "3c9d23e9292222756eef33819ec4999d00b631cc": { "facing": "ui" },
   "3c9f84787d2aa9f0591131e41a3c76083e1b54ce": { "facing": "internal" },
-  "3cace56beda1f1d2b7d0c3158626118e1426c9be": { "facing": "ui" },
+  "3cace56beda1f1d2b7d0c3158626118e1426c9be": {
+    "facing": "model",
+    "id": "slash-command-usage-credits-request-already-sent",
+    "name": "Slash Command: /usage-credits — request already sent",
+    "desc": "Tells the model a usage credit request to the admin is already pending, so another is not filed."
+  },
   "3cae838ffae5e14d4789e3d564ab1b06f75cd831": {
     "facing": "model",
     "id": "skill-verify-description",
@@ -10272,7 +10277,12 @@
     "name": "Data: Artifact watch auto-classifier input",
     "desc": "Action summary fed to the permission auto-classifier LLM when the model requests to watch an artifact for republish notifications."
   },
-  "3cbfdf8fe1a36d355cce11a023f5517090dbce3e": { "facing": "ui" },
+  "3cbfdf8fe1a36d355cce11a023f5517090dbce3e": {
+    "facing": "model",
+    "id": "slash-command-usage-credits-already-unlimited",
+    "name": "Slash Command: /usage-credits — already unlimited",
+    "desc": "Tells the model the organization already has unlimited usage credits, so no request is needed."
+  },
   "3cc15ccaea351344b7954b29c9def07a3de45db5": {
     "facing": "model",
     "id": "system-prompt-memory-team-scope-desc",
@@ -33706,7 +33716,12 @@
     "name": "Data: Task notification tail — call resume_replies again only if asked",
     "desc": "Closing instruction of the same watch-ended notification, telling the model to inform the user and only re-call resume_replies if they still want auto-replies."
   },
-  "c77fd9fd08eb9f918b2266a6fe64094976206c59": { "facing": "ui" },
+  "c77fd9fd08eb9f918b2266a6fe64094976206c59": {
+    "facing": "model",
+    "id": "slash-command-usage-credits-org-out-of-credits",
+    "name": "Slash Command: /usage-credits — organization out of credits",
+    "desc": "Tells the model the organization is out of usage credits and an admin must add more."
+  },
   "c781666d5771366c565059ee56fb07fadf6a44ea": {
     "facing": "model",
     "id": "tool-result-send-message-teams-required",
@@ -36476,7 +36491,12 @@
     "name": "Tool Result: Design Project Grant Unavailable (Non-Interactive)",
     "desc": "ClaudeDesign permission-deny message returned to the model when a tokenless write needs a one-time interactive project approval that cannot be shown in a non-interactive session."
   },
-  "d7acfea725a3f98db34a3380c037696f4c11bdc5": { "facing": "ui" },
+  "d7acfea725a3f98db34a3380c037696f4c11bdc5": {
+    "facing": "model",
+    "id": "slash-command-usage-credits-org-cap-reached",
+    "name": "Slash Command: /usage-credits — organization credit cap reached",
+    "desc": "Tells the model the organization's usage credit cap is reached for this period and only an admin can raise it, so no request can be filed."
+  },
   "d7b4286b9e304b6d2b3f8e487f83cc9259c235d1": { "facing": "internal" },
   "d7b73f077a6235fa28387e945308e5b0c7188072": { "facing": "ui" },
   "d7ba089ebecbc26b18fff0ba5114b2710f52762f": {
@@ -95679,7 +95699,12 @@
   },
   "0f516e337cf9c817c8c09826a0b5b9fea261935c": { "facing": "internal" },
   "48dcf50e5c4d3e9d10175ae6c5321354c1f25134": { "facing": "internal" },
-  "c119f7a300ffc7aa5f7f76f45a0f0cd30878d634": { "facing": "internal" },
+  "c119f7a300ffc7aa5f7f76f45a0f0cd30878d634": {
+    "facing": "model",
+    "id": "tool-result-plugin-next-takes-event-argument",
+    "name": "Plugin hook error: …: next() takes the event's argument",
+    "desc": "Error thrown inside a running plugin hook when next() is called without the event object; uncaught, it reaches the model through the mod-under-development failure notice."
+  },
   "a934993340b2b06f78b422c3c046eedfc5f365dd": { "facing": "internal" },
   "dc46e333aeb408be45520b1225b86a505b828ddd": { "facing": "internal" },
   "9f0aaaf315432710da75f78ad744a43cf01c4ca4": { "facing": "internal" },
@@ -193871,7 +193896,12 @@
   "7a4d47560055e6e959dbad65d48856261e15c340": { "facing": "ui" },
   "1bac1936eefa653180bfc4cdc09c6dda150513d9": { "facing": "ui" },
   "a61dfbcd88d633843061ebe87dcf6e6d24c2a138": { "facing": "ui" },
-  "a2c42e200aa8001492cf23ff24e6374d894ee63f": { "facing": "ui" },
+  "a2c42e200aa8001492cf23ff24e6374d894ee63f": {
+    "facing": "model",
+    "id": "slash-command-resume-not-resumed",
+    "name": "Slash Command: /resume — not resumed",
+    "desc": "Tells the model /resume did not resume the chosen session, with the reason."
+  },
   "e0d46c83b2e42d9da0bc6278f2bd82215014d1c0": { "facing": "internal" },
   "9521e21563358df279bda1955559f5a93cdaed15": { "facing": "internal" },
   "00ccd90159a6e3907e4d12c846d1b2b6cbde5b08": { "facing": "ui" },
@@ -199022,7 +199052,12 @@
   "9c68f71da147011b8ae299e9b505d26f70526efb": { "facing": "internal" },
   "db91ea486b888f73d37d22d2e7d05c4a495c3a4a": { "facing": "ui" },
   "4b0eeb08cc643fa52ae329f2988a3e1074522437": { "facing": "ui" },
-  "c93651e4b88725f03357801c152da184db996e13": { "facing": "ui" },
+  "c93651e4b88725f03357801c152da184db996e13": {
+    "facing": "model",
+    "id": "slash-command-cd-previous-claude-edit-permission-ended",
+    "name": "Slash command: /cd previous directory's .claude edit permission ended",
+    "desc": "Line of the /cd success output noting that permission to edit the previous directory's .claude files ended with the move."
+  },
   "474c591687a9968399a2dc3446a42632543c89e1": { "facing": "ui" },
   "f3c0a4aa5644f26527d072e3c4f6db8f9583dec1": { "facing": "ui" },
   "382aeec84b5004af95e07a5e218f705b91b1168c": { "facing": "internal" },

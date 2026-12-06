@@ -6509,5 +6509,69 @@
     "label": "SKILL_STEWARD_CANNOT_WATCH_HERE_VAR_0",
     "text": ", so nothing would ask before a command while nobody watches",
     "reason": "consequence clause of te @53271147 completing the interpolated reason F inside `I can't watch a pull request here: ${te}.`; it explains, and the host's own bypassPermissions branch carries the instruction (switch permission mode)."
+  },
+  "c8c16d42bf481a50": {
+    "desc": "UI-tree prop value rule for size props (width, height, flexGrow): must be a number or a string.",
+    "id": "tool-result-plugin-ui-tree-prop-value-number-or-string",
+    "label": "TOOL_RESULT_PLUGIN_UI_CLIENT_SIZE_PROP_PROBLEM_VAR_2",
+    "name": "Plugin UI Tree: Number Or String",
+    "promptId": "tool-result-plugin-ui-client-size-prop-problem",
+    "reason": "states the type constraint on a Client size prop, the sibling of the catalogued ZCo clauses (number or a percentage, finite number within, one of)",
+    "verdict": "catalogue",
+    "text": "must be a number or a string"
+  },
+  "29860ede4906ef8b": {
+    "label": "TOOL_RESULT_FILE_READ_SAVED_SESSION_OTHER_ORG_RETENTION_VAR_7",
+    "promptId": "tool-result-file-read-saved-session-other-org-retention",
+    "reason": "credential-state phrase in C @5990368 (`This sign-in is ${U}.`) describing which sign-in; carries no instruction",
+    "verdict": "glue",
+    "text": "an expired login"
+  },
+  "a2f8816cd697cb70": {
+    "label": "TOOL_RESULT_FILE_READ_SAVED_SESSION_OTHER_ORG_RETENTION_VAR_7",
+    "promptId": "tool-result-file-read-saved-session-other-org-retention",
+    "reason": "credential-state phrase in C @5990368 (`This sign-in is ${U}.`) describing which sign-in; carries no instruction",
+    "verdict": "glue",
+    "text": "an API key, which goes out ahead of the profile"
+  },
+  "949a14fbc63ddc1c": {
+    "label": "TOOL_RESULT_FILE_READ_SAVED_SESSION_OTHER_ORG_RETENTION_VAR_7",
+    "promptId": "tool-result-file-read-saved-session-other-org-retention",
+    "reason": "organization-state suffix to the sign-in phrase in C @5990368 (`This sign-in is ${U}.`); describes the sign-in, carries no instruction",
+    "verdict": "glue",
+    "text": ", whose organization isn't known"
+  },
+  "b1dcdca6c6122227": {
+    "desc": "Remedy arm telling the user to sign in again with /login, then retry, after a trusted-device reason.",
+    "id": "tool-result-trusted-device-retry-sign-in-again",
+    "label": "TOOL_RESULT_TRUSTED_DEVICE_RETRY_HINT_VAR_1",
+    "name": "Trusted device: sign in again remedy",
+    "promptId": "tool-result-trusted-device-retry-hint",
+    "reason": "remedy arm of a in Pbe @9440307 naming /login and a retry, the sibling of the catalogued `claude auth login` arm",
+    "verdict": "catalogue",
+    "text": "sign in again with /login, then retry"
+  },
+  "b221294fdba4128a": {
+    "label": "TOOL_RESULT_SUBAGENT_EARLIER_REPORT_UNDELIVERED_REVIEW_VAR_0",
+    "promptId": "tool-result-subagent-earlier-report-undelivered-review",
+    "reason": "connective of the `Note: The safety classifier was unavailable for` status lead in _md @11203627; the instruction (review the subagent's actions carefully) is the catalogued body",
+    "verdict": "glue",
+    "text": " was unavailable for"
+  },
+  "74e35687f39d798c": {
+    "label": "SKILL_STEWARD_GH_NEEDED_TO_READ_PR_VAR_3",
+    "promptId": "skill-steward-gh-needed-to-read-pr",
+    "promptIds": ["skill-steward-gh-needed-to-find-pr"],
+    "reason": "condition connective ae @53270929 before `run ${u} again`; the remedy arm that names commands is catalogued as skill-steward-gh-install-and-sign-in-remedy",
+    "verdict": "glue",
+    "text": "Once gh works,"
+  },
+  "e17ea4af7f55acdb": {
+    "label": "TOOL_RESULT_LIST_AGENTS_REMOTE_CONTROL_CLOUD_LIST_NOTE_VAR_0",
+    "promptId": "tool-result-list-agents-remote-control-cloud-list-note",
+    "promptIds": ["tool-result-list-agents-remote-control-off-note"],
+    "reason": "desktop-client arm of o @71135785 (the other arm is `/remote-control`) naming the control in `the user can turn Remote Control on with ${o}`; the instruction is the catalogued body",
+    "verdict": "glue",
+    "text": "the Remote Control switch in the app"
   }
 }

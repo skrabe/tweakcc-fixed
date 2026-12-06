@@ -825,5 +825,13 @@
     ],
     "text": "${}: $.turn.background",
     "verdict": "glue"
+  },
+  "0cadc63328d73336": {
+    "promptId": "tool-result-file-read-saved-session-other-org-retention",
+    "builder": "C",
+    "param": "e",
+    "text": "This session wasn't opened. Nothing of it was sent, and it is still on this computer.",
+    "verdict": "off-route",
+    "why": "Det(n) passes this default lead to C only when Jdn gets no lead of its own: the claude --desktop launch refusal (stderr) and the resume refusals (shown to the user). The Read-tool path passes its own lead, catalogued as tool-result-permission-deny-saved-session-not-read, so this one never reaches the model; its ui cache verdict stands."
   }
 }
