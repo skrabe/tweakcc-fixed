@@ -533,6 +533,22 @@ describe('writeComplexityRouter', () => {
     expect(writeComplexityRouter(r, cfg())).toBe(r);
   });
 
+  it.each([
+    ['tests an unrelated binding', 'if(x!==void 0)return MWn(x,u);'],
+    ['returns an unrelated binding', 'if(m!==void 0)return MWn(x,u);'],
+    ['returns through another normalizer', 'if(m!==void 0)return Other(m,u);'],
+  ])('refuses a CC 2.1.336 locked-effort gate that %s', (_label, gate) => {
+    const lockGate = 'if(m!==void 0)return MWn(m,u);';
+    expect(FILE_YA).toContain(lockGate);
+    const marked = 'var x="CLAUDE_CODE_EFFORT_LEVEL";' + FILE_YA;
+    const file = marked.replace(lockGate, gate);
+    expect(file).toContain(gate);
+    expect(writeComplexityRouter(file, cfg())).toBeNull();
+    expect(writeComplexityRouter(marked, cfg())).toContain(
+      'return MWn(m,u);let h=qve()?.effort??Dk();var __request='
+    );
+  });
+
   it('wraps the CC 2.1.330 resolver after the override-aware ENV read', () => {
     expect(FILE_GU).toContain(GU_SHAPE);
     const out = writeComplexityRouter(FILE_GU, cfg());
