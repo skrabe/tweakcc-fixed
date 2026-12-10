@@ -20,14 +20,40 @@ export const decodeDataWordStringConstant = (word: bigint): number | null => {
   return Number(val);
 };
 
+const decodeDataWordStringConstantAt = (
+  pt: Buffer,
+  off: number
+): number | null => {
+  const lo = pt.readUInt32LE(off);
+  const hi = pt.readUInt32LE(off + 4);
+  if ((lo & 7) !== 0 || (lo === 0 && hi === 0)) return null;
+  if (hi > 8 || (hi === 8 && lo !== 0)) return null;
+  return hi * 0x20000000 + (lo >>> 3) - 1;
+};
+
 export const encodeDataWordBuf = (cid: number): Buffer => {
   const b = Buffer.allocUnsafe(8);
   b.writeBigUInt64LE(encodeDataWordStringConstant(cid), 0);
   return b;
 };
 
-const findExactCid = (view: AotImageView, text: string): number | null =>
-  view.getStringConstantsByText().get(text)?.[0] ?? null;
+const findExactCid = (view: AotImageView, text: string): number | null => {
+  const entry = view.getStringConstantLookup().get(text);
+  if (entry === undefined) return null;
+  return typeof entry === 'number' ? entry : (entry[0] ?? null);
+};
+
+const findFirstMatchingCid = (
+  entry: number | readonly number[] | undefined,
+  predicate: (cid: number) => boolean
+): number | undefined => {
+  if (entry === undefined) return undefined;
+  if (typeof entry === 'number') return predicate(entry) ? entry : undefined;
+  for (let i = 0; i < entry.length; i++) {
+    if (predicate(entry[i])) return entry[i];
+  }
+  return undefined;
+};
 
 export interface LocatedDataArray {
   headerOffset: number;
@@ -166,7 +192,7 @@ const patchStringArrayWithReuse = (
   view: AotImageView,
   arr: LocatedDataArray,
   targetTexts: string[],
-  allCidsByText: ReadonlyMap<string, readonly number[]>,
+  allCidsByText: ReadonlyMap<string, number | readonly number[]>,
   alreadyMutatedTextToCid: Map<string, number>,
   stringConstantReplacements: Map<number, string>
 ): { patch: { offset: number; data: Buffer }; appliedCount: number } | null => {
@@ -190,8 +216,7 @@ const patchStringArrayWithReuse = (
   const reusableSlots = Array.from(new Set(arr.elementCids)).filter(cid => {
     if (preservedCids.has(cid)) return false;
     if (stringConstantReplacements.has(cid)) return false;
-    const m = view.getStringConstantMeta(cid);
-    return !m.isAtom && !m.hasIdentifierNumber;
+    return !view.isStringConstantAtomOrIdentifier(cid);
   });
 
   let nextSlot = 0;
@@ -203,8 +228,8 @@ const patchStringArrayWithReuse = (
       resolvedCids.push(mutatedCid);
       continue;
     }
-    const existing = allCidsByText.get(text);
-    const unmutatedExisting = existing?.find(
+    const unmutatedExisting = findFirstMatchingCid(
+      allCidsByText.get(text),
       c => !stringConstantReplacements.has(c)
     );
     if (unmutatedExisting !== undefined) {
@@ -301,7 +326,7 @@ export const patchAotThinkingVerbs = (
     };
   }
 
-  const allCidsByText = view.getStringConstantsByText();
+  const allCidsByText = view.getStringConstantLookup();
   const mutatedTextToCid = new Map<string, number>();
 
   const defaultVerbSet = new Set(DEFAULT_SETTINGS.thinkingVerbs.verbs);
@@ -404,7 +429,7 @@ export const patchAotSpinnerChars = (
     };
   }
 
-  const allCidsByText = view.getStringConstantsByText();
+  const allCidsByText = view.getStringConstantLookup();
   const mutatedTextToCid = new Map<string, number>();
   const useCount = Math.min(phases.length, arr.count);
   const patched = patchStringArrayWithReuse(
@@ -463,10 +488,9 @@ export const patchAotTableFormat = (
     };
   }
 
-  const allCidsByText = view.getStringConstantsByText();
-  const emptyCid = allCidsByText.get('')?.[0];
-  const pipeCid = allCidsByText.get('|')?.[0];
-  const dashCid = allCidsByText.get('-')?.[0];
+  const emptyCid = findExactCid(view, '') ?? undefined;
+  const pipeCid = findExactCid(view, '|') ?? undefined;
+  const dashCid = findExactCid(view, '-') ?? undefined;
   if (
     emptyCid === undefined ||
     (normalized === 'ascii' && (pipeCid === undefined || dashCid === undefined))
@@ -585,21 +609,41 @@ const locateBuiltInThemeObjects = (
   const isColorLike = (s: string | null): boolean =>
     s !== null && (s.startsWith('rgb(') || s.startsWith('ansi:'));
 
+  const nCells = view.numberOfStringCells;
+  const ptU32 =
+    pt.byteOffset % 4 === 0
+      ? new Uint32Array(pt.buffer, pt.byteOffset, pt.byteLength >>> 2)
+      : null;
+
   for (let off = 0; off + 8 * 60 <= pt.length; off += 8) {
-    const w = pt.readBigUInt64LE(off);
-    const count = Number(w & 0xffffffffn);
-    const alloc = Number(w >> 32n);
-    if (count < 55 || count > 110 || alloc === 0 || alloc > 0x400000) continue;
+    const u32Idx = off >>> 2;
+    const count = ptU32 ? ptU32[u32Idx] : pt.readUInt32LE(off);
+    if (count < 55 || count > 110) continue;
+    const alloc = ptU32 ? ptU32[u32Idx + 1] : pt.readUInt32LE(off + 4);
+    if (alloc === 0 || alloc > 0x400000) continue;
     if (off + (count + 1) * 8 > pt.length) continue;
 
     let colorHits = 0;
     for (let k = 1; k <= 10; k++) {
-      const cid = decodeDataWordStringConstant(pt.readBigUInt64LE(off + k * 8));
-      const s =
-        cid !== null && cid < view.numberOfStringCells
-          ? view.decodeStringConstant(cid)
-          : null;
-      if (isColorLike(s)) colorHits++;
+      let cid: number | null = null;
+      if (ptU32) {
+        const lo = ptU32[u32Idx + k * 2];
+        const hi = ptU32[u32Idx + k * 2 + 1];
+        if (
+          (lo & 7) === 0 &&
+          (lo !== 0 || hi !== 0) &&
+          (hi < 8 || (hi === 8 && lo === 0))
+        ) {
+          cid = hi * 0x20000000 + (lo >>> 3) - 1;
+        }
+      } else {
+        cid = decodeDataWordStringConstantAt(pt, off + k * 8);
+      }
+      if (cid !== null && cid < nCells) {
+        const s = view.decodeStringConstant(cid);
+        if (isColorLike(s)) colorHits++;
+      }
+      if (colorHits + (10 - k) < 6) break;
     }
     if (colorHits < 6) continue;
 
@@ -607,8 +651,8 @@ const locateBuiltInThemeObjects = (
     const slotTexts: Array<string | null> = [];
     let totalColors = 0;
     for (let k = 1; k <= count; k++) {
-      const cid = decodeDataWordStringConstant(pt.readBigUInt64LE(off + k * 8));
-      if (cid !== null && cid < view.numberOfStringCells) {
+      const cid = decodeDataWordStringConstantAt(pt, off + k * 8);
+      if (cid !== null && cid < nCells) {
         const s = view.decodeStringConstant(cid);
         slotCids.push(cid);
         slotTexts.push(s);
@@ -741,7 +785,7 @@ export const patchAotThemes = (
     }
   }
 
-  const allCidsByText = view.getStringConstantsByText();
+  const allCidsByText = view.getStringConstantLookup();
   const totalSlotUsesByCid = new Map<number, number>();
   for (const obj of located) {
     for (const cid of obj.slotCids) {
@@ -791,8 +835,7 @@ export const patchAotThemes = (
   const freedCids: number[] = [];
   for (const [cid, changedCount] of changedSlotUsesByCid.entries()) {
     if (changedCount !== (totalSlotUsesByCid.get(cid) ?? 0)) continue;
-    const meta = view.getStringConstantMeta(cid);
-    if (!meta.isAtom && !meta.hasIdentifierNumber) {
+    if (!view.isStringConstantAtomOrIdentifier(cid)) {
       freedCids.push(cid);
     }
   }
@@ -800,9 +843,10 @@ export const patchAotThemes = (
 
   const missingColorFreq = new Map<string, number>();
   for (const change of plannedFieldChanges) {
-    const existing = allCidsByText
-      .get(change.newColor)
-      ?.find(c => !freedCidSet.has(c));
+    const existing = findFirstMatchingCid(
+      allCidsByText.get(change.newColor),
+      c => !freedCidSet.has(c)
+    );
     if (existing !== undefined) continue;
     missingColorFreq.set(
       change.newColor,
@@ -827,9 +871,10 @@ export const patchAotThemes = (
   let skippedShared = 0;
 
   for (const change of plannedFieldChanges) {
-    const existing = allCidsByText
-      .get(change.newColor)
-      ?.find(c => !stringConstantReplacements.has(c));
+    const existing = findFirstMatchingCid(
+      allCidsByText.get(change.newColor),
+      c => !stringConstantReplacements.has(c)
+    );
     const targetCid = existing ?? allocatedColorToCid.get(change.newColor);
     if (targetCid !== undefined) {
       programTablesPatches.push({
@@ -874,9 +919,16 @@ export const patchAotCompactionTranscriptAnchor = (
 
   const stockNeedle =
     'If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: ';
+  const stockNeedleWithNl = `\n${stockNeedle}`;
+  const stockNeedleTrimmed = stockNeedle.trim();
+  const minEmitterLen = stockNeedleWithNl.length;
   const emitterCid = findSafeLiteralStringConstant(
     view,
-    s => s.endsWith(`\n${stockNeedle}`) && s.trim() === stockNeedle.trim()
+    s =>
+      s.length >= minEmitterLen &&
+      s.charCodeAt(s.length - 1) === 32 &&
+      s.endsWith(stockNeedleWithNl) &&
+      s.trim() === stockNeedleTrimmed
   );
   const lookupCid = findSafeLiteralStringConstant(view, stockNeedle);
 
@@ -949,14 +1001,25 @@ export const patchAotSuppressNativeInstallerWarning = (
     stringConstantReplacements.set(exactCid, '');
   }
 
+  const lookup = view.getStringConstantLookup();
   const prefixHits: Array<number[]> = prefixes.map(() => []);
-  for (const [text, cids] of view.getStringConstantsByText().entries()) {
+  for (const text of lookup.keys()) {
+    if (text.length < 52) continue;
+    const c0 = text.charCodeAt(0);
+    if (c0 !== 78 && c0 !== 82 && c0 !== 67) continue;
     for (let i = 0; i < prefixes.length; i++) {
       if (!text.startsWith(prefixes[i])) continue;
-      for (const cid of cids) {
-        const meta = view.getStringConstantMeta(cid);
-        if (!meta.isAtom && !meta.hasIdentifierNumber) {
-          prefixHits[i].push(cid);
+      const entry = lookup.get(text);
+      if (entry === undefined) continue;
+      if (typeof entry === 'number') {
+        if (!view.isStringConstantAtomOrIdentifier(entry)) {
+          prefixHits[i].push(entry);
+        }
+      } else {
+        for (const cid of entry) {
+          if (!view.isStringConstantAtomOrIdentifier(cid)) {
+            prefixHits[i].push(cid);
+          }
         }
       }
     }
@@ -1052,15 +1115,10 @@ export const patchAotMaxEffortDefault = (
 
   const decodeAt = (off: number): string | null => {
     if (off < 0 || off + 8 > pt.length) return null;
-    const cid = decodeDataWordStringConstant(pt.readBigUInt64LE(off));
+    const cid = decodeDataWordStringConstantAt(pt, off);
     if (cid === null || cid >= view.numberOfStringCells) return null;
     return view.decodeStringConstant(cid);
   };
-
-  const kindWords = [encodeDataWordBuf(effortCid)];
-  if (effortAndModeCid !== null) {
-    kindWords.push(encodeDataWordBuf(effortAndModeCid));
-  }
 
   const candidatePairs: Array<{
     childHdrOff: number;
@@ -1070,47 +1128,86 @@ export const patchAotMaxEffortDefault = (
     base: number;
   }> = [];
   const baseVotes = new Map<number, number>();
+  const opusPositions: number[] = [];
 
-  for (const kindWord of kindWords) {
-    let pos = pt.indexOf(kindWord);
-    while (pos !== -1 && pos + 56 <= pt.length) {
-      if (pos >= 16 && pos % 8 === 0) {
-        const childHdrOff = pos - 16;
-        const parentHdrOff = childHdrOff + 40;
-        const childCount = Number(
-          pt.readBigUInt64LE(childHdrOff) & 0xffffffffn
-        );
-        const parentCount = Number(
-          pt.readBigUInt64LE(parentHdrOff) & 0xffffffffn
-        );
-        if (childCount === 4 && parentCount === 4) {
-          const level = decodeAt(pos + 8);
-          const model = decodeAt(parentHdrOff + 16);
-          const ptrWord = pt.readBigUInt64LE(parentHdrOff + 24);
-          if (
-            level !== null &&
-            replaceableLevels.has(level) &&
-            model !== null &&
-            model.startsWith('claude-') &&
-            (ptrWord & 7n) === 4n &&
-            ptrWord < 0x10000000n
-          ) {
-            const rel = Number(ptrWord & ~7n);
-            const base = childHdrOff - rel;
-            if (base >= 0) {
-              baseVotes.set(base, (baseVotes.get(base) ?? 0) + 1);
-              candidatePairs.push({
-                childHdrOff,
-                levelOff: pos + 8,
-                level,
-                model,
-                base,
-              });
-            }
-          }
-        }
+  const checkKindPos = (pos: number) => {
+    if (pos < 16 || pos + 56 > pt.length) return;
+    const childHdrOff = pos - 16;
+    const parentHdrOff = childHdrOff + 40;
+    const childCount = pt.readUInt32LE(childHdrOff);
+    const parentCount = pt.readUInt32LE(parentHdrOff);
+    if (childCount !== 4 || parentCount !== 4) return;
+    const ptrLo = pt.readUInt32LE(parentHdrOff + 24);
+    const ptrHi = pt.readUInt32LE(parentHdrOff + 28);
+    if (ptrHi !== 0 || (ptrLo & 7) !== 4 || ptrLo >= 0x10000000) return;
+    const level = decodeAt(pos + 8);
+    const model = decodeAt(parentHdrOff + 16);
+    if (
+      level !== null &&
+      replaceableLevels.has(level) &&
+      model !== null &&
+      model.startsWith('claude-')
+    ) {
+      const rel = (ptrLo & ~7) >>> 0;
+      const base = childHdrOff - rel;
+      if (base >= 0) {
+        baseVotes.set(base, (baseVotes.get(base) ?? 0) + 1);
+        candidatePairs.push({
+          childHdrOff,
+          levelOff: pos + 8,
+          level,
+          model,
+          base,
+        });
       }
-      pos = pt.indexOf(kindWord, pos + (pos % 8 === 0 ? 8 : 1));
+    }
+  };
+
+  const ptU32 =
+    pt.byteOffset % 4 === 0
+      ? new Uint32Array(pt.buffer, pt.byteOffset, pt.byteLength >>> 2)
+      : null;
+
+  if (ptU32) {
+    const encodeLoHi = (cid: number): [number, number] => {
+      const w = encodeDataWordStringConstant(cid);
+      return [Number(w & 0xffffffffn), Number(w >> 32n)];
+    };
+    const [efLo, efHi] = encodeLoHi(effortCid);
+    const [emLo, emHi] =
+      effortAndModeCid !== null ? encodeLoHi(effortAndModeCid) : [-1, -1];
+    const [opLo, opHi] =
+      opusFamilyCid !== null ? encodeLoHi(opusFamilyCid) : [-1, -1];
+    const u32Limit = (pt.length >>> 3) * 2;
+    for (let i = 0; i < u32Limit; i += 2) {
+      const lo = ptU32[i];
+      if (lo === efLo && ptU32[i + 1] === efHi) {
+        checkKindPos(i * 4);
+      } else if (emHi !== -1 && lo === emLo && ptU32[i + 1] === emHi) {
+        checkKindPos(i * 4);
+      } else if (opHi !== -1 && lo === opLo && ptU32[i + 1] === opHi) {
+        opusPositions.push(i * 4);
+      }
+    }
+  } else {
+    const kindWords = [encodeDataWordBuf(effortCid)];
+    if (effortAndModeCid !== null) {
+      kindWords.push(encodeDataWordBuf(effortAndModeCid));
+    }
+    for (const kindWord of kindWords) {
+      let pos = pt.indexOf(kindWord);
+      while (pos !== -1 && pos + 56 <= pt.length) {
+        if (pos % 8 === 0) checkKindPos(pos);
+        pos = pt.indexOf(kindWord, pos + (pos % 8 === 0 ? 8 : 1));
+      }
+    }
+    if (opusFamilyCid !== null) {
+      const opusFamilyWord = encodeDataWordBuf(opusFamilyCid);
+      let pos = pt.indexOf(opusFamilyWord);
+      while (pos !== -1 && pos + 24 <= pt.length) {
+        if (pos % 8 === 0) opusPositions.push(pos);
+        pos = pt.indexOf(opusFamilyWord, pos + (pos % 8 === 0 ? 8 : 1));
+      }
     }
   }
 
@@ -1137,55 +1234,57 @@ export const patchAotMaxEffortDefault = (
       }
     }
 
-    if (opusFamilyCid !== null) {
-      const opusFamilyWord = encodeDataWordBuf(opusFamilyCid);
-      let pos = pt.indexOf(opusFamilyWord);
-      while (pos !== -1 && pos + 24 <= pt.length) {
-        if (pos >= 48 && pos % 8 === 0) {
-          const capHdrOff = pos - 48;
-          const capCount = Number(pt.readBigUInt64LE(capHdrOff) & 0xffffffffn);
-          const ctxWord = pt.readBigUInt64LE(capHdrOff + 16);
-          const outWord = pt.readBigUInt64LE(capHdrOff + 24);
-          const levelOff = capHdrOff + 64;
-          const level = decodeAt(levelOff);
-          if (
-            capCount === 8 &&
-            ctxWord >> 48n === 0xfffen &&
-            Number(ctxWord & 0xffffffffn) >= 100000 &&
-            outWord >> 48n === 0xfffen &&
-            Number(outWord & 0xffffffffn) >= 8192 &&
-            level !== null &&
-            replaceableLevels.has(level) &&
-            capHdrOff >= dataTableBase
+    for (const pos of opusPositions) {
+      if (pos < 48 || pos + 24 > pt.length) continue;
+      const capHdrOff = pos - 48;
+      const capCount = pt.readUInt32LE(capHdrOff);
+      const ctxLo = pt.readUInt32LE(capHdrOff + 16);
+      const ctxHi = pt.readUInt32LE(capHdrOff + 20);
+      const outLo = pt.readUInt32LE(capHdrOff + 24);
+      const outHi = pt.readUInt32LE(capHdrOff + 28);
+      const levelOff = capHdrOff + 64;
+      if (
+        capCount === 8 &&
+        ctxHi >>> 16 === 0xfffe &&
+        ctxLo >= 100000 &&
+        outHi >>> 16 === 0xfffe &&
+        outLo >= 8192 &&
+        capHdrOff >= dataTableBase
+      ) {
+        const level = decodeAt(levelOff);
+        if (level !== null && replaceableLevels.has(level)) {
+          const expectedPtrLo = ((capHdrOff - dataTableBase) | 4) >>> 0;
+          let parentModel: string | null = null;
+          for (
+            let fwd = 72;
+            fwd <= 480 && capHdrOff + fwd + 8 <= pt.length;
+            fwd += 8
           ) {
-            const expectedPtr = BigInt((capHdrOff - dataTableBase) | 4);
-            let parentModel: string | null = null;
-            for (
-              let fwd = 72;
-              fwd <= 480 && capHdrOff + fwd + 8 <= pt.length;
-              fwd += 8
+            if (
+              pt.readUInt32LE(capHdrOff + fwd) === expectedPtrLo &&
+              pt.readUInt32LE(capHdrOff + fwd + 4) === 0
             ) {
-              if (pt.readBigUInt64LE(capHdrOff + fwd) === expectedPtr) {
-                for (let back = 8; back <= 96; back += 8) {
-                  const s = decodeAt(capHdrOff + fwd - back);
-                  if (s && s.startsWith('claude-')) {
-                    parentModel = s;
-                    break;
-                  }
+              for (let back = 8; back <= 96; back += 8) {
+                const s = decodeAt(capHdrOff + fwd - back);
+                if (s && s.startsWith('claude-')) {
+                  parentModel = s;
+                  break;
                 }
-                break;
               }
+              break;
             }
-            if (parentModel !== null && MAX_EFFORT_OPUS_RE.test(parentModel)) {
-              matchedEntries++;
-              if (level !== 'max' && !patchedOffsets.has(levelOff)) {
-                patchedOffsets.add(levelOff);
-                programTablesPatches.push({ offset: levelOff, data: maxWord });
-              }
+          }
+          if (parentModel !== null && MAX_EFFORT_OPUS_RE.test(parentModel)) {
+            matchedEntries++;
+            if (level !== 'max' && !patchedOffsets.has(levelOff)) {
+              patchedOffsets.add(levelOff);
+              programTablesPatches.push({
+                offset: levelOff,
+                data: maxWord,
+              });
             }
           }
         }
-        pos = pt.indexOf(opusFamilyWord, pos + (pos % 8 === 0 ? 8 : 1));
       }
     }
   }
@@ -1210,14 +1309,15 @@ export const patchAotMaxEffortDefault = (
 export const hasStringConstantExact = (
   view: AotImageView,
   exact: string
-): boolean => view.getStringConstantsByText().has(exact);
+): boolean => view.getStringConstantLookup().has(exact);
 
 export const hasStringConstantContaining = (
   view: AotImageView,
   needle: string
 ): boolean => {
-  for (const text of view.getStringConstantsByText().keys()) {
-    if (text.includes(needle)) return true;
+  const minLen = needle.length;
+  for (const text of view.getStringConstantLookup().keys()) {
+    if (text.length >= minLen && text.includes(needle)) return true;
   }
   return false;
 };
@@ -1226,12 +1326,17 @@ export const findSafeLiteralStringConstant = (
   view: AotImageView,
   exactOrPredicate: string | ((s: string) => boolean)
 ): number | null => {
-  const byText = view.getStringConstantsByText();
+  const lookup = view.getStringConstantLookup();
   const matches: number[] = [];
-  const checkCids = (cids: readonly number[]): boolean => {
-    for (const cid of cids) {
-      const meta = view.getStringConstantMeta(cid);
-      if (meta.isAtom || meta.hasIdentifierNumber) continue;
+  const checkEntry = (entry: number | readonly number[]): boolean => {
+    if (typeof entry === 'number') {
+      if (view.isStringConstantAtomOrIdentifier(entry)) return true;
+      matches.push(entry);
+      return matches.length <= 1;
+    }
+    for (let i = 0; i < entry.length; i++) {
+      const cid = entry[i];
+      if (view.isStringConstantAtomOrIdentifier(cid)) continue;
       matches.push(cid);
       if (matches.length > 1) return false;
     }
@@ -1239,14 +1344,15 @@ export const findSafeLiteralStringConstant = (
   };
 
   if (typeof exactOrPredicate === 'string') {
-    const cids = byText.get(exactOrPredicate);
-    if (!cids || !checkCids(cids)) return null;
+    const entry = lookup.get(exactOrPredicate);
+    if (entry === undefined || !checkEntry(entry)) return null;
     return matches.length === 1 ? matches[0] : null;
   }
 
-  for (const [text, cids] of byText.entries()) {
+  for (const text of lookup.keys()) {
     if (!exactOrPredicate(text)) continue;
-    if (!checkCids(cids)) return null;
+    const entry = lookup.get(text);
+    if (entry !== undefined && !checkEntry(entry)) return null;
   }
   return matches.length === 1 ? matches[0] : null;
 };

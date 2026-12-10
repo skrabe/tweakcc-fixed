@@ -19,6 +19,7 @@ import {
   readResponseTextCapped,
 } from './utils';
 import { hasUnappliedSystemPromptChanges } from './systemPromptHashIndex';
+import { resolveOverlayDirs, setActiveConfigOverlayDirs } from './promptLayers';
 import { migrateHideCtrlGToEditPrompt } from './migration';
 import {
   DEFAULT_SETTINGS,
@@ -262,6 +263,15 @@ const normalizeConfig = (config: TweakccConfig): void => {
       delete miscRecord[key];
     }
   }
+
+  if (Array.isArray(config.settings.overlayDirs)) {
+    config.settings.overlayDirs = config.settings.overlayDirs
+      .filter((entry): entry is string => typeof entry === 'string')
+      .map(entry => entry.trim())
+      .filter(entry => entry.length > 0);
+  } else {
+    config.settings.overlayDirs = [];
+  }
 };
 
 /**
@@ -282,9 +292,12 @@ export const readConfigFile = async (): Promise<TweakccConfig> => {
     const beforeNormalize = JSON.stringify(config);
 
     normalizeConfig(config);
+    setActiveConfigOverlayDirs(config.settings.overlayDirs ?? []);
 
-    const hasSystemPromptChanges =
-      await hasUnappliedSystemPromptChanges(SYSTEM_PROMPTS_DIR);
+    const hasSystemPromptChanges = await hasUnappliedSystemPromptChanges(
+      SYSTEM_PROMPTS_DIR,
+      resolveOverlayDirs(config.settings.overlayDirs)
+    );
     if (hasSystemPromptChanges) {
       config.changesApplied = false;
     }

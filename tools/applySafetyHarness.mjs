@@ -363,7 +363,7 @@ const runSandboxedApply = (tmpHome, tc, targetPath, extraEnv = {}) => {
     };
     delete childEnv.XDG_CONFIG_HOME;
     const log = execFileSync(
-      'node',
+      process.execPath,
       [path.join(REPO, 'dist', 'index.mjs'), '--apply'],
       {
         env: childEnv,
@@ -382,6 +382,74 @@ const runSandboxedApply = (tmpHome, tc, targetPath, extraEnv = {}) => {
   }
 };
 
+const newestMtimeMs = dir => {
+  let max = 0;
+  const walk = cur => {
+    for (const ent of fs.readdirSync(cur, { withFileTypes: true })) {
+      const p = path.join(cur, ent.name);
+      if (ent.isDirectory()) {
+        walk(p);
+      } else if (
+        ent.isFile() &&
+        /\.(ts|tsx|mjs|js)$/.test(ent.name) &&
+        !ent.name.endsWith('.test.ts') &&
+        !ent.name.endsWith('.test.tsx')
+      ) {
+        const mt = fs.statSync(p).mtimeMs;
+        if (mt > max) max = mt;
+      }
+    }
+  };
+  if (fs.existsSync(dir)) walk(dir);
+  return max;
+};
+
+const assertDistFresh = () => {
+  const distPath = path.join(REPO, 'dist', 'index.mjs');
+  if (!fs.existsSync(distPath)) {
+    throw new Error(
+      `dist/index.mjs not found at ${distPath} — run \`pnpm build\` first`
+    );
+  }
+  const distMtime = fs.statSync(distPath).mtimeMs;
+  const srcMtime = newestMtimeMs(path.join(REPO, 'src'));
+  if (srcMtime > distMtime + 1000) {
+    throw new Error(
+      `dist/index.mjs is older than src/ — run \`pnpm build\` before running applySafetyHarness`
+    );
+  }
+};
+
+const stripPromptFrontmatter = raw => {
+  const norm = String(raw).replace(/\r\n/g, '\n');
+  if (!norm.startsWith('<!--')) return norm.trim();
+  const end = norm.indexOf('\n-->');
+  if (end === -1) return norm.trim();
+  const after = end + 4;
+  return norm.slice(norm[after] === '\n' ? after + 1 : after).trim();
+};
+
+const collectOverlayExpectedSnippets = overlayDirs => {
+  const snippets = [];
+  for (const dir of overlayDirs || []) {
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.endsWith('.md')) continue;
+      const body = stripPromptFrontmatter(
+        fs.readFileSync(path.join(dir, f), 'utf8')
+      );
+      if (body.length < 24 || body.includes('${')) continue;
+      const line = body
+        .split('\n')
+        .map(l => l.trim())
+        .find(l => l.length >= 24);
+      if (line)
+        snippets.push({ id: f.slice(0, -3), needle: line.slice(0, 80) });
+    }
+  }
+  return snippets;
+};
+
 export const runAotSafetyHarness = (
   pristine,
   overrideSet,
@@ -390,8 +458,11 @@ export const runAotSafetyHarness = (
     runApply = runSandboxedApply,
     inspectBinary = loadAotInventory,
     onTmpHome = null,
+    overlayDirs = [],
+    checkDistFresh = false,
   } = {}
 ) => {
+  if (checkDistFresh) assertDistFresh();
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'applysafe-aot-'));
   if (onTmpHome) onTmpHome(tmpHome);
   try {
@@ -407,6 +478,9 @@ export const runAotSafetyHarness = (
     const extraEnv = {
       TWEAKCC_SKIP_SYNC: '1',
       TWEAKCC_PRISTINE_SOURCE: pristine,
+      ...(overlayDirs.length > 0
+        ? { TWEAKCC_OVERLAY_DIRS: overlayDirs.join(path.delimiter) }
+        : {}),
       ...(process.env.TWEAKCC_TARGET_PLATFORM &&
       process.env.TWEAKCC_TARGET_PLATFORM !== process.platform
         ? { TWEAKCC_ALLOW_CROSS_PLATFORM: '1' }
@@ -421,16 +495,42 @@ export const runAotSafetyHarness = (
     const failedLines = log
       .split('\n')
       .filter(l => /✗|✘|repackAotBinary failed|partially applied \(/.test(l));
+    const appliedPromptLines = (
+      log.match(/✓ .+: \d+ (?:fewer|more) chars/g) || []
+    ).length;
+
     let parses = false;
+    let overlayVerified = true;
+    const missingOverlayNeedles = [];
     try {
       const inv = inspectBinary(binCopy);
       parses = inv.patched === true && inv.entries.length > 0;
+      const expectedOverlays = collectOverlayExpectedSnippets(overlayDirs);
+      if (parses && expectedOverlays.length > 0) {
+        const allTexts = [
+          ...inv.entries.map(e => e.text),
+          ...(inv.assets || []).map(a => a.text),
+        ];
+        for (const item of expectedOverlays) {
+          const hit = allTexts.some(t => t.includes(item.needle));
+          if (!hit) {
+            overlayVerified = false;
+            missingOverlayNeedles.push(item.id);
+          }
+        }
+      }
     } catch {
       parses = false;
     }
     console.log(`apply ran:         ${applyOk} (exit ${applyExit})`);
     for (const line of cnfBlock) console.log(line);
     console.log(`cannot apply safely: ${cannotApply}`);
+    console.log(`applied prompts:   ${appliedPromptLines}`);
+    if (overlayDirs.length > 0) {
+      console.log(
+        `overlay verified:  ${overlayVerified}${missingOverlayNeedles.length ? ` (missing: ${missingOverlayNeedles.join(', ')})` : ''}`
+      );
+    }
     console.log(`introduced minified \${var}: skipped (AOT)`);
     console.log(`introduced raw non-ASCII: skipped (AOT)`);
     console.log(`patched parses:    ${parses}`);
@@ -439,7 +539,8 @@ export const runAotSafetyHarness = (
       cnf === 0 &&
       cannotApply === 0 &&
       failedLines.length === 0 &&
-      parses;
+      parses &&
+      overlayVerified;
     if (!ok) {
       console.log('--- apply output (tail) ---');
       for (const l of applyFailureTail(log, 30)) console.log(l);
@@ -453,7 +554,23 @@ export const runAotSafetyHarness = (
 };
 
 const runHarness = () => {
-  const parsed = parseOverrideArgs(process.argv.slice(2));
+  const rawArgs = process.argv.slice(2);
+  const noBuildCheck = rawArgs.includes('--no-build-check');
+  const overlayDirs = [];
+  const filteredArgs = [];
+  for (let i = 0; i < rawArgs.length; i++) {
+    if (rawArgs[i] === '--no-build-check') continue;
+    if (rawArgs[i] === '--overlay-dir' && rawArgs[i + 1]) {
+      overlayDirs.push(path.resolve(rawArgs[++i]));
+      continue;
+    }
+    if (rawArgs[i].startsWith('--overlay-dir=')) {
+      overlayDirs.push(path.resolve(rawArgs[i].slice('--overlay-dir='.length)));
+      continue;
+    }
+    filteredArgs.push(rawArgs[i]);
+  }
+  const parsed = parseOverrideArgs(filteredArgs);
   // Verify a specific per-model override set WITHOUT moving the live
   // `~/.tweakcc/system-prompts` symlink: `--set=<dir>` (or TWEAKCC_OVERRIDE_SET)
   // names the override dir to copy into the temp HOME. Defaults to the live symlink
@@ -503,8 +620,12 @@ const runHarness = () => {
     process.exit(2);
   }
   if (isAotNativeBinarySync(PRISTINE)) {
-    return runAotSafetyHarness(PRISTINE, OVERRIDE_SET);
+    return runAotSafetyHarness(PRISTINE, OVERRIDE_SET, {
+      overlayDirs,
+      checkDistFresh: !noBuildCheck,
+    });
   }
+  if (!noBuildCheck) assertDistFresh();
   const orig = fs.readFileSync(PRISTINE, 'utf8');
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'applysafe-home-'));
   try {
@@ -586,8 +707,8 @@ const runHarness = () => {
         candidateNodes.push(bin);
       }
     };
-    addNode('node');
     addNode(process.execPath);
+    addNode('node');
     // Discover newer node installs (mise / nvm / fnm) — sorted so highest wins.
     const versionDirs = [];
     for (const root of [
@@ -630,8 +751,8 @@ const runHarness = () => {
       // No checker can parse the pristine (pure node-version gap). Fall back to
       // parse-equivalence with the harness's own node: patched is OK iff it
       // breaks at exactly the same place as the pristine (no new corruption).
-      const base = firstSyntaxError(PRISTINE, 'node', []);
-      const got = firstSyntaxError(cliCopy, 'node', []);
+      const base = firstSyntaxError(PRISTINE, process.execPath, []);
+      const got = firstSyntaxError(cliCopy, process.execPath, []);
       parses = base === got;
       parseMode = `equivalence(node): pristine=${base} patched=${got}`;
     }
@@ -665,7 +786,7 @@ const runHarness = () => {
         .replace(/^export /m, '');
       const wrapped = path.join(tmpHome, `wfcheck-${f}.js`);
       fs.writeFileSync(wrapped, `async function __f(){\n${js}\n}`);
-      const err = firstSyntaxError(wrapped, 'node', []);
+      const err = firstSyntaxError(wrapped, process.execPath, []);
       if (err) wfScriptErrors.push(`${f}: ${err}`);
     }
 

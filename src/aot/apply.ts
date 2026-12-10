@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -10,7 +10,8 @@ import {
 } from '../config';
 import { DEFAULT_SETTINGS } from '../defaultSettings';
 import { TWEAKCC_VERSION } from '../packageMeta';
-import { setAppliedHashes } from '../systemPromptHashIndex';
+import { readLayeredPromptFile, resolveOverlayDirs } from '../promptLayers';
+import { replaceAppliedHashes } from '../systemPromptHashIndex';
 import {
   FFF_BASH_GUIDANCE,
   FFF_OWNED_PROJECT_GUIDANCE,
@@ -34,11 +35,11 @@ import {
 } from '../utils';
 import {
   computeAotElfTargetAddress,
-  readAotBunSection,
+  readAotBunSectionFromBuffer,
   repackAotBinary,
 } from './binaryPack';
 import {
-  buildAotSectionFromGraph,
+  buildAotSectionChunksFromGraph,
   isGraphPatchedByTweakcc,
   parseAotGraphFromSection,
 } from './bunGraph';
@@ -66,12 +67,11 @@ import {
   AOT_IMAGE_FLAG,
   AOT_IMAGE_FORM,
   AotImageView,
-  parseAotImageHeader,
-  rebuildAotImage,
+  rebuildAotImageChunks,
 } from './image';
 import {
   extractVersionFromAotImage,
-  loadVerifiedAotBackup,
+  loadVerifiedAotBackupAsync,
   resolveAotTargetPlatform,
   type LoadedAotBinary,
 } from './inspect';
@@ -82,24 +82,90 @@ import {
 } from './preloadRuntime';
 import { applyAotSystemPromptsAndReminders } from './prompts';
 
-const assertAotBinaryStarts = (
+interface SpawnRunResult {
+  stdout: string;
+  stderr: string;
+  status: number | null;
+  signal: NodeJS.Signals | null;
+  error?: Error;
+}
+
+const spawnBinaryWithTimeout = (
+  binaryPath: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number
+): Promise<SpawnRunResult> =>
+  new Promise(resolve => {
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    let timedOut = false;
+
+    const child = spawn(binaryPath, args, {
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        void 0;
+      }
+    }, timeoutMs);
+
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr.on('data', (chunk: string) => {
+      stderr += chunk;
+    });
+
+    const finish = (res: SpawnRunResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(res);
+    };
+
+    child.on('error', err => {
+      finish({ stdout, stderr, status: null, signal: null, error: err });
+    });
+    child.on('close', (code, signal) => {
+      finish({
+        stdout,
+        stderr,
+        status: code,
+        signal,
+        ...(timedOut ? { error: new Error('ETIMEDOUT') } : {}),
+      });
+    });
+  });
+
+const assertAotBinaryStarts = async (
   binaryPath: string,
   expectPreload: boolean,
   expectProxy: boolean,
   expectVersionMarker = false,
   expectedVersion: string | null = null
-): void => {
+): Promise<void> => {
   if (process.env.TWEAKCC_ALLOW_CROSS_PLATFORM === '1') return;
 
-  const ver = spawnSync(binaryPath, ['--version'], {
-    encoding: 'utf8',
-    timeout: 15000,
-    env: {
-      ...process.env,
-      ...(expectPreload ? { TWEAKCC_PRELOAD_SELFTEST: '1' } : {}),
-    },
-  });
-  const verOut = `${ver.stdout ?? ''}${ver.stderr ?? ''}`;
+  const verEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    ...(expectPreload ? { TWEAKCC_PRELOAD_SELFTEST: '1' } : {}),
+  };
+
+  const [ver, help] = await Promise.all([
+    spawnBinaryWithTimeout(binaryPath, ['--version'], verEnv, 15000),
+    spawnBinaryWithTimeout(binaryPath, ['--help'], process.env, 15000),
+  ]);
+
+  const verOut = `${ver.stdout}${ver.stderr}`;
   if (
     ver.error ||
     ver.status !== 0 ||
@@ -136,12 +202,8 @@ const assertAotBinaryStarts = (
     }
   }
 
-  const help = spawnSync(binaryPath, ['--help'], {
-    encoding: 'utf8',
-    timeout: 15000,
-  });
   if (help.error || help.status !== 0 || help.signal !== null) {
-    const helpOut = `${help.stdout ?? ''}${help.stderr ?? ''}`;
+    const helpOut = `${help.stdout}${help.stderr}`;
     throw new Error(
       `Patched AOT binary failed --help smoke check (${binaryPath}): status=${help.status} signal=${help.signal}\n${helpOut.trim()}`
     );
@@ -166,7 +228,7 @@ const ensurePristineAotSource = async (
 
   const externalPristine = process.env.TWEAKCC_PRISTINE_SOURCE?.trim();
   if (externalPristine && (await doesFileExist(externalPristine))) {
-    const loaded = loadVerifiedAotBackup(
+    const loaded = await loadVerifiedAotBackupAsync(
       externalPristine,
       livePath,
       ccInstInfo.version || undefined
@@ -176,7 +238,7 @@ const ensurePristineAotSource = async (
 
   const backupExists = await doesFileExist(NATIVE_BINARY_BACKUP_FILE);
   if (backupExists) {
-    const loaded = loadVerifiedAotBackup(
+    const loaded = await loadVerifiedAotBackupAsync(
       NATIVE_BINARY_BACKUP_FILE,
       livePath,
       ccInstInfo.version || undefined
@@ -184,7 +246,11 @@ const ensurePristineAotSource = async (
     return { pristinePath: NATIVE_BINARY_BACKUP_FILE, loaded };
   }
 
-  const { location, sectionData } = readAotBunSection(livePath);
+  const rawBinaryBuffer = await fs.readFile(livePath);
+  const { location, sectionData } = readAotBunSectionFromBuffer(
+    rawBinaryBuffer,
+    livePath
+  );
   const graph = parseAotGraphFromSection(sectionData);
   if (isGraphPatchedByTweakcc(graph)) {
     throw new Error(
@@ -209,6 +275,7 @@ const ensurePristineAotSource = async (
       location,
       graph,
       view,
+      rawBinaryBuffer,
       identity: {
         format: location.format,
         architecture: view.header.architecture,
@@ -232,21 +299,33 @@ const isFilteredOut = (id: PatchId, patchFilter?: string[] | null): boolean => {
   return !patchFilter.includes(id);
 };
 
+const extractFirstLineNeedle = (body: string): string | null => {
+  for (const rawLine of body.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.length < 32 || line.includes('${')) continue;
+    return line.slice(0, 120);
+  }
+  return null;
+};
+
 const readPromptFirstLineNeedle = async (
-  promptId: string
+  promptId: string,
+  overlayDirs: string[],
+  appliedPromptTexts: Map<string, string>
 ): Promise<string | null> => {
+  const appliedText = appliedPromptTexts.get(promptId);
+  if (appliedText !== undefined) {
+    return extractFirstLineNeedle(appliedText);
+  }
   try {
-    const raw = await fs.readFile(
-      path.join(SYSTEM_PROMPTS_DIR, `${promptId}.md`),
-      'utf8'
+    const found = await readLayeredPromptFile(
+      SYSTEM_PROMPTS_DIR,
+      `${promptId}.md`,
+      overlayDirs
     );
-    const body = raw.replace(/^<!--[\s\S]*?-->\s*/, '');
-    for (const rawLine of body.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (line.length < 32 || line.includes('${')) continue;
-      return line.slice(0, 120);
-    }
-    return null;
+    if (!found) return null;
+    const body = found.content.replace(/^<!--[\s\S]*?-->\s*/, '');
+    return extractFirstLineNeedle(body);
   } catch {
     return null;
   }
@@ -275,14 +354,21 @@ export const applyAotCustomization = async (
   const resolvedVersion =
     ccInstInfo.version || extractVersionFromAotImage(view) || '';
   const targetPlatform = resolveAotTargetPlatform(location.format);
+  const overlayDirs = resolveOverlayDirs(config.settings.overlayDirs);
 
   const promptOutcome = await applyAotSystemPromptsAndReminders({
     view,
     graph,
     ccVersion: resolvedVersion,
     targetPlatform,
+    overlayDirs,
     patchFilter,
   });
+  if (promptOutcome.baselinesLoadError) {
+    throw new Error(
+      `Refusing to repack Bun AOT binary: failed to load baselines.json (${promptOutcome.baselinesLoadError}). The live binary was left unchanged.`
+    );
+  }
   for (const [cid, val] of promptOutcome.stringConstantReplacements.entries()) {
     stringConstantReplacements.set(cid, val);
   }
@@ -1067,14 +1153,26 @@ export const applyAotCustomization = async (
     apiTransformRequested.compactionHighEffort ||
     apiTransformRequested.fixRewindSummaryHeader
       ? await Promise.all([
-          readPromptFirstLineNeedle('agent-prompt-conversation-summarization'),
           readPromptFirstLineNeedle(
-            'agent-prompt-recent-message-summarization'
+            'agent-prompt-conversation-summarization',
+            overlayDirs,
+            promptOutcome.appliedPromptTexts
           ),
           readPromptFirstLineNeedle(
-            'system-prompt-partial-compaction-instructions'
+            'agent-prompt-recent-message-summarization',
+            overlayDirs,
+            promptOutcome.appliedPromptTexts
           ),
-          readPromptFirstLineNeedle('system-prompt-conversation-summarizer'),
+          readPromptFirstLineNeedle(
+            'system-prompt-partial-compaction-instructions',
+            overlayDirs,
+            promptOutcome.appliedPromptTexts
+          ),
+          readPromptFirstLineNeedle(
+            'system-prompt-conversation-summarizer',
+            overlayDirs,
+            promptOutcome.appliedPromptTexts
+          ),
         ])
       : [null, null, null, null];
 
@@ -1101,9 +1199,21 @@ export const applyAotCustomization = async (
   } = {};
   if (apiTransformRequested.subagentModels) {
     const [planN, exploreN, gpN] = await Promise.all([
-      readPromptFirstLineNeedle('agent-prompt-plan-mode-enhanced'),
-      readPromptFirstLineNeedle('agent-prompt-explore'),
-      readPromptFirstLineNeedle('agent-prompt-general-purpose'),
+      readPromptFirstLineNeedle(
+        'agent-prompt-plan-mode-enhanced',
+        overlayDirs,
+        promptOutcome.appliedPromptTexts
+      ),
+      readPromptFirstLineNeedle(
+        'agent-prompt-explore',
+        overlayDirs,
+        promptOutcome.appliedPromptTexts
+      ),
+      readPromptFirstLineNeedle(
+        'agent-prompt-general-purpose',
+        overlayDirs,
+        promptOutcome.appliedPromptTexts
+      ),
     ]);
     subagentNeedles = {
       ...(planN ? { planNeedles: [planN] } : {}),
@@ -1189,7 +1299,7 @@ export const applyAotCustomization = async (
       ? computeAotElfTargetAddress(location)
       : view.header.address;
 
-  const newImage = rebuildAotImage(
+  const newImageChunks = rebuildAotImageChunks(
     view,
     {
       stringConstantReplacements,
@@ -1201,15 +1311,13 @@ export const applyAotCustomization = async (
     location.pageAlign
   );
 
-  const newHeader = parseAotImageHeader(newImage);
-  const { sectionData: newSectionData, aotOffsetInSection } =
-    buildAotSectionFromGraph(graph, {
-      newImageBytes: newImage,
-      assetReplacements: promptOutcome.assetReplacements,
-      preloadSource,
-      allowCodeFromDisk: true,
-      pageAlign: location.pageAlign,
-    });
+  const newSectionChunks = buildAotSectionChunksFromGraph(graph, {
+    newImageChunks,
+    assetReplacements: promptOutcome.assetReplacements,
+    preloadSource,
+    allowCodeFromDisk: true,
+    pageAlign: location.pageAlign,
+  });
 
   const liveDir = path.dirname(livePath);
   const siblingTempPath = path.join(
@@ -1231,14 +1339,15 @@ export const applyAotCustomization = async (
     repackAotBinary({
       inputPath: pristinePath,
       format: location.format,
-      newSectionData,
-      aotOffsetInSection,
-      aotCodeOffset: Number(newHeader.codeOffset),
-      aotExecutableSize: Number(newHeader.executableSize),
+      newSectionChunks,
+      preloadedInput: loaded.rawBinaryBuffer,
+      aotOffsetInSection: newSectionChunks.aotOffsetInSection,
+      aotCodeOffset: newImageChunks.codeOffset,
+      aotExecutableSize: newImageChunks.executableSize,
       outputPath: tempBinaryPath,
     });
 
-    assertAotBinaryStarts(
+    await assertAotBinaryStarts(
       tempBinaryPath,
       true,
       proxyActivated,
@@ -1267,9 +1376,9 @@ export const applyAotCustomization = async (
     }
   }
 
-  if (Object.keys(promptOutcome.appliedHashUpdates).length > 0) {
-    await setAppliedHashes(promptOutcome.appliedHashUpdates);
-  }
+  await replaceAppliedHashes(promptOutcome.appliedHashUpdates, {
+    partialFilter: Boolean(patchFilter && patchFilter.length > 0),
+  });
 
   const updatedConfig = await updateConfigFile(cfg => {
     cfg.changesApplied = true;

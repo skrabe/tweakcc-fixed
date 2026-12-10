@@ -57,6 +57,13 @@ const {
   resolveOverrideSets,
   printAuditedSets,
 } = require('./lib/overrideSets.cjs');
+const {
+  loadAotInventory,
+  normalizeAssetStem,
+  normalizeLineEndings,
+  splitTemplateByInterpolations,
+  unescapeJsTemplatePiece,
+} = require('./lib/aotInventory.cjs');
 
 const SPAN = /`([^`\n]{1,400})`/g;
 const FENCE = /```[^\n]*\n([\s\S]*?)```/g;
@@ -111,6 +118,146 @@ export const uncoveredFacts = (pristineBodies, deployedSetText) => {
   return [...want].filter(f => !deployedSetText.includes(f)).sort();
 };
 
+const extractSlotLiterals = expr => {
+  const literals = [];
+  let i = 0;
+  while (i < expr.length) {
+    const ch = expr[i];
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const quote = ch;
+      let j = i + 1;
+      let raw = '';
+      let closed = false;
+      while (j < expr.length) {
+        const c = expr[j];
+        if (c === '\\' && j + 1 < expr.length) {
+          raw += c + expr[j + 1];
+          j += 2;
+          continue;
+        }
+        if (quote === '`' && c === '$' && expr[j + 1] === '{') {
+          literals.push(unescapeJsTemplatePiece(raw));
+          raw = '';
+          let depth = 1;
+          let k = j + 2;
+          while (k < expr.length && depth > 0) {
+            if (expr[k] === '\\' && k + 1 < expr.length) {
+              k += 2;
+              continue;
+            }
+            if (expr[k] === '{') depth++;
+            else if (expr[k] === '}') depth--;
+            k++;
+          }
+          if (depth !== 0) return null;
+          j = k;
+          continue;
+        }
+        if (c === quote) {
+          closed = true;
+          j++;
+          break;
+        }
+        raw += c;
+        j++;
+      }
+      if (!closed) return null;
+      literals.push(unescapeJsTemplatePiece(raw));
+      i = j;
+      continue;
+    }
+    i++;
+  }
+  return literals;
+};
+
+export const collectOverriddenExclusions = (prompts, overridden) => {
+  const excludedTexts = new Set();
+  const excludedAssetStems = new Set();
+  const addText = text => {
+    if (typeof text !== 'string' || text.length === 0) return;
+    const norm = normalizeLineEndings(text);
+    const trimmed = norm.trim();
+    if (norm.length >= 16) excludedTexts.add(norm);
+    if (trimmed.length >= 16) excludedTexts.add(trimmed);
+    const unesc = normalizeLineEndings(unescapeJsTemplatePiece(text));
+    const unescTrim = unesc.trim();
+    if (unesc.length >= 16) excludedTexts.add(unesc);
+    if (unescTrim.length >= 16) excludedTexts.add(unescTrim);
+  };
+  for (const p of prompts) {
+    if (!p?.id || !overridden.has(p.id)) continue;
+    if (p.asset) {
+      const stem = normalizeAssetStem(p.asset);
+      if (stem) excludedAssetStems.add(stem);
+    }
+    const rawJoined = (p.pieces || []).join('');
+    addText(rawJoined);
+    const full = reconstruct(p);
+    addText(full);
+    for (const piece of p.pieces || []) {
+      addText(piece);
+    }
+    const split = splitTemplateByInterpolations(
+      normalizeLineEndings(full).trim()
+    );
+    if (split) {
+      for (const ch of split.chunks) addText(ch);
+      for (const slot of split.slots) {
+        const lits = extractSlotLiterals(slot);
+        if (lits) {
+          for (const lit of lits) addText(lit);
+        }
+      }
+    }
+  }
+  return { excludedTexts, excludedAssetStems };
+};
+
+export const parseIdsArg = idsArg => {
+  if (!idsArg) return null;
+  if (fs.existsSync(idsArg) && fs.statSync(idsArg).isFile()) {
+    return fs
+      .readFileSync(idsArg, 'utf8')
+      .split(/[\n,]/)
+      .map(s => s.trim())
+      .filter(Boolean);
+  }
+  if (
+    idsArg.includes('/') ||
+    idsArg.includes('\\') ||
+    /\.(?:txt|list|ids)$/i.test(idsArg)
+  ) {
+    return null;
+  }
+  return idsArg
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+};
+
+export const appendInventoryToDeployed = (deployed, inventory, exclusions) => {
+  let out = deployed;
+  const { excludedTexts, excludedAssetStems } = exclusions;
+  const isExcludedText = text => {
+    const norm = normalizeLineEndings(text);
+    return excludedTexts.has(norm) || excludedTexts.has(norm.trim());
+  };
+  for (const e of inventory.entries) {
+    if (e.isAtom || e.hasIdentifierNumber || e.text.length < 16) continue;
+    if (isExcludedText(e.text)) continue;
+    out += e.text + '\n';
+  }
+  for (const a of inventory.assets) {
+    if (a.text.length < 16) continue;
+    const stem = normalizeAssetStem(a.name);
+    if (stem && excludedAssetStems.has(stem)) continue;
+    if (isExcludedText(a.text)) continue;
+    out += a.text + '\n';
+  }
+  return out;
+};
+
 const main = () => {
   const die = (msg, code = 2) => {
     console.error(`checkFactCoverage: ${msg}`);
@@ -118,20 +265,36 @@ const main = () => {
   };
   const parsed = parseOverrideArgs(process.argv.slice(2));
   const argv = parsed.rest;
-  const jsonPath = argv.find(a => !a.startsWith('--'));
   const idsFile = (argv.find(a => a.startsWith('--ids=')) || '').slice(6);
-  const outIdx = argv.indexOf('--json');
-  const outPath = outIdx === -1 ? null : argv[outIdx + 1];
+  let outPath = null;
+  const inventoryPaths = [];
+  const positional = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--json' && argv[i + 1]) {
+      outPath = argv[++i];
+    } else if (a === '--inventory' && argv[i + 1]) {
+      inventoryPaths.push(argv[++i]);
+    } else if (a.startsWith('--inventory=')) {
+      inventoryPaths.push(a.slice('--inventory='.length));
+    } else if (!a.startsWith('--')) {
+      positional.push(a);
+    }
+  }
+  const jsonPath = positional[0];
 
   if (!jsonPath || !parsed.specified || !idsFile)
-    die('usage: <prompts.json> --set=<abs dir> --ids=<file> [--json <path>]');
+    die(
+      'usage: <prompts.json> --set=<abs dir> --ids=<file|id1,id2> [--inventory <aot.json>] [--json <path>]'
+    );
   const resolved = resolveOverrideSets(parsed, { fallback: 'none' });
   if (resolved.length !== 1) die(`exactly one set (got ${resolved.length})`);
   printAuditedSets(resolved);
   const setDir = resolved[0].dir;
   if (!fs.existsSync(jsonPath)) die(`no prompts JSON at ${jsonPath}`);
   if (!fs.existsSync(setDir)) die(`no override set at ${setDir}`);
-  if (!fs.existsSync(idsFile)) die(`no ids file at ${idsFile}`);
+  const ids = parseIdsArg(idsFile);
+  if (!ids || ids.length === 0) die(`no ids file at ${idsFile}`);
 
   const allowPath = path.join(
     path.dirname(url.fileURLToPath(import.meta.url)),
@@ -150,12 +313,6 @@ const main = () => {
     if (!pristine.has(p.id)) pristine.set(p.id, []);
     pristine.get(p.id).push(reconstruct(p));
   }
-
-  const ids = fs
-    .readFileSync(idsFile, 'utf8')
-    .split('\n')
-    .map(s => s.trim())
-    .filter(Boolean);
 
   // The deployed corpus is every override in the set PLUS the pristine body of
   // every catalogued id the set does not override. An absent file is not an
@@ -176,6 +333,15 @@ const main = () => {
   for (const [id, bodies] of pristine) {
     if (overridden.has(id)) continue;
     for (const b of bodies) deployed += b + '\n';
+  }
+  const exclusions =
+    inventoryPaths.length > 0
+      ? collectOverriddenExclusions(prompts, overridden)
+      : null;
+  for (const invPath of inventoryPaths) {
+    if (!fs.existsSync(invPath)) die(`no AOT inventory at ${invPath}`);
+    const inv = loadAotInventory(invPath);
+    deployed = appendInventoryToDeployed(deployed, inv, exclusions);
   }
 
   const findings = [];

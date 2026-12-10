@@ -13,6 +13,12 @@ import {
 } from './systemPromptHashIndex';
 import chalk from 'chalk';
 import { SYSTEM_PROMPTS_DIR, SYSTEM_REMINDERS_DIR } from './config';
+import {
+  listLayeredPromptFiles,
+  listLayeredReminderFiles,
+  readLayeredPromptFile,
+  resolveOverlayDirs,
+} from './promptLayers';
 import { REMINDER_REGISTRY } from './patches/systemReminderOverrides';
 import { debug, escapeNonAscii } from './utils';
 import {
@@ -50,40 +56,37 @@ const runBounded = async <T>(
   );
 };
 
-let shadowSetCache: Set<string> | null = null;
-export const loadShadowSet = async (): Promise<Set<string>> => {
-  if (shadowSetCache) return shadowSetCache;
+const shadowSetCache = new Map<string, Set<string>>();
+export const loadShadowSet = async (
+  overlayDirs: string[] = resolveOverlayDirs()
+): Promise<Set<string>> => {
+  const cacheKey = overlayDirs.join('\0');
+  const cached = shadowSetCache.get(cacheKey);
+  if (cached) return cached;
   const set = new Set<string>();
-  const dirs = [SYSTEM_PROMPTS_DIR, SYSTEM_REMINDERS_DIR];
-  for (const dir of dirs) {
-    let files: string[];
+  const promptFiles = await listLayeredPromptFiles(
+    SYSTEM_PROMPTS_DIR,
+    overlayDirs
+  );
+  const reminderFiles = await listLayeredReminderFiles(
+    SYSTEM_REMINDERS_DIR,
+    overlayDirs
+  );
+  const winningPaths = [
+    ...[...promptFiles.values()].map(entry => entry.fullPath),
+    ...[...reminderFiles.values()].map(entry => entry.fullPath),
+  ];
+  await runBounded(winningPaths, IO_CONCURRENCY, async filePath => {
+    let text: string;
     try {
-      files = await fs.readdir(dir);
+      text = await fs.readFile(filePath, 'utf8');
     } catch {
-      continue;
+      return;
     }
-    if (!Array.isArray(files)) continue;
-    const mdFiles = files.filter(name => name.endsWith('.md'));
-    await runBounded(mdFiles, IO_CONCURRENCY, async name => {
-      let text: string;
-      try {
-        text = await fs.readFile(path.join(dir, name), 'utf8');
-      } catch {
-        return;
-      }
-      if (!text.includes('shadows:')) return;
-      const parsed = parseFrontmatter(text);
-      const shadows = parsed.data?.shadows;
-      if (Array.isArray(shadows)) {
-        for (const id of shadows) {
-          if (typeof id === 'string' && id) set.add(id);
-        }
-      }
-    });
-  }
-  // Built-in reminder overrides declare their named-prompt collisions inline
-  // (ReminderInjection.shadows): they splice a shared cli.js region a later
-  // named prompt anchors on, so the named-prompt pass cannot match again.
+    for (const id of extractShadowsFromMarkdown(text)) {
+      set.add(id);
+    }
+  });
   for (const injection of REMINDER_REGISTRY) {
     if (Array.isArray(injection.shadows)) {
       for (const id of injection.shadows) {
@@ -91,11 +94,11 @@ export const loadShadowSet = async (): Promise<Set<string>> => {
       }
     }
   }
-  shadowSetCache = set;
+  shadowSetCache.set(cacheKey, set);
   return set;
 };
 export const clearShadowSetCache = (): void => {
-  shadowSetCache = null;
+  shadowSetCache.clear();
 };
 
 /**
@@ -261,6 +264,12 @@ const tryFastParseFrontmatter = (
       data[key] = inner;
       continue;
     }
+    if (val.startsWith('"') && val.endsWith('"') && val.length >= 2) {
+      const inner = val.slice(1, -1);
+      if (inner.includes('"') || inner.includes('\\')) return null;
+      data[key] = inner;
+      continue;
+    }
     if (
       !val ||
       YAML_SCALAR_UNSAFE.test(val) ||
@@ -287,6 +296,18 @@ const parseFrontmatter = (markdown: string): ParsedFrontmatter => {
   return matter(markdown, {
     delimiters: ['<!--', '-->'],
   });
+};
+
+export const extractShadowsFromMarkdown = (text: string): string[] => {
+  if (!text.includes('shadows:')) return [];
+  const parsed = parseFrontmatter(text);
+  const shadows = parsed.data?.shadows;
+  if (!Array.isArray(shadows)) return [];
+  const out: string[] = [];
+  for (const id of shadows) {
+    if (typeof id === 'string' && id) out.push(id);
+  }
+  return out;
 };
 
 export const parseMarkdownPrompt = (markdown: string): MarkdownPrompt =>
@@ -2119,21 +2140,14 @@ export const loadSystemPromptsWithRegex = async (
       buildTime
     );
 
-    // Try to read the corresponding markdown file for REPLACEMENT content
-    const mdPath = path.join(SYSTEM_PROMPTS_DIR, `${jsonPrompt.id}.md`);
-    let markdown;
-    try {
-      markdown = await fs.readFile(mdPath, 'utf8');
-    } catch (error) {
-      // No override file means pristine applies; only the dry-run
-      // --validate-system-prompts path sees this, because --apply syncs a stub
-      // for every catalogued id first.
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        console.error(`Failed to read markdown file ${mdPath}:`, error);
-      }
+    const layered = await readLayeredPromptFile(
+      SYSTEM_PROMPTS_DIR,
+      `${jsonPrompt.id}.md`
+    );
+    if (!layered) {
       continue;
     }
-    const replacementPrompt = parseMarkdownPrompt(markdown);
+    const replacementPrompt = parseMarkdownPrompt(layered.content);
 
     // Create a function that will apply identifier mapping when we have the match
     const getInterpolatedContent = (match: RegExpMatchArray): string => {

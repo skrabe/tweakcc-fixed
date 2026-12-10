@@ -44,12 +44,12 @@ const getCodeView = (buf: Buffer, codeIndex: number): PrefixCodeView => {
   };
 };
 
-const findLongWord = (
+const findLongWordPacked = (
   buf: Buffer,
   endOfShortWordsOffset: number,
   shortCodeBits: number,
   nextBits: number
-): { length: number; byte: number } => {
+): number => {
   let firstWord = buf.readUInt16LE(endOfShortWordsOffset);
   const shortWords = buf.readUInt16LE(endOfShortWordsOffset + 2);
   const numbersOfWordsOffset = endOfShortWordsOffset + 4;
@@ -59,12 +59,12 @@ const findLongWord = (
     const number = buf[numbersOfWordsOffset + length - 1];
     const diff = (word - firstWord) >>> 0;
     if (diff < number) {
-      return { length, byte: buf[bytesOffset + diff] };
+      return (length << 16) | buf[bytesOffset + diff];
     }
     bytesOffset += number;
     firstWord = ((firstWord + number) << 1) >>> 0;
   }
-  return { length: 0, byte: END_OF_STREAM };
+  return END_OF_STREAM;
 };
 
 class PrefixCodeReader {
@@ -103,14 +103,14 @@ class PrefixCodeReader {
     let byte = shortWord & 0xff;
     if (length === 0) {
       const nextBits = this.bits >>> (32 - MAX_LENGTH);
-      const found = findLongWord(
+      const packed = findLongWordPacked(
         this.buf,
         view.endOfShortWordsOffset,
         view.shortCodeBits,
         nextBits
       );
-      length = found.length;
-      byte = found.byte;
+      length = packed >>> 16;
+      byte = packed & 0xffff;
     }
     this.bits = (this.bits << length) >>> 0;
     this.numberOfBits -= length;
@@ -123,6 +123,7 @@ export class CodedTextsDecoder {
   private readonly indexOffset: number;
   private readonly dataOffset: number;
   private readonly groupCache: Array<string[] | undefined>;
+  private scratchBuf = Buffer.allocUnsafe(256);
 
   constructor(
     private readonly bytes: Buffer,
@@ -151,24 +152,30 @@ export class CodedTextsDecoder {
     const startIdx = group * TEXTS_IN_GROUP;
     const groupSize = Math.min(TEXTS_IN_GROUP, this.count - startIdx);
     const out = new Array<string>(groupSize);
-    const textBytes: number[] = [];
+    let textLen = 0;
     for (let offset = 0; offset < groupSize; offset++) {
       if (offset === 0) {
-        textBytes.length = 0;
+        textLen = 0;
       } else {
         const prefixLen = reader.read(this.views[PREFIX_LENGTH_CODE]);
-        if (prefixLen < textBytes.length) {
-          textBytes.length = prefixLen;
+        if (prefixLen < textLen) {
+          textLen = prefixLen;
         }
       }
-      let prev = textBytes.length === 0 ? 0 : textBytes[textBytes.length - 1];
+      let prev = textLen === 0 ? 0 : this.scratchBuf[textLen - 1];
       for (;;) {
         const b = reader.read(this.views[CODE_BY_PREVIOUS_BYTE[prev]]);
         if (b === 0 || b === END_OF_STREAM) break;
-        textBytes.push(b);
+        if (textLen >= this.scratchBuf.length) {
+          const grown = Buffer.allocUnsafe(this.scratchBuf.length * 2);
+          this.scratchBuf.copy(grown, 0, 0, textLen);
+          this.scratchBuf = grown;
+        }
+        this.scratchBuf[textLen++] = b;
         prev = b;
       }
-      out[offset] = Buffer.from(textBytes).toString('latin1');
+      out[offset] =
+        textLen === 0 ? '' : this.scratchBuf.toString('latin1', 0, textLen);
     }
     this.groupCache[group] = out;
     return out;

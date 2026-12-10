@@ -16,7 +16,6 @@
 //
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { readBundle, scanInWorkers } from './checkBakedIdentifiers.mjs';
 
 const require = createRequire(import.meta.url);
 const {
@@ -95,6 +94,9 @@ if (allAot) {
     return miss;
   });
 } else {
+  const { readBundle, scanInWorkers } = await import(
+    './checkBakedIdentifiers.mjs'
+  );
   for (const s of specs) {
     if (s.platform === 'auto') {
       usage(

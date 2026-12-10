@@ -505,14 +505,10 @@ describe('the shipped tool-description-projects names', () => {
   it('keeps VAR_0 on the memory flag and gives the index VAR_1', () => {
     const file = path.join(
       import.meta.dirname,
-      '..',
-      'data',
-      'prompts',
-      'prompts-2.1.294.json'
+      'fixtures',
+      'tool-description-projects-2.1.294.json'
     );
-    const p = JSON.parse(fs.readFileSync(file, 'utf8')).prompts.find(
-      x => x.id === 'tool-description-projects'
-    );
+    const p = JSON.parse(fs.readFileSync(file, 'utf8'));
     const nameAfter = tail => {
       const i = p.pieces.findIndex(s => s.endsWith(tail));
       expect(i).toBeGreaterThanOrEqual(0);

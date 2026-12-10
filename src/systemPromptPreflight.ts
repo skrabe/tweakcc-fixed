@@ -10,10 +10,14 @@
  */
 
 import * as fs from 'node:fs/promises';
-import * as path from 'node:path';
 import matter from 'gray-matter';
 
 import { SYSTEM_PROMPTS_DIR, SYSTEM_REMINDERS_DIR } from './config';
+import {
+  listLayeredPromptFiles,
+  listLayeredReminderFiles,
+  resolveOverlayDirs,
+} from './promptLayers';
 import { MutableText } from './mutableText';
 import { matchListDigest, TRACE } from './perfTrace';
 import {
@@ -111,32 +115,30 @@ export const loadShadowDeclarations = async (): Promise<
     }
   };
 
-  for (const dir of [SYSTEM_PROMPTS_DIR, SYSTEM_REMINDERS_DIR]) {
-    let files: string[];
+  const overlayDirs = resolveOverlayDirs();
+  const promptFiles = await listLayeredPromptFiles(
+    SYSTEM_PROMPTS_DIR,
+    overlayDirs
+  );
+  const reminderFiles = await listLayeredReminderFiles(
+    SYSTEM_REMINDERS_DIR,
+    overlayDirs
+  );
+  for (const entry of [...promptFiles.values(), ...reminderFiles.values()]) {
+    let text: string;
     try {
-      files = await fs.readdir(dir);
+      text = await fs.readFile(entry.fullPath, 'utf8');
     } catch {
       continue;
     }
-    for (const name of files) {
-      if (!name.endsWith('.md')) continue;
-      let text: string;
-      try {
-        text = await fs.readFile(path.join(dir, name), 'utf8');
-      } catch {
-        continue;
-      }
-      let data: Record<string, unknown>;
-      try {
-        data = matter(text, { delimiters: ['<!--', '-->'] }).data;
-      } catch {
-        continue;
-      }
-      // An override is addressable by both its id and its filename: named
-      // prompts claim spans under the id, inline blobs under the filename.
-      record(name.slice(0, -3), data.shadows);
-      record(name, data.shadows);
+    let data: Record<string, unknown>;
+    try {
+      data = matter(text, { delimiters: ['<!--', '-->'] }).data;
+    } catch {
+      continue;
     }
+    record(entry.filename.slice(0, -3), data.shadows);
+    record(entry.filename, data.shadows);
   }
   for (const injection of REMINDER_REGISTRY) {
     record(injection.id, injection.shadows);
@@ -420,26 +422,20 @@ const claimOverrideSurfaces = async (
     working = next;
   };
 
-  let files: string[] = [];
-  try {
-    files = await fs.readdir(SYSTEM_PROMPTS_DIR);
-  } catch {
-    files = [];
-  }
+  const layeredPromptFiles = await listLayeredPromptFiles(SYSTEM_PROMPTS_DIR);
   const written: WrittenRegion[] = [];
-  for (const filename of files
+  for (const filename of [...layeredPromptFiles.keys()]
     .filter(n => n.startsWith('inline-') && n.endsWith('.md'))
     .sort()) {
+    const entry = layeredPromptFiles.get(filename);
+    if (!entry) continue;
     const { content } = await applyInlineBlobOverrides(working, {
       only: filename,
       written,
     });
     let body = '';
     try {
-      const raw = await fs.readFile(
-        path.join(SYSTEM_PROMPTS_DIR, filename),
-        'utf8'
-      );
+      const raw = await fs.readFile(entry.fullPath, 'utf8');
       body = matter(raw, { delimiters: ['<!--', '-->'] }).content;
     } catch {
       body = '';

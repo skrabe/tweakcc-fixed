@@ -74,15 +74,11 @@ export interface AotSectionLocation {
   pageAlign: number;
 }
 
-const findMachoBunSection = (fd: number): AotSectionLocation | null => {
-  const hdr = Buffer.alloc(32);
-  if (fs.readSync(fd, hdr, 0, 32, 0) < 32) return null;
-  if (hdr.readUInt32LE(0) !== MACHO_MAGIC_64_LE) return null;
-  const ncmds = hdr.readUInt32LE(16);
-  const sizeofcmds = hdr.readUInt32LE(20);
-  const cmds = Buffer.alloc(sizeofcmds);
-  if (fs.readSync(fd, cmds, 0, sizeofcmds, 32) < sizeofcmds) return null;
-
+const findMachoBunSectionInCmds = (
+  cmds: Buffer,
+  ncmds: number
+): AotSectionLocation | null => {
+  const sizeofcmds = cmds.length;
   let pos = 0;
   for (let i = 0; i < ncmds && pos + 8 <= sizeofcmds; i++) {
     const cmd = cmds.readUInt32LE(pos);
@@ -122,6 +118,28 @@ const findMachoBunSection = (fd: number): AotSectionLocation | null => {
     pos += cmdsize;
   }
   return null;
+};
+
+const findMachoBunSection = (fd: number): AotSectionLocation | null => {
+  const hdr = Buffer.alloc(32);
+  if (fs.readSync(fd, hdr, 0, 32, 0) < 32) return null;
+  if (hdr.readUInt32LE(0) !== MACHO_MAGIC_64_LE) return null;
+  const ncmds = hdr.readUInt32LE(16);
+  const sizeofcmds = hdr.readUInt32LE(20);
+  const cmds = Buffer.alloc(sizeofcmds);
+  if (fs.readSync(fd, cmds, 0, sizeofcmds, 32) < sizeofcmds) return null;
+  return findMachoBunSectionInCmds(cmds, ncmds);
+};
+
+const findMachoBunSectionFromBuffer = (
+  buf: Buffer
+): AotSectionLocation | null => {
+  if (buf.length < 32) return null;
+  if (buf.readUInt32LE(0) !== MACHO_MAGIC_64_LE) return null;
+  const ncmds = buf.readUInt32LE(16);
+  const sizeofcmds = buf.readUInt32LE(20);
+  if (32 + sizeofcmds > buf.length) return null;
+  return findMachoBunSectionInCmds(buf.subarray(32, 32 + sizeofcmds), ncmds);
 };
 
 interface ElfPhdr {
@@ -244,12 +262,98 @@ const readCString = (buf: Buffer, off: number): string => {
   return buf.subarray(off, end >= 0 ? end : buf.length).toString('latin1');
 };
 
-const findElfBunSection = (
-  fd: number,
-  fileSize: number
+const parseElf64HeadersFromBuffer = (
+  buf: Buffer
+): {
+  phoff: number;
+  shoff: number;
+  phentsize: number;
+  phnum: number;
+  shentsize: number;
+  shnum: number;
+  shstrndx: number;
+  phdrs: ElfPhdr[];
+  shdrs: ElfShdr[];
+  shstrtab: Buffer;
+} | null => {
+  const fileSize = buf.length;
+  if (fileSize < 64) return null;
+  if (!buf.subarray(0, 4).equals(ELF_MAGIC)) return null;
+  if (buf[4] !== 2 || buf[5] !== 1) return null;
+
+  const phoff = Number(buf.readBigUInt64LE(32));
+  const shoff = Number(buf.readBigUInt64LE(40));
+  const phentsize = buf.readUInt16LE(54);
+  const phnum = buf.readUInt16LE(56);
+  const shentsize = buf.readUInt16LE(58);
+  const shnum = buf.readUInt16LE(60);
+  const shstrndx = buf.readUInt16LE(62);
+
+  if (
+    phentsize < 56 ||
+    shentsize < 64 ||
+    shnum === 0 ||
+    shstrndx >= shnum ||
+    phoff + phnum * phentsize > fileSize ||
+    shoff + shnum * shentsize > fileSize
+  ) {
+    return null;
+  }
+
+  const phdrs: ElfPhdr[] = [];
+  for (let i = 0; i < phnum; i++) {
+    const o = phoff + i * phentsize;
+    phdrs.push({
+      index: i,
+      fileOffset: o,
+      type: buf.readUInt32LE(o),
+      flags: buf.readUInt32LE(o + 4),
+      offset: buf.readBigUInt64LE(o + 8),
+      vaddr: buf.readBigUInt64LE(o + 16),
+      paddr: buf.readBigUInt64LE(o + 24),
+      filesz: buf.readBigUInt64LE(o + 32),
+      memsz: buf.readBigUInt64LE(o + 40),
+      align: buf.readBigUInt64LE(o + 48),
+    });
+  }
+
+  const shdrs: ElfShdr[] = [];
+  for (let i = 0; i < shnum; i++) {
+    const o = shoff + i * shentsize;
+    shdrs.push({
+      index: i,
+      nameOffset: buf.readUInt32LE(o),
+      type: buf.readUInt32LE(o + 4),
+      flags: buf.readBigUInt64LE(o + 8),
+      addr: buf.readBigUInt64LE(o + 16),
+      offset: buf.readBigUInt64LE(o + 24),
+      size: buf.readBigUInt64LE(o + 32),
+    });
+  }
+
+  const strSh = shdrs[shstrndx];
+  const strOff = Number(strSh.offset);
+  const strSize = Number(strSh.size);
+  if (strOff + strSize > fileSize) return null;
+  const shstrtab = buf.subarray(strOff, strOff + strSize);
+
+  return {
+    phoff,
+    shoff,
+    phentsize,
+    phnum,
+    shentsize,
+    shnum,
+    shstrndx,
+    phdrs,
+    shdrs,
+    shstrtab,
+  };
+};
+
+const findElfBunSectionFromParsed = (
+  elf: NonNullable<ReturnType<typeof parseElf64Headers>>
 ): AotSectionLocation | null => {
-  const elf = parseElf64Headers(fd, fileSize);
-  if (!elf) return null;
   const bunSh = elf.shdrs.find(
     sh => readCString(elf.shstrtab, sh.nameOffset) === '.bun'
   );
@@ -267,7 +371,24 @@ const findElfBunSection = (
   };
 };
 
-const readExact = (
+const findElfBunSection = (
+  fd: number,
+  fileSize: number
+): AotSectionLocation | null => {
+  const elf = parseElf64Headers(fd, fileSize);
+  if (!elf) return null;
+  return findElfBunSectionFromParsed(elf);
+};
+
+const findElfBunSectionFromBuffer = (
+  buf: Buffer
+): AotSectionLocation | null => {
+  const elf = parseElf64HeadersFromBuffer(buf);
+  if (!elf) return null;
+  return findElfBunSectionFromParsed(elf);
+};
+
+export const readExact = (
   fd: number,
   buf: Buffer,
   fileOffset: number,
@@ -283,7 +404,7 @@ const readExact = (
   }
 };
 
-const locateAotBunSectionFromFd = (
+export const locateAotBunSectionFromFd = (
   fd: number,
   fileSize: number
 ): AotSectionLocation | null => {
@@ -298,6 +419,61 @@ const locateAotBunSectionFromFd = (
     return findElfBunSection(fd, fileSize);
   }
   return null;
+};
+
+export const locateAotBunSectionFromBuffer = (
+  buf: Buffer
+): AotSectionLocation | null => {
+  if (buf.length < 64) return null;
+  if (buf.readUInt32LE(0) === MACHO_MAGIC_64_LE) {
+    return findMachoBunSectionFromBuffer(buf);
+  }
+  if (buf.subarray(0, 4).equals(ELF_MAGIC)) {
+    return findElfBunSectionFromBuffer(buf);
+  }
+  return null;
+};
+
+export const isAotNativeBinaryFromBuffer = (buf: Buffer): boolean => {
+  const loc = locateAotBunSectionFromBuffer(buf);
+  if (!loc || loc.sectionSize < 64) return false;
+  if (loc.sectionOffset + loc.sectionSize > buf.length) return false;
+
+  const headLen = Math.min(
+    loc.sectionSize,
+    Math.max(loc.pageAlign + 80, 131072)
+  );
+  const head = buf.subarray(loc.sectionOffset, loc.sectionOffset + headLen);
+  if (head.length < 64) return false;
+
+  const payloadLen = Number(head.readBigUInt64LE(0));
+  if (payloadLen < 48 || 8 + payloadLen > loc.sectionSize) return false;
+
+  const tailStart = loc.sectionOffset + 8 + payloadLen - 48;
+  const tail = buf.subarray(tailStart, tailStart + 48);
+  if (tail.length < 48) return false;
+  if (!tail.subarray(32, 48).equals(BUN_TRAILER)) return false;
+  const flags = tail.readUInt32LE(28);
+  if ((flags & GRAPH_FLAG.HAS_COMPILED_PROGRAM) === 0) return false;
+
+  return head.indexOf(AOT_IMAGE_MAGIC) >= 0;
+};
+
+export const readAotBunSectionFromBuffer = (
+  buf: Buffer,
+  binPath: string
+): { location: AotSectionLocation; sectionData: Buffer } => {
+  const location = locateAotBunSectionFromBuffer(buf);
+  if (!location || location.sectionOffset + location.sectionSize > buf.length) {
+    throw new Error(`Could not locate Bun section in binary: ${binPath}`);
+  }
+  return {
+    location,
+    sectionData: buf.subarray(
+      location.sectionOffset,
+      location.sectionOffset + location.sectionSize
+    ),
+  };
 };
 
 export const locateAotBunSection = (
@@ -414,17 +590,49 @@ const writePhdr = (
   buf.writeBigUInt64LE(phdr.align, at + 48);
 };
 
+const writevAllSync = (fd: number, chunks: readonly Buffer[]): void => {
+  const nonEmpty: Buffer[] = [];
+  for (const c of chunks) {
+    if (c.length > 0) nonEmpty.push(c);
+  }
+  const MAX_IOV = 256;
+  let idx = 0;
+  let off = 0;
+  while (idx < nonEmpty.length) {
+    const end = Math.min(nonEmpty.length, idx + MAX_IOV);
+    const batch: Uint8Array[] = new Array<Uint8Array>(end - idx);
+    batch[0] = off > 0 ? nonEmpty[idx].subarray(off) : nonEmpty[idx];
+    for (let i = idx + 1; i < end; i++) {
+      batch[i - idx] = nonEmpty[i];
+    }
+    let written = fs.writevSync(fd, batch);
+    while (written > 0 && idx < nonEmpty.length) {
+      const rem = nonEmpty[idx].length - off;
+      if (written >= rem) {
+        written -= rem;
+        idx++;
+        off = 0;
+      } else {
+        off += written;
+        written = 0;
+      }
+    }
+  }
+};
+
 const readElfForRepack = (
   inputPath: string,
   fileSize: number,
   contentSize: number,
   aotOffsetInSection: number,
   aotCodeOffset: number,
-  aotExecutableSize: number
+  aotExecutableSize: number,
+  preloadedInput?: Buffer
 ) => {
-  const fd = fs.openSync(inputPath, 'r');
-  try {
-    const elf = parseElf64Headers(fd, fileSize);
+  const parseAndExtract = (
+    elf: ReturnType<typeof parseElf64Headers>,
+    fd: number | null
+  ) => {
     if (!elf) {
       throw new Error(`Invalid ELF64 little-endian binary: ${inputPath}`);
     }
@@ -482,10 +690,30 @@ const readElfForRepack = (
       );
     }
 
-    const head = Buffer.allocUnsafe(bunFileOffset);
-    const tail = Buffer.allocUnsafe(tailLen);
-    readExact(fd, head, 0, 'ELF head');
-    readExact(fd, tail, oldTailStart, 'ELF tail');
+    let headPrefix: Buffer;
+    let headRest: Buffer;
+    let tail: Buffer;
+    if (preloadedInput) {
+      let maxPatchEnd = 64;
+      for (let i = 0; i < 4; i++) {
+        const end = elf.phdrs[spanIdx + i].fileOffset + 56;
+        if (end > maxPatchEnd) maxPatchEnd = end;
+      }
+      if (maxPatchEnd > bunFileOffset) {
+        throw new Error('ELF program headers lie outside head region');
+      }
+      headPrefix = Buffer.from(preloadedInput.subarray(0, maxPatchEnd));
+      headRest = preloadedInput.subarray(maxPatchEnd, bunFileOffset);
+      tail = Buffer.from(
+        preloadedInput.subarray(oldTailStart, oldTailStart + tailLen)
+      );
+    } else {
+      headPrefix = Buffer.allocUnsafe(bunFileOffset);
+      headRest = Buffer.alloc(0);
+      tail = Buffer.allocUnsafe(tailLen);
+      readExact(fd!, headPrefix, 0, 'ELF head');
+      readExact(fd!, tail, oldTailStart, 'ELF tail');
+    }
 
     return {
       elf,
@@ -499,24 +727,34 @@ const readElfForRepack = (
       codeStart,
       codeEnd,
       tailDelta,
-      head,
+      headPrefix,
+      headRest,
       tail,
     };
+  };
+
+  if (preloadedInput) {
+    return parseAndExtract(parseElf64HeadersFromBuffer(preloadedInput), null);
+  }
+  const fd = fs.openSync(inputPath, 'r');
+  try {
+    return parseAndExtract(parseElf64Headers(fd, fileSize), fd);
   } finally {
     fs.closeSync(fd);
   }
 };
 
-export const repackAotElf = (
+const repackAotElfChunks = (
   inputPath: string,
-  newSectionData: Buffer,
+  sectionChunks: readonly Buffer[],
+  contentSize: number,
   aotOffsetInSection: number,
   aotCodeOffset: number,
   aotExecutableSize: number,
-  outputPath: string
+  outputPath: string,
+  preloadedInput?: Buffer
 ): void => {
   const stat = fs.statSync(inputPath);
-  const contentSize = newSectionData.length;
   const {
     elf,
     bunSh,
@@ -529,19 +767,21 @@ export const repackAotElf = (
     codeStart,
     codeEnd,
     tailDelta,
-    head,
+    headPrefix,
+    headRest,
     tail,
   } = readElfForRepack(
     inputPath,
-    stat.size,
+    preloadedInput ? preloadedInput.length : stat.size,
     contentSize,
     aotOffsetInSection,
     aotCodeOffset,
-    aotExecutableSize
+    aotExecutableSize,
+    preloadedInput
   );
 
   const newShoff = BigInt(elf.shoff) + tailDelta;
-  head.writeBigUInt64LE(newShoff, 40);
+  headPrefix.writeBigUInt64LE(newShoff, 40);
 
   const piece = (start: number, end: number, flags: number) =>
     end <= start
@@ -584,10 +824,10 @@ export const repackAotElf = (
 
   for (let i = 0; i < phdrWrites.length; i++) {
     const phdrOff = elf.phdrs[spanIdx + i].fileOffset;
-    if (phdrOff + 56 > head.length) {
+    if (phdrOff + 56 > headPrefix.length) {
       throw new Error('ELF program headers lie outside head region');
     }
-    writePhdr(head, phdrOff, phdrWrites[i]);
+    writePhdr(headPrefix, phdrOff, phdrWrites[i]);
   }
 
   const shTableInTail = elf.shoff - oldTailStart;
@@ -613,56 +853,76 @@ export const repackAotElf = (
   const padLen = alignedSize - contentSize;
   const outFd = fs.openSync(outputPath, 'w', stat.mode & 0o777);
   try {
-    const writeAll = (chunk: Buffer) => {
-      let off = 0;
-      while (off < chunk.length) {
-        const n = fs.writeSync(outFd, chunk, off, chunk.length - off);
-        off += n;
-      }
-    };
-    writeAll(head);
-    writeAll(newSectionData);
-    if (padLen > 0) writeAll(Buffer.alloc(padLen));
-    writeAll(tail);
+    const writeChunks: Buffer[] = [headPrefix];
+    if (headRest.length > 0) writeChunks.push(headRest);
+    for (const c of sectionChunks) writeChunks.push(c);
+    if (padLen > 0) writeChunks.push(Buffer.alloc(padLen));
+    writeChunks.push(tail);
+    writevAllSync(outFd, writeChunks);
   } finally {
     fs.closeSync(outFd);
   }
   fs.chmodSync(outputPath, stat.mode & 0o777);
 };
 
-const writeAllSync = (fd: number, chunk: Buffer): void => {
-  let off = 0;
-  while (off < chunk.length) {
-    off += fs.writeSync(fd, chunk, off, chunk.length - off);
-  }
+export const repackAotElf = (
+  inputPath: string,
+  newSectionData: Buffer,
+  aotOffsetInSection: number,
+  aotCodeOffset: number,
+  aotExecutableSize: number,
+  outputPath: string
+): void => {
+  repackAotElfChunks(
+    inputPath,
+    [newSectionData],
+    newSectionData.length,
+    aotOffsetInSection,
+    aotCodeOffset,
+    aotExecutableSize,
+    outputPath
+  );
 };
 
 const tryRepackAotMachOFast = (
   inputPath: string,
-  newSectionData: Buffer,
+  sectionChunks: readonly Buffer[],
+  sectionLength: number,
   aotOffsetInSection: number,
-  outputPath: string
+  outputPath: string,
+  preloadedInput?: Buffer
 ): boolean => {
   const stat = fs.statSync(inputPath);
-  const fileSize = stat.size;
+  const fileSize = preloadedInput ? preloadedInput.length : stat.size;
   if (fileSize < 64) return false;
 
-  const fd = fs.openSync(inputPath, 'r');
-  let head: Buffer;
+  const fd = preloadedInput ? null : fs.openSync(inputPath, 'r');
+  let headPrefix: Buffer;
+  let headRest: Buffer;
   let linkedit: Buffer;
   let padLen = 0;
   let bunSegOff = 0;
   let bunSegVmaddr = 0n;
   try {
-    const hdr = Buffer.alloc(32);
-    if (fs.readSync(fd, hdr, 0, 32, 0) < 32) return false;
+    let hdr: Buffer;
+    if (preloadedInput) {
+      hdr = preloadedInput.subarray(0, 32);
+    } else {
+      hdr = Buffer.alloc(32);
+      if (fs.readSync(fd!, hdr, 0, 32, 0) < 32) return false;
+    }
     if (hdr.readUInt32LE(0) !== MACHO_MAGIC_64_LE) return false;
     const ncmds = hdr.readUInt32LE(16);
     const sizeofcmds = hdr.readUInt32LE(20);
     if (32 + sizeofcmds > fileSize) return false;
 
-    const cmds = Buffer.alloc(sizeofcmds);
-    readExact(fd, cmds, 32, 'Mach-O load commands');
+    let cmds: Buffer;
+    if (preloadedInput) {
+      cmds = preloadedInput.subarray(32, 32 + sizeofcmds);
+    } else {
+      cmds = Buffer.alloc(sizeofcmds);
+      readExact(fd!, cmds, 32, 'Mach-O load commands');
+    }
 
     interface SegInfo {
       cmdPos: number;
@@ -791,7 +1051,7 @@ const tryRepackAotMachOFast = (
       return false;
     }
 
-    const minAligned = alignUp(newSectionData.length, pageAlign);
+    const minAligned = alignUp(sectionLength, pageAlign);
     const newBunFilesize = Math.max(bunSeg.filesize, minAligned);
     const delta = newBunFilesize - bunSeg.filesize;
     if (delta > 0 && hasSectionRelocs) return false;
@@ -799,14 +1059,23 @@ const tryRepackAotMachOFast = (
     if (delta < 0 || newLinkeditOff + linkeditSeg.filesize > 0xffffffff) {
       return false;
     }
-    padLen = newBunFilesize - newSectionData.length;
+    padLen = newBunFilesize - sectionLength;
     bunSegOff = bunSeg.fileoff;
     bunSegVmaddr = bunSeg.vmaddr;
 
-    head = Buffer.allocUnsafe(bunSegOff);
-    readExact(fd, head, 0, 'Mach-O head');
-    linkedit = Buffer.allocUnsafe(linkeditSeg.filesize);
-    readExact(fd, linkedit, oldLinkeditOff, 'Mach-O __LINKEDIT');
+    if (preloadedInput) {
+      const prefixLen = Math.min(bunSegOff, 32 + sizeofcmds);
+      if (prefixLen < 32 + sizeofcmds) return false;
+      headPrefix = Buffer.from(preloadedInput.subarray(0, prefixLen));
+      headRest = preloadedInput.subarray(prefixLen, bunSegOff);
+      linkedit = preloadedInput.subarray(oldLinkeditOff, oldLinkeditEnd);
+    } else {
+      headPrefix = Buffer.allocUnsafe(bunSegOff);
+      headRest = Buffer.alloc(0);
+      readExact(fd!, headPrefix, 0, 'Mach-O head');
+      linkedit = Buffer.allocUnsafe(linkeditSeg.filesize);
+      readExact(fd!, linkedit, oldLinkeditOff, 'Mach-O __LINKEDIT');
+    }
 
     if (delta > 0 && symtabPos >= 0 && nsyms > 0 && symoff >= oldLinkeditOff) {
       const relSym = symoff - oldLinkeditOff;
@@ -818,26 +1087,32 @@ const tryRepackAotMachOFast = (
     }
 
     const shiftU32At = (bufPos: number): boolean => {
-      const v = head.readUInt32LE(32 + bufPos);
+      const v = headPrefix.readUInt32LE(32 + bufPos);
       if (v === 0) return true;
       if (v < oldLinkeditOff) return true;
       const next = v + delta;
       if (next > 0xffffffff) return false;
-      head.writeUInt32LE(next, 32 + bufPos);
+      headPrefix.writeUInt32LE(next, 32 + bufPos);
       return true;
     };
 
-    head.writeBigUInt64LE(BigInt(newSectionData.length), 32 + bunSecPos + 40);
+    headPrefix.writeBigUInt64LE(BigInt(sectionLength), 32 + bunSecPos + 40);
 
     if (delta > 0) {
       const deltaBig = BigInt(delta);
-      head.writeBigUInt64LE(bunSeg.vmsize + deltaBig, 32 + bunSeg.cmdPos + 32);
-      head.writeBigUInt64LE(BigInt(newBunFilesize), 32 + bunSeg.cmdPos + 48);
-      head.writeBigUInt64LE(
+      headPrefix.writeBigUInt64LE(
+        bunSeg.vmsize + deltaBig,
+        32 + bunSeg.cmdPos + 32
+      );
+      headPrefix.writeBigUInt64LE(
+        BigInt(newBunFilesize),
+        32 + bunSeg.cmdPos + 48
+      );
+      headPrefix.writeBigUInt64LE(
         linkeditSeg.vmaddr + deltaBig,
         32 + linkeditSeg.cmdPos + 24
       );
-      head.writeBigUInt64LE(
+      headPrefix.writeBigUInt64LE(
         BigInt(newLinkeditOff),
         32 + linkeditSeg.cmdPos + 40
       );
@@ -861,16 +1136,18 @@ const tryRepackAotMachOFast = (
       }
     }
   } finally {
-    fs.closeSync(fd);
+    if (fd !== null) fs.closeSync(fd);
   }
 
   const origMode = stat.mode & 0o777;
   const outFd = fs.openSync(outputPath, 'w', origMode);
   try {
-    writeAllSync(outFd, head);
-    writeAllSync(outFd, newSectionData);
-    if (padLen > 0) writeAllSync(outFd, Buffer.alloc(padLen));
-    writeAllSync(outFd, linkedit);
+    const writeChunks: Buffer[] = [headPrefix];
+    if (headRest.length > 0) writeChunks.push(headRest);
+    for (const c of sectionChunks) writeChunks.push(c);
+    if (padLen > 0) writeChunks.push(Buffer.alloc(padLen));
+    writeChunks.push(linkedit);
+    writevAllSync(outFd, writeChunks);
   } finally {
     fs.closeSync(outFd);
   }
@@ -953,49 +1230,76 @@ const repackAotMachOLief = (
 
 const repackAotMachO = (
   inputPath: string,
-  newSectionData: Buffer,
+  sectionChunks: readonly Buffer[],
+  sectionLength: number,
   aotOffsetInSection: number,
-  outputPath: string
+  outputPath: string,
+  preloadedInput?: Buffer
 ): void => {
   if (
     tryRepackAotMachOFast(
       inputPath,
-      newSectionData,
+      sectionChunks,
+      sectionLength,
       aotOffsetInSection,
-      outputPath
+      outputPath,
+      preloadedInput
     )
   ) {
     return;
   }
+  const newSectionData =
+    sectionChunks.length === 1
+      ? sectionChunks[0]
+      : Buffer.concat(sectionChunks, sectionLength);
   repackAotMachOLief(inputPath, newSectionData, aotOffsetInSection, outputPath);
 };
 
 export const repackAotBinary = (params: {
   inputPath: string;
   format: AotContainerFormat;
-  newSectionData: Buffer;
+  newSectionData?: Buffer;
+  newSectionChunks?: { chunks: readonly Buffer[]; totalLength: number };
+  preloadedInput?: Buffer;
   aotOffsetInSection: number;
   aotCodeOffset: number;
   aotExecutableSize: number;
   outputPath: string;
 }): void => {
+  const sectionChunks = params.newSectionChunks
+    ? params.newSectionChunks.chunks
+    : params.newSectionData
+      ? [params.newSectionData]
+      : null;
+  const sectionLength = params.newSectionChunks
+    ? params.newSectionChunks.totalLength
+    : params.newSectionData?.length;
+  if (!sectionChunks || sectionLength === undefined) {
+    throw new Error(
+      'repackAotBinary requires newSectionData or newSectionChunks'
+    );
+  }
   if (params.format === 'MachO') {
     repackAotMachO(
       params.inputPath,
-      params.newSectionData,
+      sectionChunks,
+      sectionLength,
       params.aotOffsetInSection,
-      params.outputPath
+      params.outputPath,
+      params.preloadedInput
     );
     return;
   }
   if (params.format === 'ELF') {
-    repackAotElf(
+    repackAotElfChunks(
       params.inputPath,
-      params.newSectionData,
+      sectionChunks,
+      sectionLength,
       params.aotOffsetInSection,
       params.aotCodeOffset,
       params.aotExecutableSize,
-      params.outputPath
+      params.outputPath,
+      params.preloadedInput
     );
     return;
   }

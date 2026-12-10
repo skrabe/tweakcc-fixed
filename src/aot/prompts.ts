@@ -2,7 +2,13 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import chalk from 'chalk';
 
-import { SYSTEM_PROMPTS_DIR } from '../config';
+import { SYSTEM_PROMPTS_DIR, SYSTEM_REMINDERS_DIR } from '../config';
+import {
+  listLayeredPromptFiles,
+  listLayeredReminderFiles,
+  resolveOverlayDirs,
+  type LayeredFileEntry,
+} from '../promptLayers';
 import {
   downloadStringsFile,
   findRepoPromptsDir,
@@ -10,6 +16,7 @@ import {
 } from '../systemPromptDownload';
 import { computeMD5Hash } from '../systemPromptHashIndex';
 import {
+  extractShadowsFromMarkdown,
   loadShadowSet,
   parseMarkdownPrompt,
   reconstructContentFromPieces,
@@ -24,10 +31,12 @@ import { parseFrontmatter as parseInlineBlobFrontmatter } from '../patches/inlin
 import { REMINDER_REGISTRY } from '../patches/systemReminderOverrides';
 import { PatchGroup, type PatchResult } from '../patches/index';
 import { debug } from '../utils';
+import { loadLayeredAotBaselines, type AotUnmodifiedClaim } from './baselines';
 import {
   compressZstd,
   decompressZstd,
   hasZstdSupport,
+  type GraphModuleEntry,
   type ParsedAotGraph,
 } from './bunGraph';
 import {
@@ -52,10 +61,14 @@ export interface AotPromptApplyResult {
   assetReplacements: Map<string, Buffer>;
   results: PatchResult[];
   appliedHashUpdates: Record<string, string>;
+  appliedPromptTexts: Map<string, string>;
   identityOverrideApplied: boolean;
   proxyReminderRules: AotProxyReminderRule[];
   catalogCount: number;
+  expectedOverrideCount: number;
   catalogueError: string | null;
+  baselinesLoadError: string | null;
+  baselinesVersion: string | null;
 }
 
 export interface AotPromptValidationFinding {
@@ -66,13 +79,13 @@ export interface AotPromptValidationFinding {
 }
 
 export const unescapeJsTemplatePiece = (raw: string): string => {
+  let i = raw.indexOf('\\');
+  if (i === -1) return raw;
   let out = '';
-  for (let i = 0; i < raw.length; i++) {
-    const c = raw[i];
-    if (c !== '\\' || i + 1 >= raw.length) {
-      out += c;
-      continue;
-    }
+  let last = 0;
+  const len = raw.length;
+  while (i !== -1 && i + 1 < len) {
+    if (i > last) out += raw.slice(last, i);
     const next = raw[++i];
     switch (next) {
       case 'n':
@@ -114,7 +127,7 @@ export const unescapeJsTemplatePiece = (raw: string): string => {
       case '\n':
         break;
       case '\r':
-        if (i + 1 < raw.length && raw[i + 1] === '\n') i++;
+        if (i + 1 < len && raw[i + 1] === '\n') i++;
         break;
       case 'x': {
         const hex = raw.slice(i + 1, i + 3);
@@ -153,7 +166,10 @@ export const unescapeJsTemplatePiece = (raw: string): string => {
         out += next;
         break;
     }
+    last = i + 1;
+    i = raw.indexOf('\\', last);
   }
+  if (last < len) out += raw.slice(last);
   return out;
 };
 
@@ -229,40 +245,52 @@ const scanJsInterpolationEnd = (
 export const splitTemplateByInterpolations = (
   text: string
 ): { chunks: string[]; slots: string[] } | null => {
+  const len = text.length;
+  if (text.indexOf('${') === -1 && text.indexOf('\\') === -1) {
+    return { chunks: [text], slots: [] };
+  }
   const chunks: string[] = [];
   const slots: string[] = [];
   let cur = '';
+  let spanStart = 0;
   let i = 0;
-  while (i < text.length) {
-    if (text[i] === '\\' && i + 1 < text.length) {
-      if (text[i + 1] === '\\') {
-        cur += '\\\\';
+  while (i < len) {
+    const c = text.charCodeAt(i);
+    if (c === 92 && i + 1 < len) {
+      const next = text.charCodeAt(i + 1);
+      if (next === 92) {
         i += 2;
         continue;
       }
-      if (text[i + 1] === '`') {
+      if (next === 96) {
+        if (i > spanStart) cur += text.slice(spanStart, i);
         cur += '`';
         i += 2;
+        spanStart = i;
         continue;
       }
-      if (text[i + 1] === '$' && i + 2 < text.length && text[i + 2] === '{') {
+      if (next === 36 && i + 2 < len && text.charCodeAt(i + 2) === 123) {
+        if (i > spanStart) cur += text.slice(spanStart, i);
         cur += '$';
         i += 2;
+        spanStart = i;
         continue;
       }
     }
-    if (text[i] === '$' && i + 1 < text.length && text[i + 1] === '{') {
+    if (c === 36 && i + 1 < len && text.charCodeAt(i + 1) === 123) {
+      if (i > spanStart) cur += text.slice(spanStart, i);
       chunks.push(cur);
       cur = '';
       const end = scanJsInterpolationEnd(text, i + 2);
       if (end < 0) return null;
       slots.push(text.slice(i + 2, end - 1));
       i = end;
+      spanStart = i;
       continue;
     }
-    cur += text[i];
     i++;
   }
+  if (len > spanStart) cur += text.slice(spanStart, len);
   chunks.push(cur);
   return { chunks, slots };
 };
@@ -416,34 +444,126 @@ const formatCharDiff = (diff: number, suffix = ''): string =>
     ? chalk.green(`${diff} fewer chars${suffix}`)
     : chalk.red(`${Math.abs(diff)} more chars${suffix}`);
 
-const buildNonAtomStringConstantIndices = (
+interface AotNonAtomIndex {
+  resolveUniqueExact: (text: string) => number | null;
+  resolveUniqueTrimmed: (text: string) => number | null;
+}
+
+const getEntryNonAtomStatus = (
+  view: AotImageView,
+  entry: number | readonly number[] | undefined
+): number => {
+  if (entry === undefined) return -2;
+  if (typeof entry === 'number') {
+    return view.isStringConstantAtomOrIdentifier(entry) ? -2 : entry;
+  }
+  let found = -2;
+  for (let i = 0; i < entry.length; i++) {
+    const cid = entry[i];
+    if (view.isStringConstantAtomOrIdentifier(cid)) continue;
+    if (found !== -2) return -1;
+    found = cid;
+  }
+  return found;
+};
+
+const createNonAtomStringConstantIndex = (
   view: AotImageView
-): { exact: Map<string, number[]>; trimmed: Map<string, number[]> } => {
-  const exact = new Map<string, number[]>();
-  const trimmed = new Map<string, number[]>();
-  for (const [text, cids] of view.getStringConstantsByText().entries()) {
-    if (text.length === 0) continue;
-    const trimKey = text.trim();
-    for (const cid of cids) {
-      const meta = view.getStringConstantMeta(cid);
-      if (meta.isAtom || meta.hasIdentifierNumber) continue;
-      let list = exact.get(text);
-      if (!list) {
-        list = [];
-        exact.set(text, list);
+): AotNonAtomIndex => {
+  const lookup = view.getStringConstantLookup();
+  let wsTrimmed: Map<string, number> | null = null;
+
+  const getWsTrimmed = (): Map<string, number> => {
+    if (wsTrimmed !== null) return wsTrimmed;
+    const map = new Map<string, number>();
+    for (const text of lookup.keys()) {
+      if (text.length < MIN_TEMPLATE_CHUNK_LENGTH) continue;
+      const c0 = text.charCodeAt(0);
+      const c1 = text.charCodeAt(text.length - 1);
+      if (c0 > 32 && c0 < 160 && c1 > 32 && c1 < 160) continue;
+      const trimKey = text.trim();
+      if (trimKey === text || trimKey.length < MIN_TEMPLATE_CHUNK_LENGTH) {
+        continue;
       }
-      list.push(cid);
-      if (trimKey.length >= MIN_TEMPLATE_CHUNK_LENGTH) {
-        let trimList = trimmed.get(trimKey);
-        if (!trimList) {
-          trimList = [];
-          trimmed.set(trimKey, trimList);
-        }
-        trimList.push(cid);
+      const status = getEntryNonAtomStatus(view, lookup.get(text));
+      if (status === -2) continue;
+      const prev = map.get(trimKey);
+      if (prev === undefined) {
+        map.set(trimKey, status);
+      } else if (prev !== -1) {
+        map.set(trimKey, -1);
       }
     }
+    wsTrimmed = map;
+    return map;
+  };
+
+  const resolveUniqueExact = (text: string): number | null => {
+    if (text.length === 0) return null;
+    const status = getEntryNonAtomStatus(view, lookup.get(text));
+    return status >= 0 ? status : null;
+  };
+
+  const resolveUniqueTrimmed = (text: string): number | null => {
+    const key = text.trim();
+    if (key.length < MIN_TEMPLATE_CHUNK_LENGTH) return null;
+    const exactStatus = getEntryNonAtomStatus(view, lookup.get(key));
+    if (exactStatus === -1) return null;
+    const wsStatus = getWsTrimmed().get(key) ?? -2;
+    if (wsStatus === -1) return null;
+    if (exactStatus >= 0 && wsStatus >= 0) return null;
+    if (exactStatus >= 0) return exactStatus;
+    return wsStatus >= 0 ? wsStatus : null;
+  };
+
+  return { resolveUniqueExact, resolveUniqueTrimmed };
+};
+
+const hasAnyNonAtomCid = (
+  view: AotImageView,
+  entry: number | readonly number[]
+): boolean => {
+  if (typeof entry === 'number') {
+    return !view.isStringConstantAtomOrIdentifier(entry);
   }
-  return { exact, trimmed };
+  for (let i = 0; i < entry.length; i++) {
+    if (!view.isStringConstantAtomOrIdentifier(entry[i])) return true;
+  }
+  return false;
+};
+
+const isConstantFoldedIntoLargerString = (
+  view: AotImageView,
+  rawText: string
+): boolean => {
+  const unesc = unescapeJsTemplatePiece(rawText);
+  const needles: string[] = [];
+  if (rawText.length >= MIN_TEMPLATE_CHUNK_LENGTH) needles.push(rawText);
+  if (unesc !== rawText && unesc.length >= MIN_TEMPLATE_CHUNK_LENGTH) {
+    needles.push(unesc);
+  }
+  if (needles.length === 0) return false;
+  const minLen =
+    needles.length === 1
+      ? needles[0].length
+      : Math.min(needles[0].length, needles[1].length);
+  const lookup = view.getStringConstantLookup();
+  for (const text of lookup.keys()) {
+    if (text.length <= minLen) continue;
+    let matched = false;
+    for (let i = 0; i < needles.length; i++) {
+      const needle = needles[i];
+      if (text.length > needle.length && text.includes(needle)) {
+        matched = true;
+        break;
+      }
+    }
+    if (matched) {
+      const entry = lookup.get(text);
+      if (entry !== undefined && hasAnyNonAtomCid(view, entry)) return true;
+    }
+  }
+  return false;
 };
 
 const loadStringsFileForAot = async (
@@ -504,56 +624,48 @@ const loadStringsFileForAot = async (
 
 const resolveUniqueCid = (
   text: string,
-  index: Map<string, number[]>
+  scIndex: AotNonAtomIndex
 ): number | null => {
-  const direct = index.get(text);
-  if (direct && direct.length === 1) return direct[0];
+  const direct = scIndex.resolveUniqueExact(text);
+  if (direct !== null) return direct;
   const unescaped = unescapeJsTemplatePiece(text);
   if (unescaped !== text) {
-    const hit = index.get(unescaped);
-    if (hit && hit.length === 1) return hit[0];
+    return scIndex.resolveUniqueExact(unescaped);
   }
   return null;
 };
 
 const resolveUniqueTrimmedCid = (
   text: string,
-  trimmedIndex: Map<string, number[]>
-): number | null => {
-  const key = text.trim();
-  if (key.length < MIN_TEMPLATE_CHUNK_LENGTH) return null;
-  const hit = trimmedIndex.get(key);
-  return hit && hit.length === 1 ? hit[0] : null;
-};
+  scIndex: AotNonAtomIndex
+): number | null => scIndex.resolveUniqueTrimmed(text);
 
 const resolveTemplateChunkCid = (params: {
   prChunk: string;
   rawPiece: string | undefined;
   isFirst: boolean;
   isLast: boolean;
-  scIndex: Map<string, number[]>;
-  trimmedScIndex: Map<string, number[]>;
+  scIndex: AotNonAtomIndex;
 }): {
   cid: number;
   matchedViaTrim: boolean;
   matchedSource: string;
 } | null => {
-  const { prChunk, rawPiece, isFirst, isLast, scIndex, trimmedScIndex } =
-    params;
-  const direct = scIndex.get(prChunk);
-  if (direct && direct.length === 1) {
+  const { prChunk, rawPiece, isFirst, isLast, scIndex } = params;
+  const direct = scIndex.resolveUniqueExact(prChunk);
+  if (direct !== null) {
     return {
-      cid: direct[0],
+      cid: direct,
       matchedViaTrim: false,
       matchedSource: prChunk,
     };
   }
   const unescChunk = unescapeJsTemplatePiece(prChunk);
   if (unescChunk !== prChunk) {
-    const hit = scIndex.get(unescChunk);
-    if (hit && hit.length === 1) {
+    const hit = scIndex.resolveUniqueExact(unescChunk);
+    if (hit !== null) {
       return {
-        cid: hit[0],
+        cid: hit,
         matchedViaTrim: false,
         matchedSource: unescChunk,
       };
@@ -562,17 +674,17 @@ const resolveTemplateChunkCid = (params: {
   const rawUnesc =
     rawPiece !== undefined ? unescapeJsTemplatePiece(rawPiece) : null;
   if (rawUnesc !== null && rawUnesc !== prChunk && rawUnesc !== unescChunk) {
-    const hit = scIndex.get(rawUnesc);
-    if (hit && hit.length === 1) {
+    const hit = scIndex.resolveUniqueExact(rawUnesc);
+    if (hit !== null) {
       return {
-        cid: hit[0],
+        cid: hit,
         matchedViaTrim: true,
         matchedSource: rawUnesc,
       };
     }
   }
   if (isFirst || isLast) {
-    const trimCid = resolveUniqueTrimmedCid(prChunk, trimmedScIndex);
+    const trimCid = resolveUniqueTrimmedCid(prChunk, scIndex);
     if (trimCid !== null) {
       return {
         cid: trimCid,
@@ -581,7 +693,7 @@ const resolveTemplateChunkCid = (params: {
       };
     }
     if (unescChunk !== prChunk) {
-      const trimUnescCid = resolveUniqueTrimmedCid(unescChunk, trimmedScIndex);
+      const trimUnescCid = resolveUniqueTrimmedCid(unescChunk, scIndex);
       if (trimUnescCid !== null) {
         return {
           cid: trimUnescCid,
@@ -625,12 +737,13 @@ const buildAssetContentIndex = (
 
 const findAssetModule = (
   graph: ParsedAotGraph,
+  moduleByName: Map<string, GraphModuleEntry>,
   assetPath: string,
   baselineTrimmed: string,
   baselineUnescapedTrimmed: string,
   getContentIndex: () => Map<string, string[]>
 ): string | null => {
-  if (graph.modules.some(m => m.name === assetPath)) return assetPath;
+  if (moduleByName.has(assetPath)) return assetPath;
   const contentIndex = getContentIndex();
   const byContent = contentIndex.get(baselineTrimmed);
   if (byContent && byContent.length === 1) return byContent[0];
@@ -657,19 +770,31 @@ const findAssetModule = (
 
 const resolveZeroSlotPromptCid = (
   prompt: StringsPrompt,
-  scIndex: Map<string, number[]>,
-  trimmedScIndex: Map<string, number[]>
+  scIndex: AotNonAtomIndex
 ): number | null => {
   const rawFull = prompt.pieces.join('');
+  const direct = scIndex.resolveUniqueExact(rawFull);
+  if (direct !== null) return direct;
+  const rawTrimmed = rawFull.trim();
+  if (rawTrimmed !== rawFull) {
+    const hit = scIndex.resolveUniqueExact(rawTrimmed);
+    if (hit !== null) return hit;
+  }
   const unescFull = unescapeJsTemplatePiece(rawFull);
-  return (
-    resolveUniqueCid(rawFull, scIndex) ??
-    resolveUniqueCid(rawFull.trim(), scIndex) ??
-    resolveUniqueCid(unescFull, scIndex) ??
-    resolveUniqueCid(unescFull.trim(), scIndex) ??
-    resolveUniqueTrimmedCid(rawFull, trimmedScIndex) ??
-    resolveUniqueTrimmedCid(unescFull, trimmedScIndex)
-  );
+  if (unescFull !== rawFull) {
+    const hit = scIndex.resolveUniqueExact(unescFull);
+    if (hit !== null) return hit;
+    const unescTrimmed = unescFull.trim();
+    if (unescTrimmed !== unescFull && unescTrimmed !== rawTrimmed) {
+      const hitTrim = scIndex.resolveUniqueExact(unescTrimmed);
+      if (hitTrim !== null) return hitTrim;
+    }
+  }
+  const trimHit = resolveUniqueTrimmedCid(rawFull, scIndex);
+  if (trimHit !== null) return trimHit;
+  return unescFull !== rawFull
+    ? resolveUniqueTrimmedCid(unescFull, scIndex)
+    : null;
 };
 
 const isBlockedByAtomOnly = (
@@ -678,25 +803,39 @@ const isBlockedByAtomOnly = (
 ): boolean => {
   const rawFull = prompt.pieces.join('');
   const unescFull = unescapeJsTemplatePiece(rawFull);
-  const byText = view.getStringConstantsByText();
+  const lookup = view.getStringConstantLookup();
   const candidates = [rawFull, rawFull.trim(), unescFull, unescFull.trim()];
   for (const cand of candidates) {
-    const cids = byText.get(cand);
-    if (!cids || cids.length === 0) continue;
-    const allAtom = cids.every(cid => {
-      const m = view.getStringConstantMeta(cid);
-      return m.isAtom || m.hasIdentifierNumber;
-    });
-    if (allAtom) return true;
+    const entry = lookup.get(cand);
+    if (entry === undefined) continue;
+    if (typeof entry === 'number') {
+      if (view.isStringConstantAtomOrIdentifier(entry)) return true;
+    } else if (entry.length > 0) {
+      let allAtom = true;
+      for (let i = 0; i < entry.length; i++) {
+        if (!view.isStringConstantAtomOrIdentifier(entry[i])) {
+          allAtom = false;
+          break;
+        }
+      }
+      if (allAtom) return true;
+    }
   }
   return false;
 };
 
+interface CachedPromptBaseline {
+  baseline: string;
+  baselineTrimmed: string;
+  prSplit: { chunks: string[]; slots: string[] } | null;
+}
+
 const buildCatalogClaimSets = (
   prompts: StringsPrompt[],
-  scIndex: Map<string, number[]>,
-  trimmedScIndex: Map<string, number[]>,
-  effectivePlatform: string
+  unmodifiedClaims: AotUnmodifiedClaim[],
+  scIndex: AotNonAtomIndex,
+  effectivePlatform: string,
+  getBaselineInfo: (p: StringsPrompt) => CachedPromptBaseline
 ): Map<number, Set<string>> => {
   const claims = new Map<number, Set<string>>();
   const addClaim = (cid: number, promptId: string) => {
@@ -717,17 +856,11 @@ const buildCatalogClaimSets = (
       continue;
     }
     if (p.identifiers.length === 0) {
-      const cid = resolveZeroSlotPromptCid(p, scIndex, trimmedScIndex);
+      const cid = resolveZeroSlotPromptCid(p, scIndex);
       if (cid !== null) addClaim(cid, p.id);
       continue;
     }
-    const baseline = reconstructContentFromPieces(
-      p.pieces,
-      p.identifiers,
-      p.identifierMap
-    );
-    const baselineTrimmed = normalizeLineEndings(baseline).trim();
-    const prSplit = splitTemplateByInterpolations(baselineTrimmed);
+    const { prSplit } = getBaselineInfo(p);
     if (!prSplit) continue;
     for (let idx = 0; idx < prSplit.chunks.length; idx++) {
       const prChunk = prSplit.chunks[idx];
@@ -738,7 +871,6 @@ const buildCatalogClaimSets = (
         isFirst: idx === 0,
         isLast: idx === prSplit.chunks.length - 1,
         scIndex,
-        trimmedScIndex,
       });
       if (resolved) addClaim(resolved.cid, p.id);
     }
@@ -758,6 +890,22 @@ const buildCatalogClaimSets = (
       }
     }
   }
+  for (const claim of unmodifiedClaims) {
+    const cid =
+      resolveUniqueCid(claim.text, scIndex) ??
+      resolveUniqueTrimmedCid(claim.text, scIndex);
+    if (cid === null) continue;
+    for (const owner of claim.owners) {
+      if (
+        owner.platforms &&
+        owner.platforms.length > 0 &&
+        !owner.platforms.includes(effectivePlatform)
+      ) {
+        continue;
+      }
+      addClaim(cid, owner.id);
+    }
+  }
   return claims;
 };
 
@@ -772,25 +920,161 @@ const extractInlineAnchorLiterals = (anchorRegex: string): string[] => {
     .sort((a, b) => b.length - a.length);
 };
 
-const findUniqueCidForInlineAnchor = (
-  scIndex: Map<string, number[]>,
-  anchorLiterals: string[]
-): { cid: number; text: string } | null => {
-  for (const lit of anchorLiterals) {
-    const exactStarts: Array<{ cid: number; text: string }> = [];
-    const containsHits: Array<{ cid: number; text: string }> = [];
-    for (const [text, cids] of scIndex.entries()) {
+interface InlineAnchorMatchBucket {
+  contains: Array<{ cid: number; text: string }>;
+  starts: Array<{ cid: number; text: string }>;
+}
+
+const escapeRegExpLiteral = (s: string): string =>
+  s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const scanInlineAnchorLiteralsBatch = (
+  view: AotImageView,
+  literals: string[]
+): Map<string, InlineAnchorMatchBucket> => {
+  const results = new Map<string, InlineAnchorMatchBucket>();
+  if (literals.length === 0) return results;
+  let minLen = Infinity;
+  for (const lit of literals) {
+    if (lit.length < minLen) minLen = lit.length;
+    results.set(lit, { contains: [], starts: [] });
+  }
+  const combinedRe = new RegExp(literals.map(escapeRegExpLiteral).join('|'));
+  const lookup = view.getStringConstantLookup();
+  for (const text of lookup.keys()) {
+    if (text.length < minLen) continue;
+    if (!combinedRe.test(text)) continue;
+    const entry = lookup.get(text);
+    if (entry === undefined) continue;
+    let nonAtomCids: number[] | null = null;
+    for (let i = 0; i < literals.length; i++) {
+      const lit = literals[i];
       if (!text.includes(lit)) continue;
-      for (const cid of cids) {
-        containsHits.push({ cid, text });
-        if (text.trimStart().startsWith(lit)) {
-          exactStarts.push({ cid, text });
+      if (nonAtomCids === null) {
+        nonAtomCids = [];
+        if (typeof entry === 'number') {
+          if (!view.isStringConstantAtomOrIdentifier(entry)) {
+            nonAtomCids.push(entry);
+          }
+        } else {
+          for (let j = 0; j < entry.length; j++) {
+            if (!view.isStringConstantAtomOrIdentifier(entry[j])) {
+              nonAtomCids.push(entry[j]);
+            }
+          }
         }
       }
+      if (nonAtomCids.length === 0) break;
+      const bucket = results.get(lit)!;
+      const startsMatch = text.trimStart().startsWith(lit);
+      for (let j = 0; j < nonAtomCids.length; j++) {
+        const hit = { cid: nonAtomCids[j], text };
+        bucket.contains.push(hit);
+        if (startsMatch) bucket.starts.push(hit);
+      }
     }
-    if (containsHits.length === 1) return containsHits[0];
-    if (exactStarts.length === 1) return exactStarts[0];
   }
+  return results;
+};
+
+const parseAotPromptNameAndContent = (
+  markdown: string
+): { name: string; content: string } => {
+  if (markdown.charCodeAt(0) === 0xfeff) {
+    const md = parseMarkdownPrompt(markdown);
+    return { name: md.name, content: md.content };
+  }
+  if (!markdown.startsWith('<!--')) {
+    return { name: '', content: markdown };
+  }
+  let start = 4;
+  if (markdown[start] === '\r' && markdown[start + 1] === '\n') start += 2;
+  else if (markdown[start] === '\n') start += 1;
+  else {
+    const md = parseMarkdownPrompt(markdown);
+    return { name: md.name, content: md.content };
+  }
+  const closeIdx = markdown.indexOf('\n-->', start);
+  if (closeIdx === -1) {
+    const md = parseMarkdownPrompt(markdown);
+    return { name: md.name, content: md.content };
+  }
+  let afterClose = closeIdx + 4;
+  if (markdown[afterClose] === '\r' && markdown[afterClose + 1] === '\n') {
+    afterClose += 2;
+  } else if (markdown[afterClose] === '\n') {
+    afterClose += 1;
+  } else if (afterClose !== markdown.length) {
+    const md = parseMarkdownPrompt(markdown);
+    return { name: md.name, content: md.content };
+  }
+  const yamlEnd =
+    closeIdx > start && markdown[closeIdx - 1] === '\r'
+      ? closeIdx - 1
+      : closeIdx;
+  const yamlBlock = markdown.slice(start, yamlEnd);
+  let name: string | null = null;
+  let lineStart = 0;
+  while (lineStart <= yamlBlock.length) {
+    const nl = yamlBlock.indexOf('\n', lineStart);
+    const lineEnd = nl === -1 ? yamlBlock.length : nl;
+    const trimmedEnd =
+      lineEnd > lineStart && yamlBlock[lineEnd - 1] === '\r'
+        ? lineEnd - 1
+        : lineEnd;
+    if (yamlBlock.startsWith('name:', lineStart)) {
+      const rest = yamlBlock.slice(lineStart + 5, trimmedEnd);
+      if (rest === '' || rest === ' ') {
+        name = '';
+      } else if (rest[0] === ' ') {
+        const val = rest.slice(1);
+        if (val === "''" || val === '""') {
+          name = '';
+        } else if (
+          val.startsWith("'") &&
+          val.endsWith("'") &&
+          val.length >= 2
+        ) {
+          const inner = val.slice(1, -1);
+          if (!inner.includes("'")) name = inner;
+        } else if (
+          val.startsWith('"') &&
+          val.endsWith('"') &&
+          val.length >= 2
+        ) {
+          const inner = val.slice(1, -1);
+          if (!inner.includes('"') && !inner.includes('\\')) name = inner;
+        } else if (
+          val.length > 0 &&
+          val === val.trim() &&
+          !/^(?:['"[{|>}&*!?:,%@`#?-]|true$|false$|yes$|no$|on$|off$|null$|~$|-?\d+(?:\.\d+)?$)/i.test(
+            val
+          ) &&
+          !val.includes(': ') &&
+          !val.includes(' #') &&
+          !val.endsWith(':')
+        ) {
+          name = val;
+        }
+      }
+      if (name === null) {
+        const md = parseMarkdownPrompt(markdown);
+        return { name: md.name, content: md.content };
+      }
+      break;
+    }
+    if (nl === -1) break;
+    lineStart = nl + 1;
+  }
+  return { name: name ?? '', content: markdown.slice(afterClose) };
+};
+
+const pickUniqueBucketHit = (
+  bucket: InlineAnchorMatchBucket | undefined
+): { cid: number; text: string } | null => {
+  if (!bucket) return null;
+  if (bucket.contains.length === 1) return bucket.contains[0];
+  if (bucket.starts.length === 1) return bucket.starts[0];
   return null;
 };
 
@@ -824,8 +1108,12 @@ export const applyAotSystemPromptsAndReminders = async (params: {
   patchFilter?: string[] | null;
   targetPlatform?: string;
   strictCatalogue?: boolean;
+  strictVersion?: boolean;
+  strictDirs?: boolean;
   promptsDir?: string;
+  overlayDirs?: string[];
   stringsFileOverride?: StringsFile;
+  unmodifiedClaimsOverride?: AotUnmodifiedClaim[];
   skipReminders?: boolean;
 }): Promise<AotPromptApplyResult> => {
   const {
@@ -835,8 +1123,12 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     patchFilter,
     targetPlatform,
     strictCatalogue = false,
+    strictVersion = true,
+    strictDirs = false,
     promptsDir = SYSTEM_PROMPTS_DIR,
+    overlayDirs = resolveOverlayDirs(),
     stringsFileOverride,
+    unmodifiedClaimsOverride,
     skipReminders = false,
   } = params;
   const effectivePlatform =
@@ -848,11 +1140,87 @@ export const applyAotSystemPromptsAndReminders = async (params: {
   const assetReplacements = new Map<string, Buffer>();
   const results: PatchResult[] = [];
   const appliedHashUpdates: Record<string, string> = {};
+  const appliedPromptTexts = new Map<string, string>();
   const proxyReminderRules: AotProxyReminderRule[] = [];
   let identityOverrideApplied = false;
 
-  const { exact: scIndex, trimmed: trimmedScIndex } =
-    buildNonAtomStringConstantIndices(view);
+  const sameAsSystemPromptsDir =
+    !stringsFileOverride &&
+    path.resolve(promptsDir) === path.resolve(SYSTEM_PROMPTS_DIR);
+
+  const readFilesBounded = async (
+    filePaths: readonly string[]
+  ): Promise<Array<string | null>> => {
+    const out = new Array<string | null>(filePaths.length).fill(null);
+    if (filePaths.length === 0) return out;
+    let cursor = 0;
+    const workerCount = Math.min(48, filePaths.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (cursor < filePaths.length) {
+          const idx = cursor++;
+          try {
+            out[idx] = await fs.readFile(filePaths[idx], 'utf8');
+          } catch {
+            out[idx] = null;
+          }
+        }
+      })
+    );
+    return out;
+  };
+
+  const baselinesPromise = stringsFileOverride
+    ? null
+    : loadLayeredAotBaselines(promptsDir, overlayDirs).then(
+        data => ({ ok: true as const, data }),
+        err => ({ ok: false as const, err })
+      );
+  const layeredFilesPromise = listLayeredPromptFiles(promptsDir, overlayDirs, {
+    strictDirs,
+  }).then(
+    files => ({ ok: true as const, files }),
+    err => ({ ok: false as const, err })
+  );
+  const shadowSetPromise =
+    stringsFileOverride || sameAsSystemPromptsDir
+      ? null
+      : loadShadowSet(overlayDirs);
+  const reminderFilesPromise = sameAsSystemPromptsDir
+    ? listLayeredReminderFiles(SYSTEM_REMINDERS_DIR, overlayDirs)
+    : null;
+
+  const [layeredOutcome, preloadedReminderFiles] = await Promise.all([
+    layeredFilesPromise,
+    reminderFilesPromise,
+  ]);
+
+  let preloadedFilesTask: Promise<{
+    promptEntries: Array<[string, LayeredFileEntry]>;
+    reminderCount: number;
+    contents: Array<string | null>;
+  }> | null = null;
+  if (sameAsSystemPromptsDir && layeredOutcome.ok) {
+    const promptEntries = [...layeredOutcome.files.entries()];
+    const reminderEntries = preloadedReminderFiles
+      ? [...preloadedReminderFiles.values()]
+      : [];
+    const allPaths = [
+      ...promptEntries.map(([, e]) => e.fullPath),
+      ...reminderEntries.map(e => e.fullPath),
+    ];
+    preloadedFilesTask = readFilesBounded(allPaths).then(contents => ({
+      promptEntries,
+      reminderCount: reminderEntries.length,
+      contents,
+    }));
+  }
+
+  const scIndex = createNonAtomStringConstantIndex(view);
+  const moduleByName = new Map<string, GraphModuleEntry>();
+  for (const mod of graph.modules) {
+    if (!moduleByName.has(mod.name)) moduleByName.set(mod.name, mod);
+  }
   let cachedAssetContentIndex: Map<string, string[]> | null = null;
   const getAssetContentIndex = (): Map<string, string[]> => {
     if (!cachedAssetContentIndex) {
@@ -860,27 +1228,90 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     }
     return cachedAssetContentIndex;
   };
-  const loadedCatalogue = stringsFileOverride
-    ? { stringsFile: stringsFileOverride, error: null }
-    : await loadStringsFileForAot(ccVersion, strictCatalogue);
-  const stringsFile = loadedCatalogue.stringsFile;
-  const catalogueError = loadedCatalogue.error;
-  if (strictCatalogue && (!stringsFile || stringsFile.prompts.length === 0)) {
+
+  let stringsFile: StringsFile | null = null;
+  let unmodifiedClaims: AotUnmodifiedClaim[] = unmodifiedClaimsOverride ?? [];
+  let catalogueError: string | null = null;
+  let baselinesLoadError: string | null = null;
+  let usingLocalBaselines = false;
+  let baselinesVersion: string | null = null;
+
+  if (stringsFileOverride) {
+    stringsFile = stringsFileOverride;
+  } else {
+    const baselinesOutcome = await baselinesPromise!;
+    if (baselinesOutcome.ok) {
+      const localBaselines = baselinesOutcome.data;
+      if (localBaselines) {
+        usingLocalBaselines = true;
+        baselinesVersion = localBaselines.ccVersion;
+        stringsFile = localBaselines.stringsFile;
+        unmodifiedClaims = localBaselines.unmodifiedClaims;
+        const mismatchedLayers = ccVersion
+          ? localBaselines.layerVersions.filter(l => l.ccVersion !== ccVersion)
+          : [];
+        if (mismatchedLayers.length > 0) {
+          const multiLayer = localBaselines.layerVersions.length > 1;
+          if (strictCatalogue && strictVersion) {
+            catalogueError = mismatchedLayers
+              .map(l =>
+                multiLayer
+                  ? `baselines.json (${l.filePath}) targets CC ${l.ccVersion}, but target binary is CC ${ccVersion}`
+                  : `baselines.json targets CC ${l.ccVersion}, but target binary is CC ${ccVersion}`
+              )
+              .join('; ');
+          } else {
+            for (const l of mismatchedLayers) {
+              const label = multiLayer
+                ? `baselines.json (${l.filePath})`
+                : 'baselines.json';
+              console.log(
+                chalk.yellow(
+                  `ℹ ${label} targets CC ${l.ccVersion}; applying compatible overrides to CC ${ccVersion} (Day-0 mode)`
+                )
+              );
+            }
+          }
+        }
+      }
+    } else {
+      const err = baselinesOutcome.err;
+      const msg = err instanceof Error ? err.message : String(err);
+      catalogueError = msg;
+      baselinesLoadError = msg;
+    }
+
+    if (!usingLocalBaselines && !catalogueError) {
+      const loadedCatalogue = await loadStringsFileForAot(
+        ccVersion,
+        strictCatalogue
+      );
+      stringsFile = loadedCatalogue.stringsFile;
+      catalogueError = loadedCatalogue.error;
+    }
+  }
+
+  if (
+    baselinesLoadError !== null ||
+    (strictCatalogue &&
+      (catalogueError || !stringsFile || stringsFile.prompts.length === 0))
+  ) {
     return {
       stringConstantReplacements,
       programTablesPatches,
       assetReplacements,
       results,
       appliedHashUpdates,
+      appliedPromptTexts,
       identityOverrideApplied,
       proxyReminderRules,
-      catalogCount: 0,
+      catalogCount: stringsFile?.prompts.length ?? 0,
+      expectedOverrideCount: 0,
       catalogueError,
+      baselinesLoadError,
+      baselinesVersion,
     };
   }
-  const shadowSet = stringsFileOverride
-    ? new Set<string>()
-    : await loadShadowSet();
 
   const promptById = new Map<string, StringsPrompt>();
   if (stringsFile) {
@@ -890,47 +1321,99 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       }
     }
   }
-  const catalogCount = promptById.size;
 
-  let cachedClaimSets: Map<number, Set<string>> | null = null;
-  const getClaimSets = (): Map<number, Set<string>> => {
-    if (!cachedClaimSets) {
-      cachedClaimSets = stringsFile
-        ? buildCatalogClaimSets(
-            stringsFile.prompts,
-            scIndex,
-            trimmedScIndex,
-            effectivePlatform
-          )
-        : new Map<number, Set<string>>();
+  if (!layeredOutcome.ok) {
+    const err = layeredOutcome.err;
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      stringConstantReplacements,
+      programTablesPatches,
+      assetReplacements,
+      results,
+      appliedHashUpdates,
+      appliedPromptTexts,
+      identityOverrideApplied,
+      proxyReminderRules,
+      catalogCount: promptById.size,
+      expectedOverrideCount: 0,
+      catalogueError: msg,
+      baselinesLoadError,
+      baselinesVersion,
+    };
+  }
+  const layeredFiles: Map<string, LayeredFileEntry> = layeredOutcome.files;
+
+  const preloadedRawMdByFilename = new Map<string, string | null>();
+  let shadowSet: Set<string>;
+  if (stringsFileOverride) {
+    shadowSet = new Set<string>();
+  } else if (preloadedFilesTask) {
+    const { promptEntries, reminderCount, contents } = await preloadedFilesTask;
+    shadowSet = new Set<string>();
+    for (let i = 0; i < promptEntries.length; i++) {
+      const raw = contents[i];
+      preloadedRawMdByFilename.set(promptEntries[i][0], raw);
+      if (raw !== null) {
+        for (const id of extractShadowsFromMarkdown(raw)) shadowSet.add(id);
+      }
     }
-    return cachedClaimSets;
-  };
-  const claimedByApplied = new Set<number>();
-
-  let allMdFiles: string[] = [];
-  try {
-    allMdFiles = (await fs.readdir(promptsDir))
-      .filter(f => f.endsWith('.md'))
-      .sort();
-  } catch {
-    allMdFiles = [];
+    for (let i = 0; i < reminderCount; i++) {
+      const raw = contents[promptEntries.length + i];
+      if (raw !== null) {
+        for (const id of extractShadowsFromMarkdown(raw)) shadowSet.add(id);
+      }
+    }
+    for (const injection of REMINDER_REGISTRY) {
+      if (Array.isArray(injection.shadows)) {
+        for (const id of injection.shadows) {
+          if (typeof id === 'string' && id) shadowSet.add(id);
+        }
+      }
+    }
+  } else {
+    shadowSet = await shadowSetPromise!;
   }
 
+  const allMdFiles = [...layeredFiles.keys()].sort();
   const mdFiles = allMdFiles.filter(f => !f.startsWith('inline-'));
   const inlineMdFiles = allMdFiles.filter(f => f.startsWith('inline-'));
 
+  let fallbackCatalogLoaded = false;
+  const loadFallbackCatalogOnce = async (): Promise<void> => {
+    if (fallbackCatalogLoaded || !usingLocalBaselines) return;
+    fallbackCatalogLoaded = true;
+    const fallback = await loadStringsFileForAot(ccVersion, false);
+    if (!fallback.stringsFile) return;
+    for (const p of fallback.stringsFile.prompts) {
+      if (!promptById.has(p.id)) {
+        promptById.set(p.id, p);
+      }
+    }
+  };
+
+  const missingBaselinePromptIds: string[] = [];
   const candidateMdEntries: Array<{
     filename: string;
+    fullPath: string;
     promptId: string;
     catalogPrompt: StringsPrompt;
   }> = [];
+
   for (const filename of mdFiles) {
     const promptId = filename.slice(0, -3);
     if (shadowSet.has(promptId)) continue;
     if (patchFilter && !patchFilter.includes(promptId)) continue;
-    const catalogPrompt = promptById.get(promptId);
-    if (!catalogPrompt) continue;
+    let catalogPrompt = promptById.get(promptId);
+    if (!catalogPrompt && usingLocalBaselines) {
+      await loadFallbackCatalogOnce();
+      catalogPrompt = promptById.get(promptId);
+    }
+    if (!catalogPrompt) {
+      if (usingLocalBaselines) {
+        missingBaselinePromptIds.push(promptId);
+      }
+      continue;
+    }
     if (
       catalogPrompt.platforms &&
       catalogPrompt.platforms.length > 0 &&
@@ -938,31 +1421,89 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     ) {
       continue;
     }
-    candidateMdEntries.push({ filename, promptId, catalogPrompt });
+    const entry = layeredFiles.get(filename);
+    if (!entry) continue;
+    candidateMdEntries.push({
+      filename,
+      fullPath: entry.fullPath,
+      promptId,
+      catalogPrompt,
+    });
   }
 
-  const loadedRawMd = new Array<string | null>(candidateMdEntries.length).fill(
-    null
-  );
-  if (candidateMdEntries.length > 0) {
-    let readCursor = 0;
-    const workerCount = Math.min(48, candidateMdEntries.length);
-    await Promise.all(
-      Array.from({ length: workerCount }, async () => {
-        while (readCursor < candidateMdEntries.length) {
-          const idx = readCursor++;
-          try {
-            loadedRawMd[idx] = await fs.readFile(
-              path.join(promptsDir, candidateMdEntries[idx].filename),
-              'utf8'
-            );
-          } catch {
-            loadedRawMd[idx] = null;
-          }
-        }
-      })
-    );
+  const catalogCount = promptById.size;
+  const expectedOverrideCount =
+    candidateMdEntries.length +
+    missingBaselinePromptIds.length +
+    inlineMdFiles.filter(f => {
+      const id = f.slice(0, -3);
+      return !patchFilter || patchFilter.includes(id);
+    }).length;
+
+  for (const missingId of missingBaselinePromptIds) {
+    results.push({
+      id: missingId,
+      name: missingId,
+      group: PatchGroup.SYSTEM_PROMPTS,
+      applied: false,
+      skipped: true,
+      details:
+        'baseline missing for override — not in baselines.json or prompt catalogue',
+    });
   }
+
+  const baselineCache = new Map<string, CachedPromptBaseline>();
+  const getBaselineInfo = (p: StringsPrompt): CachedPromptBaseline => {
+    let cached = baselineCache.get(p.id);
+    if (cached) return cached;
+    const baseline = reconstructContentFromPieces(
+      p.pieces,
+      p.identifiers,
+      p.identifierMap
+    );
+    const baselineTrimmed = normalizeLineEndings(baseline).trim();
+    const prSplit =
+      p.identifiers.length > 0
+        ? splitTemplateByInterpolations(baselineTrimmed)
+        : null;
+    cached = { baseline, baselineTrimmed, prSplit };
+    baselineCache.set(p.id, cached);
+    return cached;
+  };
+
+  let cachedClaimSets: Map<number, Set<string>> | null = null;
+  const getClaimSets = (): Map<number, Set<string>> => {
+    if (!cachedClaimSets) {
+      const claimPrompts = [...promptById.values()];
+      cachedClaimSets = buildCatalogClaimSets(
+        claimPrompts,
+        unmodifiedClaims,
+        scIndex,
+        effectivePlatform,
+        getBaselineInfo
+      );
+    }
+    return cachedClaimSets;
+  };
+  const claimedByApplied = new Set<number>();
+  const unshadowedClaimCount = (
+    cid: number,
+    ownShadows: Set<string>
+  ): number => {
+    const claimants = getClaimSets().get(cid);
+    if (!claimants || claimants.size === 0) return 0;
+    let count = 0;
+    for (const ownerId of claimants) {
+      if (!ownShadows.has(ownerId)) count++;
+    }
+    return count;
+  };
+
+  const loadedRawMd = sameAsSystemPromptsDir
+    ? candidateMdEntries.map(
+        e => preloadedRawMdByFilename.get(e.filename) ?? null
+      )
+    : await readFilesBounded(candidateMdEntries.map(e => e.fullPath));
 
   const deferredMultiClaimCommits: PlannedPromptCommit[] = [];
 
@@ -972,6 +1513,10 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       claimedByApplied.add(cid);
     }
     appliedHashUpdates[commit.promptId] = computeMD5Hash(commit.mdContent);
+    appliedPromptTexts.set(
+      commit.promptId,
+      normalizeLineEndings(commit.mdContent).trim()
+    );
     if (IDENTITY_PROMPT_IDS.has(commit.promptId)) {
       identityOverrideApplied = true;
     }
@@ -993,18 +1538,16 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     if (rawMd === null) continue;
     const { promptId, catalogPrompt } = candidateMdEntries[entryIdx];
 
-    const md = parseMarkdownPrompt(rawMd);
-    const baseline = reconstructContentFromPieces(
-      catalogPrompt.pieces,
-      catalogPrompt.identifiers,
-      catalogPrompt.identifierMap
-    );
+    const md = parseAotPromptNameAndContent(rawMd);
+    const baselineInfo = getBaselineInfo(catalogPrompt);
+    const { baseline, baselineTrimmed } = baselineInfo;
 
     const overrideTrimmed = normalizeLineEndings(md.content).trim();
-    const baselineTrimmed = normalizeLineEndings(baseline).trim();
-    const baselineUnescapedTrimmed = normalizeLineEndings(
-      unescapeJsTemplatePiece(baseline)
-    ).trim();
+    const baselineUnescaped = unescapeJsTemplatePiece(baseline);
+    const baselineUnescapedTrimmed =
+      baselineUnescaped === baseline
+        ? baselineTrimmed
+        : normalizeLineEndings(baselineUnescaped).trim();
     if (
       overrideTrimmed === baselineTrimmed ||
       overrideTrimmed === baselineUnescapedTrimmed
@@ -1015,14 +1558,13 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     if (catalogPrompt.asset) {
       const modName = findAssetModule(
         graph,
+        moduleByName,
         catalogPrompt.asset,
         baselineTrimmed,
         baselineUnescapedTrimmed,
         getAssetContentIndex
       );
-      const mod = modName
-        ? graph.modules.find(m => m.name === modName)
-        : undefined;
+      const mod = modName ? moduleByName.get(modName) : undefined;
       if (mod && hasZstdSupport()) {
         const isZst = mod.name.endsWith('.zst');
         const currentText = normalizeLineEndings(
@@ -1032,6 +1574,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         const newBuf = Buffer.from(overrideTrimmed, 'utf8');
         assetReplacements.set(mod.name, isZst ? compressZstd(newBuf) : newBuf);
         appliedHashUpdates[promptId] = computeMD5Hash(md.content);
+        appliedPromptTexts.set(promptId, overrideTrimmed);
         const diff = baselineUnescapedTrimmed.length - overrideTrimmed.length;
         results.push({
           id: promptId,
@@ -1062,11 +1605,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     }
 
     if (catalogPrompt.identifiers.length === 0) {
-      const cid = resolveZeroSlotPromptCid(
-        catalogPrompt,
-        scIndex,
-        trimmedScIndex
-      );
+      const cid = resolveZeroSlotPromptCid(catalogPrompt, scIndex);
       if (cid === null) {
         const atomBlocked = isBlockedByAtomOnly(view, catalogPrompt);
         results.push({
@@ -1122,7 +1661,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       continue;
     }
 
-    const prSplit = splitTemplateByInterpolations(baselineTrimmed);
+    const prSplit = baselineInfo.prSplit;
     const ovSplit = splitTemplateByInterpolations(overrideTrimmed);
     if (!prSplit || !ovSplit) {
       results.push({
@@ -1212,9 +1751,11 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         isFirst,
         isLast,
         scIndex,
-        trimmedScIndex,
       });
       if (!resolved) {
+        if (isConstantFoldedIntoLargerString(view, prChunk)) {
+          return `template chunk #${chunkIdx} constant-folded into a larger AOT string constant — skipped for safety`;
+        }
         return `template chunk #${chunkIdx} not uniquely present in AOT string pool`;
       }
       const { cid, matchedViaTrim, matchedSource } = resolved;
@@ -1318,7 +1859,9 @@ export const applyAotSystemPromptsAndReminders = async (params: {
           }
           const cid = resolveUniqueCid(prLit, scIndex);
           if (cid === null) {
-            abortReason = `slot #${sIdx} literal not uniquely present in AOT string pool`;
+            abortReason = isConstantFoldedIntoLargerString(view, prLit)
+              ? `slot #${sIdx} literal constant-folded into a larger AOT string constant — skipped for safety`
+              : `slot #${sIdx} literal not uniquely present in AOT string pool`;
             break;
           }
           const claimants = getClaimSets().get(cid);
@@ -1426,25 +1969,104 @@ export const applyAotSystemPromptsAndReminders = async (params: {
   }
 
   const pt = view.sectionBytes(AOT_IMAGE_SECTION.ProgramTables);
+  const inlineCandidates: Array<{
+    filename: string;
+    promptId: string;
+    fullPath: string;
+  }> = [];
   for (const filename of inlineMdFiles) {
     const promptId = filename.slice(0, -3);
     if (patchFilter && !patchFilter.includes(promptId)) continue;
+    const entry = layeredFiles.get(filename);
+    if (!entry) continue;
+    inlineCandidates.push({ filename, promptId, fullPath: entry.fullPath });
+  }
 
-    let rawMd: string;
-    try {
-      rawMd = await fs.readFile(path.join(promptsDir, filename), 'utf8');
-    } catch {
-      continue;
-    }
+  const loadedInlineRaw = sameAsSystemPromptsDir
+    ? inlineCandidates.map(
+        c => preloadedRawMdByFilename.get(c.filename) ?? null
+      )
+    : await readFilesBounded(inlineCandidates.map(c => c.fullPath));
 
+  interface ParsedInlineEntry {
+    promptId: string;
+    frontmatter: NonNullable<
+      ReturnType<typeof parseInlineBlobFrontmatter>
+    >['frontmatter'];
+    body: string;
+    ownShadows: Set<string>;
+    interpolated: boolean;
+    anchorLiterals: string[];
+  }
+
+  const parsedInlines: ParsedInlineEntry[] = [];
+  const primaryAnchorSet = new Set<string>();
+  for (let i = 0; i < inlineCandidates.length; i++) {
+    const rawMd = loadedInlineRaw[i];
+    if (rawMd === null) continue;
+    const { filename, promptId } = inlineCandidates[i];
     const parsed = parseInlineBlobFrontmatter(filename, rawMd);
     if (!parsed) continue;
-
     const { frontmatter, body } = parsed;
-    if (
-      frontmatter.inlineBlobRawPassthrough ||
-      /(?:^|[^\\])(?:\\\\)*\$\{/.test(body)
-    ) {
+    const ownShadows = new Set<string>(
+      Array.isArray(frontmatter.shadows)
+        ? frontmatter.shadows.filter(
+            (id): id is string => typeof id === 'string' && id.length > 0
+          )
+        : []
+    );
+    const interpolated =
+      Boolean(frontmatter.inlineBlobRawPassthrough) ||
+      /(?:^|[^\\])(?:\\\\)*\$\{/.test(body);
+    const anchorLiterals = interpolated
+      ? []
+      : extractInlineAnchorLiterals(frontmatter.inlineBlobAnchor);
+    if (anchorLiterals.length > 0) {
+      primaryAnchorSet.add(anchorLiterals[0]);
+    }
+    parsedInlines.push({
+      promptId,
+      frontmatter,
+      body,
+      ownShadows,
+      interpolated,
+      anchorLiterals,
+    });
+  }
+
+  const primaryBuckets = scanInlineAnchorLiteralsBatch(view, [
+    ...primaryAnchorSet,
+  ]);
+  const secondaryAnchorSet = new Set<string>();
+  for (const item of parsedInlines) {
+    if (item.interpolated || item.anchorLiterals.length <= 1) continue;
+    if (pickUniqueBucketHit(primaryBuckets.get(item.anchorLiterals[0]))) {
+      continue;
+    }
+    for (let k = 1; k < item.anchorLiterals.length; k++) {
+      const lit = item.anchorLiterals[k];
+      if (!primaryBuckets.has(lit)) secondaryAnchorSet.add(lit);
+    }
+  }
+  const secondaryBuckets = scanInlineAnchorLiteralsBatch(view, [
+    ...secondaryAnchorSet,
+  ]);
+
+  const resolveInlineAnchorHit = (
+    anchorLiterals: string[]
+  ): { cid: number; text: string } | null => {
+    for (const lit of anchorLiterals) {
+      const hit = pickUniqueBucketHit(
+        primaryBuckets.get(lit) ?? secondaryBuckets.get(lit)
+      );
+      if (hit) return hit;
+    }
+    return null;
+  };
+
+  for (const item of parsedInlines) {
+    const { promptId, frontmatter, body, ownShadows, interpolated } = item;
+    if (interpolated) {
       results.push({
         id: promptId,
         name: frontmatter.name || promptId,
@@ -1457,10 +2079,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       continue;
     }
 
-    const anchorLiterals = extractInlineAnchorLiterals(
-      frontmatter.inlineBlobAnchor
-    );
-    const hit = findUniqueCidForInlineAnchor(scIndex, anchorLiterals);
+    const hit = resolveInlineAnchorHit(item.anchorLiterals);
     if (!hit) {
       results.push({
         id: promptId,
@@ -1473,7 +2092,10 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       continue;
     }
 
-    if (claimedByApplied.has(hit.cid)) {
+    if (
+      claimedByApplied.has(hit.cid) ||
+      unshadowedClaimCount(hit.cid, ownShadows) > 0
+    ) {
       results.push({
         id: promptId,
         name: frontmatter.name || promptId,
@@ -1498,11 +2120,12 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         });
         continue;
       }
-      const safeSlot = arr.elementCids.find(cid => {
-        if (claimedByApplied.has(cid)) return false;
-        const m = view.getStringConstantMeta(cid);
-        return !m.isAtom && !m.hasIdentifierNumber;
-      });
+      const isNonAtomSafe = (cid: number): boolean =>
+        !claimedByApplied.has(cid) &&
+        !view.isStringConstantAtomOrIdentifier(cid);
+      const safeSlot = arr.elementCids.find(
+        cid => isNonAtomSafe(cid) && unshadowedClaimCount(cid, ownShadows) === 0
+      );
       if (safeSlot === undefined) {
         results.push({
           id: promptId,
@@ -1524,6 +2147,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       stringConstantReplacements.set(safeSlot, body);
       claimedByApplied.add(safeSlot);
       appliedHashUpdates[promptId] = computeMD5Hash(body);
+      appliedPromptTexts.set(promptId, normalizeLineEndings(body).trim());
       const diff = origJoinedLen - body.length;
       results.push({
         id: promptId,
@@ -1543,6 +2167,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     stringConstantReplacements.set(hit.cid, finalValue);
     claimedByApplied.add(hit.cid);
     appliedHashUpdates[promptId] = computeMD5Hash(body);
+    appliedPromptTexts.set(promptId, normBody);
     const diff = normOrig.length - normBody.length;
     results.push({
       id: promptId,
@@ -1554,8 +2179,14 @@ export const applyAotSystemPromptsAndReminders = async (params: {
   }
 
   if (!skipReminders) {
-    for (const injection of REMINDER_REGISTRY) {
-      const override = await loadReminderOverride(injection.id);
+    const loadedReminders = await Promise.all(
+      REMINDER_REGISTRY.map(injection =>
+        loadReminderOverride(injection.id, overlayDirs)
+      )
+    );
+    for (let remIdx = 0; remIdx < REMINDER_REGISTRY.length; remIdx++) {
+      const injection = REMINDER_REGISTRY[remIdx];
+      const override = loadedReminders[remIdx];
       if (!override) continue;
       const isSuppressed = override.isSuppressed;
       const stateLabel = isSuppressed ? 'suppressed' : 'override';
@@ -1696,10 +2327,14 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     assetReplacements,
     results,
     appliedHashUpdates,
+    appliedPromptTexts,
     identityOverrideApplied,
     proxyReminderRules,
     catalogCount,
+    expectedOverrideCount,
     catalogueError,
+    baselinesLoadError,
+    baselinesVersion,
   };
 };
 
@@ -1710,6 +2345,7 @@ const isStructuralAotSkip = (message: string): boolean =>
   message.includes('shares AOT string-pool entry') ||
   message.includes('shared AOT string-pool entry') ||
   message.includes('interned atom/identifier — skipped for safety') ||
+  message.includes('constant-folded into a larger AOT string constant') ||
   message.includes('not safely mappable on Bun AOT') ||
   message.includes('already claimed — skipped');
 
@@ -1719,10 +2355,15 @@ export const validateAotSystemPrompts = async (params: {
   ccVersion: string;
   targetPlatform?: string;
   strictCatalogue?: boolean;
+  strictVersion?: boolean;
+  strictDirs?: boolean;
   promptsDir?: string;
+  overlayDirs?: string[];
   stringsFileOverride?: StringsFile;
+  unmodifiedClaimsOverride?: AotUnmodifiedClaim[];
 }): Promise<{
   catalogCount: number;
+  expectedOverrideCount: number;
   checked: number;
   matched: number;
   findings: AotPromptValidationFinding[];
@@ -1730,6 +2371,8 @@ export const validateAotSystemPrompts = async (params: {
   const applyRes = await applyAotSystemPromptsAndReminders({
     ...params,
     strictCatalogue: params.strictCatalogue ?? true,
+    strictVersion: params.strictVersion ?? true,
+    strictDirs: params.strictDirs ?? true,
     skipReminders: true,
   });
   const findings: AotPromptValidationFinding[] = [];
@@ -1760,8 +2403,17 @@ export const validateAotSystemPrompts = async (params: {
       });
     }
   }
+  if (applyRes.expectedOverrideCount > 0 && checked === 0) {
+    findings.push({
+      promptId: '_overrides',
+      name: 'System Prompt Overrides',
+      severity: 'error',
+      message: `${applyRes.expectedOverrideCount} override file(s) found but 0 modified overrides were checked`,
+    });
+  }
   return {
     catalogCount: applyRes.catalogCount,
+    expectedOverrideCount: applyRes.expectedOverrideCount,
     checked,
     matched,
     findings,

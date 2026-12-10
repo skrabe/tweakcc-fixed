@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import matter from 'gray-matter';
 import { SYSTEM_REMINDERS_DIR } from './config';
+import { readLayeredReminderFile, resolveOverlayDirs } from './promptLayers';
 import { stringifyPromptMarkdown } from './systemPromptSync';
 import { escapeNonAscii } from './utils';
 
@@ -64,22 +65,16 @@ export const serializeReminderMarkdown = (
 };
 
 export const loadReminderOverride = async (
-  id: string
+  id: string,
+  overlayDirs: string[] = resolveOverlayDirs()
 ): Promise<ReminderOverride | null> => {
-  const filePath = path.join(SYSTEM_REMINDERS_DIR, `${id}.md`);
-  try {
-    const raw = await fs.readFile(filePath, 'utf8');
-    return parseReminderMarkdown(id, raw);
-  } catch (err) {
-    if (
-      err instanceof Error &&
-      'code' in err &&
-      (err as NodeJS.ErrnoException).code === 'ENOENT'
-    ) {
-      return null;
-    }
-    throw err;
-  }
+  const found = await readLayeredReminderFile(
+    SYSTEM_REMINDERS_DIR,
+    id,
+    overlayDirs
+  );
+  if (!found) return null;
+  return parseReminderMarkdown(id, found.content);
 };
 
 export const ensureReminderOverrideFile = async (

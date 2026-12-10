@@ -24,7 +24,6 @@
 // If an override file isn't present we leave the pristine value untouched.
 
 import * as fs from 'node:fs/promises';
-import * as path from 'node:path';
 import matter from 'gray-matter';
 
 import { debug, escapeNonAscii as escapeNonAsciiUnicode } from '../utils';
@@ -32,6 +31,7 @@ import { detachedSlice, detectUnicodeEscaping } from '../systemPromptSites';
 import { literalAnchored } from '../literalAnchoredSearch';
 import { oneByteText } from '../oneByteText';
 import { SYSTEM_PROMPTS_DIR } from '../config';
+import { listLayeredPromptFiles } from '../promptLayers';
 import { showDiff } from './patchDiffing';
 
 interface InlineBlobFrontmatter {
@@ -42,6 +42,7 @@ interface InlineBlobFrontmatter {
   injectionGate: string;
   ccVersion: string;
   inlineBlobRawPassthrough?: string;
+  shadows?: string[];
 }
 
 interface InlineBlobOverride {
@@ -761,14 +762,8 @@ export const applyInlineBlobOverrides = async (
     debug('inlineBlobOverrides: cli.js uses unicode escaping');
   }
 
-  // Discover overrides
-  let entries: string[];
-  try {
-    entries = await fs.readdir(SYSTEM_PROMPTS_DIR);
-  } catch {
-    return { content, results: [] };
-  }
-  const candidates = entries.filter(
+  const layeredFiles = await listLayeredPromptFiles(SYSTEM_PROMPTS_DIR);
+  const candidates = [...layeredFiles.keys()].filter(
     n =>
       n.startsWith('inline-') &&
       n.endsWith('.md') &&
@@ -777,10 +772,11 @@ export const applyInlineBlobOverrides = async (
   if (candidates.length === 0) return { content, results: [] };
 
   const results: InlineBlobApplyResult[] = [];
-  // Regions earlier overrides wrote, in current-content coordinates.
   const written: WrittenRegion[] = options?.written ?? [];
   for (const filename of candidates.sort()) {
-    const fullPath = path.join(SYSTEM_PROMPTS_DIR, filename);
+    const entry = layeredFiles.get(filename);
+    if (!entry) continue;
+    const fullPath = entry.fullPath;
     let raw: string;
     try {
       raw = await fs.readFile(fullPath, 'utf8');

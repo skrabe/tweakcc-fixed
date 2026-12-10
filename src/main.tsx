@@ -6,11 +6,17 @@ import App from './ui/App';
 import {
   CONFIG_FILE,
   NATIVE_BINARY_BACKUP_FILE,
+  SYSTEM_PROMPTS_DIR,
   readConfigFile,
   readConfigFileForDetection,
   updateConfigFile,
   fetchConfigFromUrl,
 } from './config';
+import {
+  hasLocalBaselines,
+  listLayeredBaselinePromptIds,
+} from './aot/baselines';
+import { resolveOverlayDirs, setCliOverlayDirs } from './promptLayers';
 import {
   doesFileExist,
   enableDebug,
@@ -251,6 +257,16 @@ const main = async () => {
       'dry-run the apply preflight over the system-prompt overrides (no writes)'
     )
     .option(
+      '--overlay-dir <dir>',
+      'layer an additional read-only prompt override directory on top of system-prompts (repeatable)',
+      (value: string, prev: string[]) => [...prev, value],
+      [] as string[]
+    )
+    .option(
+      '--allow-day0',
+      'with --validate-system-prompts: allow baselines.json ccVersion to differ from binary version'
+    )
+    .option(
       '--config-url <url>',
       'fetch configuration from a URL instead of local config.json'
     )
@@ -259,6 +275,10 @@ const main = async () => {
       // All the --flag handling lives here so that Commander's subcommand
       // support doesn't swallow the no-args invocation.
       const options = program.opts();
+
+      if (Array.isArray(options.overlayDir) && options.overlayDir.length > 0) {
+        setCliOverlayDirs(options.overlayDir as string[]);
+      }
 
       if (options.verbose) {
         enableVerbose();
@@ -300,10 +320,10 @@ const main = async () => {
         return;
       }
 
-      // Handle --validate-system-prompts flag
       if (options.validateSystemPrompts !== undefined) {
         await handleValidateSystemPrompts(
-          options.validateSystemPrompts as string | true
+          options.validateSystemPrompts as string | true,
+          Boolean(options.allowDay0)
         );
         return;
       }
@@ -509,10 +529,29 @@ async function preflightPatchFilter(
     console.error(formatNotFoundError());
     process.exit(1);
   }
-  const preloadResult = await preloadStringsFile(ccInstInfo.version);
+  const overlayDirs = resolveOverlayDirs(detectionConfig.settings?.overlayDirs);
+  const isAotTarget = Boolean(
+    ccInstInfo.isAot ||
+      (ccInstInfo.nativeInstallationPath &&
+        isAotNativeBinary(ccInstInfo.nativeInstallationPath))
+  );
+  const usingLocalBaselines =
+    isAotTarget && (await hasLocalBaselines(SYSTEM_PROMPTS_DIR, overlayDirs));
+  let preloadResult: { success: boolean; errorMessage?: string };
+  let promptIds: string[];
+  if (usingLocalBaselines) {
+    promptIds = await listLayeredBaselinePromptIds(
+      SYSTEM_PROMPTS_DIR,
+      overlayDirs
+    );
+    preloadResult = { success: true };
+  } else {
+    preloadResult = await preloadStringsFile(ccInstInfo.version);
+    promptIds = getSystemPromptDefinitions()?.map(prompt => prompt.id) ?? [];
+  }
   const result = resolvePatchFilter(
     patchesArg,
-    getSystemPromptDefinitions()?.map(prompt => prompt.id) ?? [],
+    promptIds,
     await loadShadowDeclarations()
   );
   if (!result.ok) {
@@ -594,19 +633,32 @@ async function handleApplyMode(
     }
     console.log(`Version: ${ccInstInfo.version}`);
 
-    // Preload strings file for system prompts
     console.log('Loading system prompts...');
-    const preloadResult =
-      preflight?.preloadResult ??
-      (await preloadStringsFile(ccInstInfo.version));
-    if (!preloadResult.success) {
-      console.log(chalk.red('\n✖ Error downloading system prompts:'));
-      console.log(chalk.red(`  ${preloadResult.errorMessage}`));
+    const overlayDirs = resolveOverlayDirs(config.settings.overlayDirs);
+    const isAotTarget = Boolean(
+      ccInstInfo.isAot ||
+        (ccInstInfo.nativeInstallationPath &&
+          isAotNativeBinary(ccInstInfo.nativeInstallationPath))
+    );
+    const usingLocalBaselines =
+      isAotTarget && (await hasLocalBaselines(SYSTEM_PROMPTS_DIR, overlayDirs));
+    if (usingLocalBaselines) {
       console.log(
-        chalk.yellow(
-          '\n⚠ System prompts not available - skipping system prompt customizations'
-        )
+        chalk.dim('  using self-contained AOT baselines (baselines.json)')
       );
+    } else {
+      const preloadResult =
+        preflight?.preloadResult ??
+        (await preloadStringsFile(ccInstInfo.version));
+      if (!preloadResult.success) {
+        console.log(chalk.red('\n✖ Error downloading system prompts:'));
+        console.log(chalk.red(`  ${preloadResult.errorMessage}`));
+        console.log(
+          chalk.yellow(
+            '\n⚠ System prompts not available - skipping system prompt customizations'
+          )
+        );
+      }
     }
 
     const patchFilter = preflight?.filter ?? null;
@@ -682,9 +734,15 @@ async function runAotPromptValidation(
   binaryPath: string,
   ccVersion: string | undefined,
   heading: string,
-  pristineLabel?: string
+  pristineLabel?: string,
+  allowDay0 = false
 ): Promise<never> {
-  const report = await validateAotBinaryPrompts(binaryPath, ccVersion);
+  const cfg = await readConfigFileForDetection();
+  const overlayDirs = resolveOverlayDirs(cfg.settings?.overlayDirs);
+  const report = await validateAotBinaryPrompts(binaryPath, ccVersion, {
+    overlayDirs,
+    strictVersion: !allowDay0,
+  });
   const versionTag = report.version ? ` (CC ${report.version})` : '';
   console.log(`${heading}${versionTag}`);
   if (pristineLabel) {
@@ -702,7 +760,11 @@ async function runAotPromptValidation(
   }
   const errorCount = report.findings.filter(f => f.severity === 'error').length;
   const warnCount = report.findings.length - errorCount;
-  if (errorCount > 0 || report.catalogCount === 0) {
+  if (
+    errorCount > 0 ||
+    report.catalogCount === 0 ||
+    (report.expectedOverrideCount > 0 && report.checked === 0)
+  ) {
     console.error(
       chalk.red(
         `Validation failed: ${errorCount} error(s), ${warnCount} warning(s).`
@@ -714,13 +776,16 @@ async function runAotPromptValidation(
 }
 
 async function handleValidateSystemPrompts(
-  pathArg: string | true
+  pathArg: string | true,
+  allowDay0 = false
 ): Promise<void> {
   if (typeof pathArg === 'string' && isAotNativeBinary(pathArg)) {
     await runAotPromptValidation(
       pathArg,
       undefined,
-      `Validating system prompt overrides against AOT binary ${pathArg}`
+      `Validating system prompt overrides against AOT binary ${pathArg}`,
+      undefined,
+      allowDay0
     );
   }
 
@@ -739,7 +804,8 @@ async function handleValidateSystemPrompts(
       sourcePath,
       detectedInfo.version,
       `Validating system prompt overrides against Bun AOT CC ${detectedInfo.version}`,
-      sourcePath
+      sourcePath,
+      allowDay0
     );
   }
 
@@ -1167,15 +1233,27 @@ async function startApp(
   configMigrated: boolean,
   initialConfig: TweakccConfig
 ): Promise<void> {
-  const result = await preloadStringsFile(startupCheckInfo.ccInstInfo.version);
-  if (!result.success) {
-    console.log(chalk.red('\n✖ Error downloading system prompts:'));
-    console.log(chalk.red(`  ${result.errorMessage}`));
-    console.log(
-      chalk.yellow(
-        '⚠ System prompts not available - system prompt customizations will be skipped\n'
-      )
+  const overlayDirs = resolveOverlayDirs(initialConfig.settings?.overlayDirs);
+  const isAotTarget = Boolean(
+    startupCheckInfo.ccInstInfo.isAot ||
+      (startupCheckInfo.ccInstInfo.nativeInstallationPath &&
+        isAotNativeBinary(startupCheckInfo.ccInstInfo.nativeInstallationPath))
+  );
+  const usingLocalBaselines =
+    isAotTarget && (await hasLocalBaselines(SYSTEM_PROMPTS_DIR, overlayDirs));
+  if (!usingLocalBaselines) {
+    const result = await preloadStringsFile(
+      startupCheckInfo.ccInstInfo.version
     );
+    if (!result.success) {
+      console.log(chalk.red('\n✖ Error downloading system prompts:'));
+      console.log(chalk.red(`  ${result.errorMessage}`));
+      console.log(
+        chalk.yellow(
+          '⚠ System prompts not available - system prompt customizations will be skipped\n'
+        )
+      );
+    }
   }
 
   const invocationCommand = getInvocationCommand();

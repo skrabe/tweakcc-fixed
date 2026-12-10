@@ -8,8 +8,11 @@ import { doesFileExist } from './utils';
 import {
   CLIJS_BACKUP_FILE,
   NATIVE_BINARY_BACKUP_FILE,
+  SYSTEM_PROMPTS_DIR,
   readConfigFile,
 } from './config';
+import { hasLocalBaselines } from './aot/baselines';
+import { resolveOverlayDirs } from './promptLayers';
 import { debug } from './utils';
 import { displaySyncResults, syncSystemPrompts } from './systemPromptSync';
 import {
@@ -95,8 +98,16 @@ export async function completeStartupCheck(
     return null;
   }
 
-  // Sync system prompts with the current CC version
-  if (ccInstInfo.version && process.env.TWEAKCC_SKIP_SYNC !== '1') {
+  const overlayDirs = resolveOverlayDirs(config.settings.overlayDirs);
+  const usingLocalBaselines = await hasLocalBaselines(
+    SYSTEM_PROMPTS_DIR,
+    overlayDirs
+  );
+  if (
+    ccInstInfo.version &&
+    process.env.TWEAKCC_SKIP_SYNC !== '1' &&
+    !usingLocalBaselines
+  ) {
     try {
       const syncSummary = await syncSystemPrompts(ccInstInfo.version);
       displaySyncResults(syncSummary);

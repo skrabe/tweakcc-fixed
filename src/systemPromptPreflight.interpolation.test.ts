@@ -16,7 +16,7 @@ const { CONFIG_DIR } = vi.hoisted(() => {
 import { runSystemPromptPreflight } from './systemPromptPreflight';
 import { clearShadowSetCache, preloadStringsFile } from './systemPromptSync';
 
-const VERSION = '2.1.330';
+const VERSION = '2.1.336';
 const ID = 'tool-result-repl-parse-template-literal-hint';
 const PRISTINE_BODY =
   'A template literal ends at the next backtick and `${` starts an interpolation, so text that contains either (RST ``code``, a shell ${VAR}, a Python f-string) is safer in a \'…\' or "…" string, or read from a file.';

@@ -44,8 +44,8 @@ const findUniqueStringConstantCid = (
   view: AotImageView,
   target: string
 ): number | null => {
-  const hits = view.getStringConstantsByText().get(target);
-  return hits && hits.length === 1 ? hits[0] : null;
+  const hit = view.getStringConstantLookup().get(target);
+  return typeof hit === 'number' ? hit : null;
 };
 
 const findIdentifierSid = (
@@ -53,7 +53,9 @@ const findIdentifierSid = (
   target: string
 ): number | null => {
   const limit = view.header.numbers.endOfIdentifiers;
+  const targetLen = target.length;
   for (let sid = 1; sid < limit; sid++) {
+    if (view.getStringHeaderLength(sid) !== targetLen) continue;
     if (view.decodeStringHeader(sid) === target) {
       return sid;
     }
@@ -131,6 +133,53 @@ const scanArm64MovzMovkInRange = (
     }
   }
 
+  return sites;
+};
+
+const scanArm64MovzMovkSingleValue = (
+  code: Buffer,
+  startOff: number,
+  endOff: number,
+  wantedValue: number
+): Arm64ImmLoadSite[] => {
+  if (endOff - startOff < 8) return [];
+  const lo16 = wantedValue & 0xffff;
+  const needle = Buffer.from([
+    (lo16 >>> 3) & 0xff,
+    0x80 | ((lo16 >>> 11) & 0x1f),
+  ]);
+  const wantedSet = new Set([wantedValue >>> 0]);
+  const seenMovz = new Set<number>();
+  const sites: Arm64ImmLoadSite[] = [];
+
+  let pos = code.indexOf(needle, startOff + 1);
+  while (pos >= startOff + 1 && pos + 3 <= endOff) {
+    const pc = pos - 1;
+    if (((pc - startOff) & 3) === 0) {
+      const ins = code.readUInt32LE(pc);
+      if (
+        (ins & 0x5fe00000) === 0x52800000 &&
+        ((ins >>> 5) & 0xffff) === lo16
+      ) {
+        const winStart = Math.max(startOff, pc - 16);
+        const winEnd = Math.min(endOff, pc + 20);
+        const found = scanArm64MovzMovkInRange(
+          code,
+          winStart,
+          winEnd,
+          wantedSet
+        );
+        for (const site of found) {
+          if (!seenMovz.has(site.movzByteOffset)) {
+            seenMovz.add(site.movzByteOffset);
+            sites.push(site);
+          }
+        }
+      }
+    }
+    pos = code.indexOf(needle, pos + 1);
+  }
+  sites.sort((a, b) => a.movzByteOffset - b.movzByteOffset);
   return sites;
 };
 
@@ -222,11 +271,11 @@ const buildArm64ProxyRedirect = (
   proxyEnvCid: number
 ): ProxyRedirectPatch => {
   const code = view.codeBytes();
-  const webhookSites = scanArm64MovzMovkInRange(
+  const webhookSites = scanArm64MovzMovkSingleValue(
     code,
     0,
     code.length,
-    new Set([webhookCid])
+    webhookCid
   );
   if (webhookSites.length === 0) {
     throw new Error(
@@ -472,38 +521,51 @@ const scanArm64Uint32LoadOffsets = (
   wantedValue: number
 ): number[] => {
   const offsets = new Set<number>();
-  for (const site of scanArm64MovzMovkInRange(
+  for (const site of scanArm64MovzMovkSingleValue(
     code,
     startOff,
     endOff,
-    new Set([wantedValue])
+    wantedValue
   )) {
     offsets.add(site.movzByteOffset);
   }
-  if (wantedValue <= 0xffff) {
-    for (let pc = startOff; pc + 4 <= endOff; pc += 4) {
-      const ins = code.readUInt32LE(pc);
-      if ((ins & 0x7fe00000) >>> 0 !== 0x52800000) continue;
-      if (((ins >>> 5) & 0xffff) !== wantedValue) continue;
-      const rd = ins & 31;
-      const is64Bit = (ins & 0x80000000) !== 0;
-      let hasMovk = false;
-      for (
-        let next = pc + 4;
-        next + 4 <= Math.min(endOff, pc + 20);
-        next += 4
-      ) {
-        const nextIns = code.readUInt32LE(next);
+  if (wantedValue <= 0xffff && endOff - startOff >= 4) {
+    const lo16 = wantedValue & 0xffff;
+    const needle = Buffer.from([
+      (lo16 >>> 3) & 0xff,
+      0x80 | ((lo16 >>> 11) & 0x1f),
+    ]);
+    let pos = code.indexOf(needle, startOff + 1);
+    while (pos >= startOff + 1 && pos + 3 <= endOff) {
+      const pc = pos - 1;
+      if (((pc - startOff) & 3) === 0) {
+        const ins = code.readUInt32LE(pc);
         if (
-          (nextIns & 0x7f800000) >>> 0 === 0x72800000 &&
-          (nextIns & 31) === rd &&
-          ((nextIns & 0x80000000) !== 0) === is64Bit
+          (ins & 0x7fe00000) >>> 0 === 0x52800000 &&
+          ((ins >>> 5) & 0xffff) === lo16
         ) {
-          hasMovk = true;
-          break;
+          const rd = ins & 31;
+          const is64Bit = (ins & 0x80000000) !== 0;
+          let hasMovk = false;
+          for (
+            let next = pc + 4;
+            next + 4 <= Math.min(endOff, pc + 20);
+            next += 4
+          ) {
+            const nextIns = code.readUInt32LE(next);
+            if (
+              (nextIns & 0x7f800000) >>> 0 === 0x72800000 &&
+              (nextIns & 31) === rd &&
+              ((nextIns & 0x80000000) !== 0) === is64Bit
+            ) {
+              hasMovk = true;
+              break;
+            }
+          }
+          if (!hasMovk) offsets.add(pc);
         }
       }
-      if (!hasMovk) offsets.add(pc);
+      pos = code.indexOf(needle, pos + 1);
     }
   }
   return Array.from(offsets).sort((a, b) => a - b);

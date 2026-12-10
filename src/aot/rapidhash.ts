@@ -19,13 +19,12 @@ const rapidhashBytes = (bytes: Uint8Array): bigint => {
   const lenBig = BigInt(len);
   let seed = rapidMix(SECRET0, SECRET1) ^ lenBig;
 
-  const read64 = (off: number): bigint => {
-    let r = 0n;
-    for (let i = 0; i < 8; i++) {
-      r |= BigInt(bytes[off + i]) << BigInt(i * 8);
-    }
-    return r;
-  };
+  const dv =
+    len > 16
+      ? new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      : null;
+
+  const read64 = (off: number): bigint => dv!.getBigUint64(off, true);
 
   const read32 = (off: number): bigint =>
     BigInt(
@@ -100,17 +99,17 @@ export const encodeAotStringBytes = (
   text: string
 ): { bytes: Buffer; is16Bit: boolean; length: number } => {
   if (isAllLatin1(text)) {
-    const bytes = Buffer.allocUnsafe(text.length);
-    for (let i = 0; i < text.length; i++) {
-      bytes[i] = text.charCodeAt(i);
-    }
-    return { bytes, is16Bit: false, length: text.length };
+    return {
+      bytes: Buffer.from(text, 'latin1'),
+      is16Bit: false,
+      length: text.length,
+    };
   }
-  const bytes = Buffer.allocUnsafe(text.length * 2);
-  for (let i = 0; i < text.length; i++) {
-    bytes.writeUInt16LE(text.charCodeAt(i), i * 2);
-  }
-  return { bytes, is16Bit: true, length: text.length };
+  return {
+    bytes: Buffer.from(text, 'utf16le'),
+    is16Bit: true,
+    length: text.length,
+  };
 };
 
 export const computeWtfRapidHash24FromBytes = (bytes: Uint8Array): number =>

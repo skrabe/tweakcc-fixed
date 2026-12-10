@@ -1,8 +1,10 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'path';
 import * as crypto from 'crypto';
+import matter from 'gray-matter';
 import { StringsFile, reconstructContentFromPieces } from './systemPromptSync';
 import { CONFIG_DIR } from './config';
+import { listLayeredPromptFiles, resolveOverlayDirs } from './promptLayers';
 import { debug } from './utils';
 
 /**
@@ -183,6 +185,21 @@ export const setAppliedHashes = async (
   await writeAppliedHashIndex(index);
 };
 
+export const replaceAppliedHashes = async (
+  updates: Record<string, string>,
+  options?: { partialFilter?: boolean }
+): Promise<void> => {
+  if (options?.partialFilter) {
+    await setAppliedHashes(updates);
+    return;
+  }
+  const index: AppliedHashIndex = {};
+  for (const [promptId, hash] of Object.entries(updates)) {
+    index[promptId] = hash;
+  }
+  await writeAppliedHashIndex(index);
+};
+
 /**
  * Sets all applied hashes to null (used when restoring defaults)
  */
@@ -206,46 +223,45 @@ export const clearAllAppliedHashes = async (): Promise<void> => {
  * @returns true if any prompts have been modified, false otherwise
  */
 export const hasUnappliedSystemPromptChanges = async (
-  systemPromptsDir: string
+  systemPromptsDir: string,
+  overlayDirs: string[] = resolveOverlayDirs()
 ): Promise<boolean> => {
   try {
     const appliedHashes = await readAppliedHashIndex();
 
-    // If there are no applied hashes yet, nothing has been applied so no changes to track
     if (Object.keys(appliedHashes).length === 0) {
       return false;
     }
 
-    // Read all .md files in the system prompts directory
-    const files = await fs.readdir(systemPromptsDir);
-    const mdFiles = files.filter(f => f.endsWith('.md'));
+    const layeredFiles = await listLayeredPromptFiles(
+      systemPromptsDir,
+      overlayDirs
+    );
 
-    for (const file of mdFiles) {
-      const promptId = file.replace('.md', '');
+    for (const [promptId, appliedHash] of Object.entries(appliedHashes)) {
+      if (appliedHash === null) continue;
+      if (!layeredFiles.has(`${promptId}.md`)) {
+        return true;
+      }
+    }
+
+    for (const [file, entry] of layeredFiles.entries()) {
+      const promptId = file.slice(0, -3);
       const appliedHash = appliedHashes[promptId];
 
-      // If this prompt doesn't have an applied hash entry, skip it
-      if (appliedHash === undefined) {
+      if (appliedHash === undefined || appliedHash === null) {
+        if (entry.isOverlay) {
+          return true;
+        }
         continue;
       }
 
-      // If the applied hash is null (restored to defaults), skip comparison
-      if (appliedHash === null) {
-        continue;
-      }
-
-      // Read the current file and compute its hash
-      const filePath = path.join(systemPromptsDir, file);
-      const fileContent = await fs.readFile(filePath, 'utf8');
-
-      // Parse the markdown to extract just the content (excluding frontmatter)
-      const matter = await import('gray-matter');
-      const parsed = matter.default(fileContent, {
+      const fileContent = await fs.readFile(entry.fullPath, 'utf8');
+      const parsed = matter(fileContent, {
         delimiters: ['<!--', '-->'],
       });
       const currentHash = computeMD5Hash(parsed.content);
 
-      // If the current hash doesn't match the applied hash, changes have been made
       if (currentHash !== appliedHash) {
         return true;
       }
@@ -253,7 +269,6 @@ export const hasUnappliedSystemPromptChanges = async (
 
     return false;
   } catch (error) {
-    // If we can't read the directory or files, assume no changes
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return false;
     }

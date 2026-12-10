@@ -229,9 +229,14 @@ export class AotImageView {
   private readonly stringConstantsBuf: Buffer;
   private readonly stringHeadersBuf: Buffer;
   private readonly functionStartsBuf: Buffer;
+  private readonly scU32: Uint32Array | null;
+  private readonly lsU32: Uint32Array | null;
+  private readonly shU32: Uint32Array | null;
   private readonly textVaddr: bigint;
   private readonly codedTexts: CodedTextsDecoder | null;
   private readonly codeOffsetUnit: number;
+  private stringConstantLookupCache: Map<string, number | number[]> | null =
+    null;
   private stringConstantsByTextCache: Map<string, number[]> | null = null;
 
   constructor(public readonly raw: Buffer) {
@@ -249,6 +254,30 @@ export class AotImageView {
     this.functionStartsBuf = this.sectionBytes(
       AOT_IMAGE_SECTION.FunctionStarts
     );
+    this.scU32 =
+      this.stringConstantsBuf.byteOffset % 4 === 0
+        ? new Uint32Array(
+            this.stringConstantsBuf.buffer,
+            this.stringConstantsBuf.byteOffset,
+            this.stringConstantsBuf.byteLength >>> 2
+          )
+        : null;
+    this.lsU32 =
+      this.longStringsBuf.byteOffset % 4 === 0
+        ? new Uint32Array(
+            this.longStringsBuf.buffer,
+            this.longStringsBuf.byteOffset,
+            this.longStringsBuf.byteLength >>> 2
+          )
+        : null;
+    this.shU32 =
+      this.stringHeadersBuf.byteOffset % 4 === 0
+        ? new Uint32Array(
+            this.stringHeadersBuf.buffer,
+            this.stringHeadersBuf.byteOffset,
+            this.stringHeadersBuf.byteLength >>> 2
+          )
+        : null;
     this.textVaddr =
       this.header.address +
       BigInt(this.header.sections[AOT_IMAGE_SECTION.Text].offset);
@@ -281,18 +310,6 @@ export class AotImageView {
     return this.raw.subarray(start, start + len);
   }
 
-  private decodeListedRange(index: number): { offset: number; length: number } {
-    const word = this.longStringsBuf.readUInt32LE(index * 4);
-    const length = word & 0xff;
-    if (length !== 0) {
-      return { offset: word >>> 8, length };
-    }
-    return {
-      offset: this.longStringsBuf.readUInt32LE((index + 1) * 4),
-      length: this.longStringsBuf.readUInt32LE((index + 2) * 4),
-    };
-  }
-
   private decodeTextSlice(
     offset: number,
     length: number,
@@ -300,11 +317,55 @@ export class AotImageView {
   ): string {
     if (length === 0) return '';
     if (is16Bit) {
-      return this.textBuf
-        .subarray(offset, offset + length * 2)
-        .toString('utf16le');
+      return this.textBuf.toString('utf16le', offset, offset + length * 2);
     }
-    return this.textBuf.subarray(offset, offset + length).toString('latin1');
+    return this.textBuf.toString('latin1', offset, offset + length);
+  }
+
+  private decodeListedText(index: number, is16Bit: boolean): string {
+    const lsU32 = this.lsU32;
+    const word = lsU32
+      ? lsU32[index]
+      : this.longStringsBuf.readUInt32LE(index * 4);
+    const length = word & 0xff;
+    if (length !== 0) {
+      return this.decodeTextSlice(word >>> 8, length, is16Bit);
+    }
+    const offset = lsU32
+      ? lsU32[index + 1]
+      : this.longStringsBuf.readUInt32LE((index + 1) * 4);
+    const longLen = lsU32
+      ? lsU32[index + 2]
+      : this.longStringsBuf.readUInt32LE((index + 2) * 4);
+    return this.decodeTextSlice(offset, longLen, is16Bit);
+  }
+
+  getStringHeaderLength(sid: number): number {
+    if (sid <= 0 || sid >= this.header.numbers.endOfStringHeaders) {
+      return -1;
+    }
+    if (this.header.imageForm === AOT_IMAGE_FORM.PositionIndependent) {
+      const shU32 = this.shU32;
+      const rangeOrIndex = shU32
+        ? shU32[sid * 2]
+        : this.stringHeadersBuf.readUInt32LE(sid * 8);
+      const hashAndFlags = shU32
+        ? shU32[sid * 2 + 1]
+        : this.stringHeadersBuf.readUInt32LE(sid * 8 + 4);
+      if (hashAndFlags === 0) return -1;
+      const lowLen = rangeOrIndex & 0xff;
+      if (lowLen !== 0) return lowLen;
+      const idx = rangeOrIndex >>> 8;
+      const lsU32 = this.lsU32;
+      const lw = lsU32 ? lsU32[idx] : this.longStringsBuf.readUInt32LE(idx * 4);
+      const ll = lw & 0xff;
+      return ll !== 0
+        ? ll
+        : lsU32
+          ? lsU32[idx + 2]
+          : this.longStringsBuf.readUInt32LE((idx + 2) * 4);
+    }
+    return this.stringHeadersBuf.readUInt32LE(sid * 24 + 4);
   }
 
   decodeStringHeader(sid: number): string | null {
@@ -312,16 +373,20 @@ export class AotImageView {
       return null;
     }
     if (this.header.imageForm === AOT_IMAGE_FORM.PositionIndependent) {
-      const rangeOrIndex = this.stringHeadersBuf.readUInt32LE(sid * 8);
-      const hashAndFlags = this.stringHeadersBuf.readUInt32LE(sid * 8 + 4);
+      const shU32 = this.shU32;
+      const rangeOrIndex = shU32
+        ? shU32[sid * 2]
+        : this.stringHeadersBuf.readUInt32LE(sid * 8);
+      const hashAndFlags = shU32
+        ? shU32[sid * 2 + 1]
+        : this.stringHeadersBuf.readUInt32LE(sid * 8 + 4);
       if (hashAndFlags === 0) return null;
       const is16Bit = (hashAndFlags & AOT_STRING_FLAG.IS_16BIT) !== 0;
       const lowLen = rangeOrIndex & 0xff;
-      const { offset, length } =
-        lowLen === 0
-          ? this.decodeListedRange(rangeOrIndex >>> 8)
-          : { offset: rangeOrIndex >>> 8, length: lowLen };
-      return this.decodeTextSlice(offset, length, is16Bit);
+      if (lowLen === 0) {
+        return this.decodeListedText(rangeOrIndex >>> 8, is16Bit);
+      }
+      return this.decodeTextSlice(rangeOrIndex >>> 8, lowLen, is16Bit);
     }
 
     const base = sid * 24;
@@ -335,11 +400,53 @@ export class AotImageView {
     return this.decodeTextSlice(rel, length, !is8Bit);
   }
 
+  isStringConstantAtomOrIdentifier(cid: number): boolean {
+    if (cid < 0 || cid >= this.numberOfStringCells) {
+      throw new RangeError(`StringConstant id out of bounds: ${cid}`);
+    }
+    if (cid < this.header.numbers.numberOfPlacedConstants) {
+      return false;
+    }
+    const word = this.scU32
+      ? this.scU32[cid]
+      : this.stringConstantsBuf.readUInt32LE(cid * 4);
+    if (
+      (word &
+        (AOT_STRING_FLAG.IS_ATOM | AOT_STRING_FLAG.HAS_IDENTIFIER_NUMBER)) !==
+      0
+    ) {
+      return true;
+    }
+    if (
+      word !== 0 &&
+      !isWordCoded(word) &&
+      (word & AOT_STRING_FLAG.HAS_NO_HEADER) === 0
+    ) {
+      const headerId = word & AOT_STRING_FLAG.HASH_MASK;
+      if (headerId > 0 && headerId < this.header.numbers.endOfStringHeaders) {
+        if (headerId < this.header.numbers.endOfIdentifiers) {
+          return true;
+        }
+        if (this.header.imageForm === AOT_IMAGE_FORM.PositionIndependent) {
+          const hf = this.shU32
+            ? this.shU32[headerId * 2 + 1]
+            : this.stringHeadersBuf.readUInt32LE(headerId * 8 + 4);
+          return (hf & AOT_STRING_FLAG.IS_ATOM) !== 0;
+        }
+        const hf = this.stringHeadersBuf.readUInt32LE(headerId * 24 + 16);
+        return (hf & STRING_IMPL_FLAG_ATOM) !== 0;
+      }
+    }
+    return false;
+  }
+
   getStringConstantMeta(cid: number): StringConstantMeta {
     if (cid < 0 || cid >= this.numberOfStringCells) {
       throw new RangeError(`StringConstant id out of bounds: ${cid}`);
     }
-    const word = this.stringConstantsBuf.readUInt32LE(cid * 4);
+    const word = this.scU32
+      ? this.scU32[cid]
+      : this.stringConstantsBuf.readUInt32LE(cid * 4);
     if (cid < this.header.numbers.numberOfPlacedConstants) {
       return {
         cid,
@@ -371,7 +478,9 @@ export class AotImageView {
         isAtom = true;
       }
       if (this.header.imageForm === AOT_IMAGE_FORM.PositionIndependent) {
-        const hf = this.stringHeadersBuf.readUInt32LE(headerId * 8 + 4);
+        const hf = this.shU32
+          ? this.shU32[headerId * 2 + 1]
+          : this.stringHeadersBuf.readUInt32LE(headerId * 8 + 4);
         if ((hf & AOT_STRING_FLAG.IS_ATOM) !== 0) isAtom = true;
         if ((hf & AOT_STRING_FLAG.IS_16BIT) !== 0) is16Bit = true;
       } else {
@@ -395,7 +504,9 @@ export class AotImageView {
 
   decodeStringConstant(cid: number): string | null {
     if (cid < 0 || cid >= this.numberOfStringCells) return null;
-    const word = this.stringConstantsBuf.readUInt32LE(cid * 4);
+    const word = this.scU32
+      ? this.scU32[cid]
+      : this.stringConstantsBuf.readUInt32LE(cid * 4);
     if (cid < this.header.numbers.numberOfPlacedConstants) {
       const offset = word >>> 7;
       const length = word & 0x7f;
@@ -415,34 +526,74 @@ export class AotImageView {
         this.header.imageForm === AOT_IMAGE_FORM.PositionIndependent &&
         sid > 0 &&
         sid < this.header.numbers.endOfStringHeaders &&
-        this.stringHeadersBuf.readUInt32LE(sid * 8) === 0 &&
-        this.stringHeadersBuf.readUInt32LE(sid * 8 + 4) === 0
+        (this.shU32
+          ? this.shU32[sid * 2] === 0 && this.shU32[sid * 2 + 1] === 0
+          : this.stringHeadersBuf.readUInt32LE(sid * 8) === 0 &&
+            this.stringHeadersBuf.readUInt32LE(sid * 8 + 4) === 0)
       ) {
         return '';
       }
       return decoded;
     }
     const is16Bit = (word & AOT_STRING_FLAG.IS_16BIT) !== 0;
-    const { offset, length } = this.decodeListedRange(
-      word & AOT_STRING_FLAG.HASH_MASK
+    return this.decodeListedText(word & AOT_STRING_FLAG.HASH_MASK, is16Bit);
+  }
+
+  getStringConstantLookup(): ReadonlyMap<string, number | readonly number[]> {
+    if (this.stringConstantLookupCache !== null) {
+      return this.stringConstantLookupCache;
+    }
+    const map = new Map<string, number | number[]>();
+    const placedCount = Math.min(
+      this.header.numbers.numberOfPlacedConstants,
+      this.numberOfStringCells
     );
-    return this.decodeTextSlice(offset, length, is16Bit);
+    const nCells = this.numberOfStringCells;
+    const scU32 = this.scU32;
+    const scBuf = this.stringConstantsBuf;
+    const textBuf = this.textBuf;
+
+    for (let cid = 0; cid < placedCount; cid++) {
+      const word = scU32 ? scU32[cid] : scBuf.readUInt32LE(cid * 4);
+      const offset = word >>> 7;
+      const length = word & 0x7f;
+      const s =
+        length === 0 ? '' : textBuf.toString('latin1', offset, offset + length);
+      const prev = map.get(s);
+      if (prev === undefined) {
+        map.set(s, cid);
+      } else if (typeof prev === 'number') {
+        map.set(s, [prev, cid]);
+      } else {
+        prev.push(cid);
+      }
+    }
+
+    for (let cid = placedCount; cid < nCells; cid++) {
+      const s = this.decodeStringConstant(cid);
+      if (s === null) continue;
+      const prev = map.get(s);
+      if (prev === undefined) {
+        map.set(s, cid);
+      } else if (typeof prev === 'number') {
+        map.set(s, [prev, cid]);
+      } else {
+        prev.push(cid);
+      }
+    }
+
+    this.stringConstantLookupCache = map;
+    return map;
   }
 
   getStringConstantsByText(): ReadonlyMap<string, readonly number[]> {
     if (this.stringConstantsByTextCache !== null) {
       return this.stringConstantsByTextCache;
     }
+    const lookup = this.getStringConstantLookup();
     const map = new Map<string, number[]>();
-    for (let cid = 0; cid < this.numberOfStringCells; cid++) {
-      const s = this.decodeStringConstant(cid);
-      if (s === null) continue;
-      let list = map.get(s);
-      if (!list) {
-        list = [];
-        map.set(s, list);
-      }
-      list.push(cid);
+    for (const [s, entry] of lookup.entries()) {
+      map.set(s, typeof entry === 'number' ? [entry] : [...entry]);
     }
     this.stringConstantsByTextCache = map;
     return map;
@@ -495,28 +646,62 @@ export class AotImageView {
   }
 }
 
-export const rebuildAotImage = (
+export interface RebuiltAotImageChunks {
+  chunks: Buffer[];
+  totalSize: number;
+  codeOffset: number;
+  executableSize: number;
+}
+
+const SINGLE_ZERO_BYTE = Buffer.alloc(1);
+
+export const rebuildAotImageChunks = (
   view: AotImageView,
   mutations: AotImageMutations,
   pageAlign: number
-): Buffer => {
+): RebuiltAotImageChunks => {
   if (pageAlign < AOT_MIN_PAGE_SIZE || pageAlign % AOT_MIN_PAGE_SIZE !== 0) {
     throw new Error(`Invalid AOT page alignment: ${pageAlign}`);
   }
   const h = view.header;
   const scReplacements = mutations.stringConstantReplacements ?? new Map();
 
-  const shouldFlattenPlaced =
-    h.numbers.numberOfPlacedConstants > 0 &&
-    Array.from(scReplacements.keys()).some(
-      cid => cid < h.numbers.numberOfPlacedConstants
-    );
+  let shouldFlattenPlaced = false;
+  if (h.numbers.numberOfPlacedConstants > 0) {
+    for (const cid of scReplacements.keys()) {
+      if (cid < h.numbers.numberOfPlacedConstants) {
+        shouldFlattenPlaced = true;
+        break;
+      }
+    }
+  }
 
   const origLongStrings = view.sectionBytes(AOT_IMAGE_SECTION.LongStrings);
-  const longWords: number[] = [];
-  for (let i = 0; i < origLongStrings.length; i += 4) {
-    longWords.push(origLongStrings.readUInt32LE(i));
+  const origLongWordCount = origLongStrings.length >>> 2;
+  const oldPlaced = h.numbers.numberOfPlacedConstants;
+  let longWordsCap =
+    origLongWordCount +
+    (shouldFlattenPlaced ? oldPlaced * 2 : 0) +
+    scReplacements.size * 4 +
+    16;
+  let longWordsU32 = new Uint32Array(longWordsCap);
+  if (origLongStrings.length > 0) {
+    origLongStrings.copy(
+      Buffer.from(longWordsU32.buffer, 0, origLongStrings.length),
+      0
+    );
   }
+  let longWordLen = origLongWordCount;
+
+  const ensureLongWordsCap = (extra: number) => {
+    if (longWordLen + extra <= longWordsCap) return;
+    while (longWordLen + extra > longWordsCap) {
+      longWordsCap *= 2;
+    }
+    const next = new Uint32Array(longWordsCap);
+    next.set(longWordsU32.subarray(0, longWordLen));
+    longWordsU32 = next;
+  };
 
   const origText = view.sectionBytes(AOT_IMAGE_SECTION.Text);
   const appendedTextChunks: Buffer[] = [];
@@ -524,7 +709,7 @@ export const rebuildAotImage = (
 
   const appendText = (bytes: Buffer, is16Bit: boolean): number => {
     if (is16Bit && textLength % 2 !== 0) {
-      appendedTextChunks.push(Buffer.alloc(1));
+      appendedTextChunks.push(SINGLE_ZERO_BYTE);
       textLength += 1;
     }
     const offset = textLength;
@@ -540,42 +725,65 @@ export const rebuildAotImage = (
     length: number,
     hash24?: number
   ): number => {
-    const idx = longWords.length;
+    const idx = longWordLen;
     if (idx > AOT_STRING_FLAG.HASH_MASK) {
       throw new Error(
         `AOT LongStrings overflow: index ${idx} exceeds 24-bit limit`
       );
     }
+    ensureLongWordsCap(4);
     if (length > 0 && length <= 0xff && offset >>> 24 === 0) {
-      longWords.push(((offset << 8) | length) >>> 0);
+      longWordsU32[longWordLen++] = ((offset << 8) | length) >>> 0;
     } else {
-      longWords.push(0, offset >>> 0, length >>> 0);
+      longWordsU32[longWordLen++] = 0;
+      longWordsU32[longWordLen++] = offset >>> 0;
+      longWordsU32[longWordLen++] = length >>> 0;
     }
     if (hash24 !== undefined) {
-      longWords.push(hash24 >>> 0);
+      longWordsU32[longWordLen++] = hash24 >>> 0;
     }
     return idx;
   };
 
   const origStringsSec = view.sectionBytes(AOT_IMAGE_SECTION.Strings);
-  const newStringsSec = Buffer.from(origStringsSec);
+  let newStringsSec: Buffer = origStringsSec;
 
   const origScSec = view.sectionBytes(AOT_IMAGE_SECTION.StringConstants);
-  let newPlacedCount = h.numbers.numberOfPlacedConstants;
+  let newPlacedCount = oldPlaced;
   let newScSec: Buffer;
 
   if (shouldFlattenPlaced) {
-    const oldPlaced = h.numbers.numberOfPlacedConstants;
+    newStringsSec = Buffer.from(origStringsSec);
     const nCells = view.numberOfStringCells;
     newScSec = Buffer.allocUnsafe(nCells * 4);
     origScSec.copy(newScSec, 0, 0, nCells * 4);
     const placedWords = new Uint32Array(oldPlaced);
+    const origScU32 =
+      origScSec.byteOffset % 4 === 0
+        ? new Uint32Array(
+            origScSec.buffer,
+            origScSec.byteOffset,
+            origScSec.byteLength >>> 2
+          )
+        : null;
+    const newScU32 =
+      newScSec.byteOffset % 4 === 0
+        ? new Uint32Array(
+            newScSec.buffer,
+            newScSec.byteOffset,
+            newScSec.byteLength >>> 2
+          )
+        : null;
 
     for (let cid = 0; cid < oldPlaced; cid++) {
-      const packed = origScSec.readUInt32LE(cid * 4);
+      const packed = origScU32
+        ? origScU32[cid]
+        : origScSec.readUInt32LE(cid * 4);
       const off = packed >>> 7;
       const len = packed & 0x7f;
-      const origHash = origScSec.readUInt32LE((nCells + cid) * 4);
+      const origHash = origScU32
+        ? origScU32[nCells + cid]
+        : origScSec.readUInt32LE((nCells + cid) * 4);
       const lsIdx = appendListed(off, len, origHash);
       const word =
         (AOT_STRING_FLAG.HAS_TEXT |
@@ -583,13 +791,24 @@ export const rebuildAotImage = (
           AOT_STRING_FLAG.HAS_LISTED_HASH |
           lsIdx) >>>
         0;
-      newScSec.writeUInt32LE(word, cid * 4);
+      if (newScU32) newScU32[cid] = word;
+      else newScSec.writeUInt32LE(word, cid * 4);
       placedWords[cid] = word;
     }
 
     const nStringWords = h.numbers.numberOfStringWords;
+    const newStringsU32 =
+      newStringsSec.byteOffset % 4 === 0
+        ? new Uint32Array(
+            newStringsSec.buffer,
+            newStringsSec.byteOffset,
+            newStringsSec.byteLength >>> 2
+          )
+        : null;
     for (let i = 0; i < nStringWords; i++) {
-      const w = newStringsSec.readUInt32LE(i * 4);
+      const w = newStringsU32
+        ? newStringsU32[i]
+        : newStringsSec.readUInt32LE(i * 4);
       if (isWordPlacedConstant(w)) {
         const placedIdx = w & AOT_STRING_FLAG.HASH_MASK;
         if (placedIdx >= oldPlaced) {
@@ -597,7 +816,8 @@ export const rebuildAotImage = (
             `Strings[${i}] references out-of-range placed constant ${placedIdx}`
           );
         }
-        newStringsSec.writeUInt32LE(placedWords[placedIdx], i * 4);
+        if (newStringsU32) newStringsU32[i] = placedWords[placedIdx];
+        else newStringsSec.writeUInt32LE(placedWords[placedIdx], i * 4);
       }
     }
     newPlacedCount = 0;
@@ -637,125 +857,189 @@ export const rebuildAotImage = (
   }
 
   const origShSec = view.sectionBytes(AOT_IMAGE_SECTION.StringHeaders);
-  const newShSec =
-    h.imageForm === AOT_IMAGE_FORM.Absolute
-      ? Buffer.from(origShSec)
-      : origShSec;
-
-  const newLongStringsSec = Buffer.allocUnsafe(longWords.length * 4);
-  for (let i = 0; i < longWords.length; i++) {
-    newLongStringsSec.writeUInt32LE(longWords[i], i * 4);
-  }
-  const newTextSec =
-    appendedTextChunks.length === 0
-      ? Buffer.from(origText)
-      : Buffer.concat([origText, ...appendedTextChunks], textLength);
-
-  const newPtSec = Buffer.from(
-    view.sectionBytes(AOT_IMAGE_SECTION.ProgramTables)
+  const newLongStringsSec = Buffer.from(
+    longWordsU32.buffer,
+    0,
+    longWordLen * 4
   );
-  for (const patch of mutations.programTablesPatches ?? []) {
+  const origPtSec = view.sectionBytes(AOT_IMAGE_SECTION.ProgramTables);
+  const ptPatches = mutations.programTablesPatches ?? [];
+  for (const patch of ptPatches) {
     if (
       patch.offset < 0 ||
-      patch.offset + patch.data.length > newPtSec.length
+      patch.offset + patch.data.length > origPtSec.length
     ) {
       throw new RangeError(
         `ProgramTables patch out of bounds at ${patch.offset} (${patch.data.length} bytes)`
       );
     }
-    patch.data.copy(newPtSec, patch.offset);
   }
 
-  const sectionBuffers: Buffer[] = [];
+  const sectionSizes: number[] = [];
   for (let i = 0; i < h.numSections; i++) {
-    if (i === AOT_IMAGE_SECTION.Strings) sectionBuffers.push(newStringsSec);
+    if (i === AOT_IMAGE_SECTION.Strings)
+      sectionSizes.push(newStringsSec.length);
     else if (i === AOT_IMAGE_SECTION.LongStrings)
-      sectionBuffers.push(newLongStringsSec);
-    else if (i === AOT_IMAGE_SECTION.Text) sectionBuffers.push(newTextSec);
+      sectionSizes.push(newLongStringsSec.length);
+    else if (i === AOT_IMAGE_SECTION.Text) sectionSizes.push(textLength);
     else if (i === AOT_IMAGE_SECTION.StringConstants)
-      sectionBuffers.push(newScSec);
+      sectionSizes.push(newScSec.length);
     else if (i === AOT_IMAGE_SECTION.StringHeaders)
-      sectionBuffers.push(newShSec);
+      sectionSizes.push(origShSec.length);
     else if (i === AOT_IMAGE_SECTION.ProgramTables)
-      sectionBuffers.push(newPtSec);
-    else sectionBuffers.push(view.sectionBytes(i));
+      sectionSizes.push(origPtSec.length);
+    else sectionSizes.push(view.header.sections[i].size);
   }
 
   const newRanges: AotSectionRange[] = [];
   let cursor = alignUp(h.headerSize, AOT_SECTION_ALIGNMENT);
   for (let i = 0; i < h.numSections; i++) {
     const alignment =
-      i === AOT_IMAGE_SECTION.MethodTable && sectionBuffers[i].length > 0
+      i === AOT_IMAGE_SECTION.MethodTable && sectionSizes[i] > 0
         ? pageAlign
         : AOT_SECTION_ALIGNMENT;
     cursor = alignUp(cursor, alignment);
-    newRanges.push({ offset: cursor, size: sectionBuffers[i].length });
-    cursor += sectionBuffers[i].length;
+    newRanges.push({ offset: cursor, size: sectionSizes[i] });
+    cursor += sectionSizes[i];
   }
 
   const newCodeOffset = alignUp(cursor, pageAlign);
   const targetAddress = mutations.targetAddress ?? h.address;
 
-  if (h.imageForm === AOT_IMAGE_FORM.Absolute) {
-    const oldTextVaddr =
-      h.address + BigInt(h.sections[AOT_IMAGE_SECTION.Text].offset);
-    const newTextVaddr =
-      targetAddress + BigInt(newRanges[AOT_IMAGE_SECTION.Text].offset);
-    const shCount = h.numbers.endOfStringHeaders;
-    for (let sid = 0; sid < shCount; sid++) {
-      const base = sid * 24;
-      const len = newShSec.readUInt32LE(base + 4);
-      const chars = newShSec.readBigUInt64LE(base + 8);
-      if (len > 0 && chars !== 0n) {
-        const rel = chars - oldTextVaddr;
-        newShSec.writeBigUInt64LE(newTextVaddr + rel, base + 8);
-      }
-    }
-  }
-
   const oldCodeOffset = Number(h.codeOffset);
   const codeTail = view.raw.subarray(oldCodeOffset);
   const newTotalSize = alignUp(newCodeOffset + codeTail.length, pageAlign);
-  const out = Buffer.allocUnsafe(newTotalSize);
+  const executableSize = Number(h.executableSize);
 
-  view.raw.copy(out, 0, 0, h.headerSize);
-  let zeroFrom = h.headerSize;
-  for (let i = 0; i < h.numSections; i++) {
-    const { offset, size } = newRanges[i];
-    if (offset > zeroFrom) out.fill(0, zeroFrom, offset);
-    sectionBuffers[i].copy(out, offset);
-    zeroFrom = offset + size;
-  }
-  if (newCodeOffset > zeroFrom) out.fill(0, zeroFrom, newCodeOffset);
-  codeTail.copy(out, newCodeOffset);
-  const codeEnd = newCodeOffset + codeTail.length;
-  if (newTotalSize > codeEnd) out.fill(0, codeEnd, newTotalSize);
-
-  for (const patch of mutations.codePatches ?? []) {
-    if (
-      patch.offset < 0 ||
-      patch.offset + patch.data.length > Number(h.executableSize)
-    ) {
+  const codePatches = mutations.codePatches ?? [];
+  for (const patch of codePatches) {
+    if (patch.offset < 0 || patch.offset + patch.data.length > executableSize) {
       throw new RangeError(
         `Code patch out of bounds at ${patch.offset} (${patch.data.length} bytes)`
       );
     }
-    patch.data.copy(out, newCodeOffset + patch.offset);
   }
+
+  const prefix = Buffer.allocUnsafe(newCodeOffset);
+  view.raw.copy(prefix, 0, 0, h.headerSize);
+  let zeroFrom = h.headerSize;
+  for (let i = 0; i < h.numSections; i++) {
+    const { offset, size } = newRanges[i];
+    if (offset > zeroFrom) prefix.fill(0, zeroFrom, offset);
+    if (i === AOT_IMAGE_SECTION.Strings) {
+      newStringsSec.copy(prefix, offset);
+    } else if (i === AOT_IMAGE_SECTION.LongStrings) {
+      newLongStringsSec.copy(prefix, offset);
+    } else if (i === AOT_IMAGE_SECTION.Text) {
+      origText.copy(prefix, offset);
+      let textPos = offset + origText.length;
+      for (const chunk of appendedTextChunks) {
+        chunk.copy(prefix, textPos);
+        textPos += chunk.length;
+      }
+    } else if (i === AOT_IMAGE_SECTION.StringConstants) {
+      newScSec.copy(prefix, offset);
+    } else if (i === AOT_IMAGE_SECTION.StringHeaders) {
+      origShSec.copy(prefix, offset);
+      if (h.imageForm === AOT_IMAGE_FORM.Absolute) {
+        const oldTextVaddr =
+          h.address + BigInt(h.sections[AOT_IMAGE_SECTION.Text].offset);
+        const newTextVaddr =
+          targetAddress + BigInt(newRanges[AOT_IMAGE_SECTION.Text].offset);
+        const shCount = h.numbers.endOfStringHeaders;
+        for (let sid = 0; sid < shCount; sid++) {
+          const base = offset + sid * 24;
+          const len = prefix.readUInt32LE(base + 4);
+          const chars = prefix.readBigUInt64LE(base + 8);
+          if (len > 0 && chars !== 0n) {
+            const rel = chars - oldTextVaddr;
+            prefix.writeBigUInt64LE(newTextVaddr + rel, base + 8);
+          }
+        }
+      }
+    } else if (i === AOT_IMAGE_SECTION.ProgramTables) {
+      origPtSec.copy(prefix, offset);
+      for (const patch of ptPatches) {
+        patch.data.copy(prefix, offset + patch.offset);
+      }
+    } else {
+      view.sectionBytes(i).copy(prefix, offset);
+    }
+    zeroFrom = offset + size;
+  }
+  if (newCodeOffset > zeroFrom) prefix.fill(0, zeroFrom, newCodeOffset);
 
   const newFlags = mutations.setFlags
     ? (h.flags | mutations.setFlags) >>> 0
     : h.flags;
 
-  out.writeBigUInt64LE(BigInt(newTotalSize), 32);
-  out.writeBigUInt64LE(BigInt(newCodeOffset), 40);
-  out.writeBigUInt64LE(targetAddress, 56);
+  prefix.writeBigUInt64LE(BigInt(newTotalSize), 32);
+  prefix.writeBigUInt64LE(BigInt(newCodeOffset), 40);
+  prefix.writeBigUInt64LE(targetAddress, 56);
   for (let i = 0; i < h.numSections; i++) {
-    out.writeUInt32LE(newRanges[i].offset, 112 + i * 8);
-    out.writeUInt32LE(newRanges[i].size, 112 + i * 8 + 4);
+    prefix.writeUInt32LE(newRanges[i].offset, 112 + i * 8);
+    prefix.writeUInt32LE(newRanges[i].size, 112 + i * 8 + 4);
   }
-  out.writeUInt32LE(newFlags, h.flagsOffset);
-  out.writeUInt32LE(newPlacedCount, h.numbersOffset + 24);
+  prefix.writeUInt32LE(newFlags, h.flagsOffset);
+  prefix.writeUInt32LE(newPlacedCount, h.numbersOffset + 24);
 
-  return out;
+  const chunks: Buffer[] = [prefix];
+  if (codePatches.length === 0) {
+    if (codeTail.length > 0) chunks.push(codeTail);
+  } else {
+    const sorted = [...codePatches].sort((a, b) => a.offset - b.offset);
+    let hasOverlap = false;
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i].offset < sorted[i - 1].offset + sorted[i - 1].data.length) {
+        hasOverlap = true;
+        break;
+      }
+    }
+    if (hasOverlap) {
+      const patchedCode = Buffer.from(codeTail);
+      for (const patch of codePatches) {
+        patch.data.copy(patchedCode, patch.offset);
+      }
+      chunks.push(patchedCode);
+    } else {
+      let codeCursor = 0;
+      for (const patch of sorted) {
+        if (patch.offset > codeCursor) {
+          chunks.push(codeTail.subarray(codeCursor, patch.offset));
+        }
+        if (patch.data.length > 0) {
+          chunks.push(patch.data);
+        }
+        codeCursor = patch.offset + patch.data.length;
+      }
+      if (codeCursor < codeTail.length) {
+        chunks.push(codeTail.subarray(codeCursor));
+      }
+    }
+  }
+
+  const tailPad = newTotalSize - (newCodeOffset + codeTail.length);
+  if (tailPad > 0) {
+    chunks.push(Buffer.alloc(tailPad));
+  }
+
+  return {
+    chunks,
+    totalSize: newTotalSize,
+    codeOffset: newCodeOffset,
+    executableSize,
+  };
+};
+
+export const rebuildAotImage = (
+  view: AotImageView,
+  mutations: AotImageMutations,
+  pageAlign: number
+): Buffer => {
+  const { chunks, totalSize } = rebuildAotImageChunks(
+    view,
+    mutations,
+    pageAlign
+  );
+  return Buffer.concat(chunks, totalSize);
 };

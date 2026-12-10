@@ -1,22 +1,36 @@
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
+import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
+import { Worker } from 'node:worker_threads';
 
 import {
   isAotNativeBinary,
+  isAotNativeBinaryFromBuffer,
+  locateAotBunSectionFromFd,
   readAotBunSection,
+  readAotBunSectionFromBuffer,
+  readExact,
   type AotContainerFormat,
   type AotSectionLocation,
 } from './binaryPack';
 import {
+  BUN_TRAILER,
   decompressZstd,
+  GRAPH_FLAG,
   hasZstdSupport,
   isGraphPatchedByTweakcc,
+  MODULE_STRUCT_SIZE,
   parseAotGraphFromSection,
   TWEAKCC_PRELOAD_MODULE_PATH,
   type ParsedAotGraph,
 } from './bunGraph';
-import { AOT_ARCHITECTURE, AotImageView } from './image';
+import {
+  AOT_ARCHITECTURE,
+  AOT_IMAGE_SECTION,
+  AotImageView,
+  parseAotImageHeader,
+} from './image';
 import {
   validateAotSystemPrompts,
   type AotPromptValidationFinding,
@@ -39,6 +53,7 @@ export interface LoadedAotBinary {
   location: AotSectionLocation;
   graph: ParsedAotGraph;
   view: AotImageView;
+  rawBinaryBuffer?: Buffer;
 }
 
 export const resolveAotTargetPlatform = (
@@ -67,8 +82,89 @@ const sha256File = (filePath: string): string => {
   return hash.digest('hex');
 };
 
-const loadAotBinaryInternal = (binaryPath: string): LoadedAotBinary => {
-  const { location, sectionData } = readAotBunSection(binaryPath);
+const SHA256_WORKER_CODE = `
+const { parentPort, workerData } = require('node:worker_threads');
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+const hash = crypto.createHash('sha256');
+const fd = fs.openSync(workerData, 'r');
+try {
+  const buf = Buffer.allocUnsafe(4 * 1024 * 1024);
+  let n;
+  while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+    hash.update(n === buf.length ? buf : buf.subarray(0, n));
+  }
+} finally {
+  fs.closeSync(fd);
+}
+parentPort.postMessage(hash.digest('hex'));
+`;
+
+interface CancellableHashTask {
+  promise: Promise<string>;
+  cancel: () => void;
+}
+
+const startSha256FileInWorker = (filePath: string): CancellableHashTask => {
+  let worker: Worker | null = null;
+  let cancelled = false;
+  const promise = new Promise<string>((resolve, reject) => {
+    let settled = false;
+    try {
+      worker = new Worker(SHA256_WORKER_CODE, {
+        eval: true,
+        workerData: filePath,
+      });
+    } catch {
+      try {
+        resolve(sha256File(filePath));
+      } catch (err) {
+        reject(err);
+      }
+      return;
+    }
+    worker.once('message', (digest: string) => {
+      if (settled) return;
+      settled = true;
+      resolve(digest);
+    });
+    worker.once('error', () => {
+      if (settled || cancelled) return;
+      settled = true;
+      try {
+        resolve(sha256File(filePath));
+      } catch (err) {
+        reject(err);
+      }
+    });
+    worker.once('exit', code => {
+      if (settled || cancelled) return;
+      settled = true;
+      if (code !== 0) {
+        try {
+          resolve(sha256File(filePath));
+        } catch (err) {
+          reject(err);
+        }
+      }
+    });
+  });
+  return {
+    promise,
+    cancel: () => {
+      cancelled = true;
+      if (worker) {
+        void worker.terminate();
+      }
+    },
+  };
+};
+
+const buildLoadedAotBinary = (
+  location: AotSectionLocation,
+  sectionData: Buffer,
+  rawBinaryBuffer?: Buffer
+): LoadedAotBinary => {
   const graph = parseAotGraphFromSection(sectionData);
   const view = new AotImageView(graph.compiledProgram.imageBytes);
   const identity: AotBinaryIdentity = {
@@ -82,34 +178,209 @@ const loadAotBinaryInternal = (binaryPath: string): LoadedAotBinary => {
     stamp: view.header.stamp,
     identity: view.header.identity,
   };
-  return { identity, location, graph, view };
+  return { identity, location, graph, view, rawBinaryBuffer };
+};
+
+const loadAotBinaryInternal = (binaryPath: string): LoadedAotBinary => {
+  const { location, sectionData } = readAotBunSection(binaryPath);
+  return buildLoadedAotBinary(location, sectionData);
+};
+
+const tryReadAotBinaryIdentityFast = (
+  binaryPath: string
+): AotBinaryIdentity | null => {
+  let fd: number | null = null;
+  try {
+    const stat = fs.statSync(binaryPath);
+    if (!stat.isFile()) return null;
+    fd = fs.openSync(binaryPath, 'r');
+    const location = locateAotBunSectionFromFd(fd, stat.size);
+    if (!location || location.sectionSize < 64) return null;
+
+    const lenBuf = Buffer.allocUnsafe(8);
+    readExact(fd, lenBuf, location.sectionOffset, 'Bun payload length');
+    const payloadLength = Number(lenBuf.readBigUInt64LE(0));
+    if (payloadLength < 48 || 8 + payloadLength > location.sectionSize) {
+      return null;
+    }
+
+    const payloadBase = location.sectionOffset + 8;
+    const footer = Buffer.allocUnsafe(48);
+    readExact(fd, footer, payloadBase + payloadLength - 48, 'Bun footer');
+    if (!footer.subarray(32, 48).equals(BUN_TRAILER)) return null;
+
+    const byteCount = Number(footer.readBigUInt64LE(0));
+    const modOff = footer.readUInt32LE(8);
+    const modLen = footer.readUInt32LE(12);
+    const execOff = footer.readUInt32LE(20);
+    const execLen = footer.readUInt32LE(24);
+    const flags = footer.readUInt32LE(28);
+    if ((flags & GRAPH_FLAG.HAS_COMPILED_PROGRAM) === 0) return null;
+    if (modLen % MODULE_STRUCT_SIZE !== 0) return null;
+    if (
+      byteCount > payloadLength - 48 ||
+      modOff + modLen > byteCount ||
+      byteCount - modOff > 8 * 1024 * 1024
+    ) {
+      return null;
+    }
+
+    const metaTail = Buffer.allocUnsafe(byteCount - modOff);
+    readExact(fd, metaTail, payloadBase + modOff, 'Bun graph metadata');
+
+    const modCount = modLen / MODULE_STRUCT_SIZE;
+    let patched = false;
+    if (execLen > 0) {
+      let execStr: string;
+      if (execOff >= modOff && execOff + execLen <= byteCount) {
+        execStr = metaTail
+          .subarray(execOff - modOff, execOff - modOff + execLen)
+          .toString('utf8');
+      } else {
+        const execBuf = Buffer.allocUnsafe(execLen);
+        readExact(fd, execBuf, payloadBase + execOff, 'Bun compileExecArgv');
+        execStr = execBuf.toString('utf8');
+      }
+      if (execStr.includes(TWEAKCC_PRELOAD_MODULE_PATH)) {
+        patched = true;
+      }
+    }
+
+    if (!patched && modCount > 0) {
+      let minNameOff = Infinity;
+      let maxNameEnd = 0;
+      for (let i = 0; i < modCount; i++) {
+        const o = i * MODULE_STRUCT_SIZE;
+        const nOff = metaTail.readUInt32LE(o);
+        const nLen = metaTail.readUInt32LE(o + 4);
+        if (nLen === 0) continue;
+        if (nOff < minNameOff) minNameOff = nOff;
+        if (nOff + nLen > maxNameEnd) maxNameEnd = nOff + nLen;
+      }
+      if (
+        maxNameEnd > minNameOff &&
+        maxNameEnd - minNameOff <= 4 * 1024 * 1024
+      ) {
+        const namesBuf = Buffer.allocUnsafe(maxNameEnd - minNameOff);
+        readExact(fd, namesBuf, payloadBase + minNameOff, 'Bun module names');
+        for (let i = 0; i < modCount; i++) {
+          const o = i * MODULE_STRUCT_SIZE;
+          const nOff = metaTail.readUInt32LE(o);
+          const nLen = metaTail.readUInt32LE(o + 4);
+          if (nLen !== TWEAKCC_PRELOAD_MODULE_PATH.length) continue;
+          const rel = nOff - minNameOff;
+          if (
+            namesBuf.toString('utf8', rel, rel + nLen) ===
+            TWEAKCC_PRELOAD_MODULE_PATH
+          ) {
+            patched = true;
+            break;
+          }
+        }
+      } else if (maxNameEnd > minNameOff) {
+        return null;
+      }
+    }
+
+    let recordAt = modLen;
+    if ((flags & GRAPH_FLAG.HAS_SOURCE_HASHES) !== 0) {
+      recordAt += modCount * 4;
+    }
+    if ((flags & GRAPH_FLAG.HAS_BUILTIN_BYTECODE) !== 0) {
+      const count = metaTail.readUInt32LE(recordAt);
+      recordAt += 4 + count * 12;
+    }
+    if ((flags & GRAPH_FLAG.HAS_BYTECODE_STRING_TABLE) !== 0) {
+      recordAt += 8;
+    }
+    if ((flags & GRAPH_FLAG.HAS_STARTUP_MODULE_COUNT) !== 0) {
+      recordAt += 4;
+    }
+    if ((flags & GRAPH_FLAG.HAS_MODULE_INFO_STRING_TABLE) !== 0) {
+      recordAt += 8;
+    }
+    if ((flags & GRAPH_FLAG.HAS_PRELINKED_MODULE_GRAPH) !== 0) {
+      const count = metaTail.readUInt32LE(recordAt + 8);
+      recordAt += 12 + count * 4;
+    }
+    if ((flags & GRAPH_FLAG.HAS_RUNTIME_OPTIONS) !== 0) {
+      recordAt += 8;
+    }
+    if ((flags & GRAPH_FLAG.HAS_LINKED_BYTECODE_PAYLOAD) !== 0) {
+      recordAt += 24;
+    }
+    if (recordAt + 16 > metaTail.length) return null;
+
+    const imageOff = metaTail.readUInt32LE(recordAt);
+    const imageLen = metaTail.readUInt32LE(recordAt + 4);
+    if (imageLen < 576 || imageOff + imageLen > byteCount) return null;
+
+    const imageBase = payloadBase + imageOff;
+    const hdrLen = Math.min(1024, imageLen);
+    const hdrBuf = Buffer.allocUnsafe(hdrLen);
+    readExact(fd, hdrBuf, imageBase, 'BUNAOT01 header');
+    const header = parseAotImageHeader(hdrBuf);
+
+    const scSec = header.sections[AOT_IMAGE_SECTION.StringConstants];
+    const textSec = header.sections[AOT_IMAGE_SECTION.Text];
+    const placedCount = header.numbers.numberOfPlacedConstants;
+    const numberOfStringCells = scSec.size / 4 - placedCount;
+    if (placedCount <= 0 || textSec.size === 0) return null;
+
+    const placedBuf = Buffer.allocUnsafe(placedCount * 4);
+    readExact(fd, placedBuf, imageBase + scSec.offset, 'AOT placed constants');
+    const textBuf = Buffer.allocUnsafe(textSec.size);
+    readExact(fd, textBuf, imageBase + textSec.offset, 'AOT text section');
+
+    let version: string | null = null;
+    for (let cid = 0; cid < placedCount; cid++) {
+      const word = placedBuf.readUInt32LE(cid * 4);
+      const len = word & 0x7f;
+      if (len < 17) continue;
+      const off = word >>> 7;
+      if (off + len > textBuf.length) continue;
+      const text = textBuf.toString('latin1', off, off + len);
+      const exact = text.match(AOT_VERSION_EXACT_RE);
+      if (exact) {
+        version = exact[1];
+        break;
+      }
+    }
+    if (version === null) return null;
+
+    return {
+      format: location.format,
+      architecture: header.architecture,
+      imageForm: header.imageForm,
+      version,
+      functionCount: header.functionCount,
+      numberOfStringCells,
+      patched,
+      stamp: header.stamp,
+      identity: header.identity,
+    };
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        void 0;
+      }
+    }
+  }
 };
 
 export const readAotBinaryIdentity = (binaryPath: string): AotBinaryIdentity =>
+  tryReadAotBinaryIdentityFast(binaryPath) ??
   loadAotBinaryInternal(binaryPath).identity;
 
-export const loadVerifiedAotBackup = (
-  backupPath: string,
-  targetPath: string,
+const collectAotBackupMismatches = (
+  backup: AotBinaryIdentity,
+  target: AotBinaryIdentity,
   expectedVersion?: string
-): LoadedAotBinary => {
-  const backupIsAot = isAotNativeBinary(backupPath);
-  const targetIsAot = isAotNativeBinary(targetPath);
-  if (!backupIsAot || !targetIsAot) {
-    throw new Error(
-      `Backup binary format mismatch between ${backupPath} (aot=${backupIsAot}) and ${targetPath} (aot=${targetIsAot}). Reinstall Claude Code or replace the backup before continuing.`
-    );
-  }
-
-  const loadedBackup = loadAotBinaryInternal(backupPath);
-  const backup = loadedBackup.identity;
-  if (backup.patched) {
-    throw new Error(
-      `Backup binary at ${backupPath} appears to be already patched by tweakcc. Reinstall Claude Code or restore a pristine backup before continuing.`
-    );
-  }
-
-  const target = readAotBinaryIdentity(targetPath);
+): string[] => {
   const mismatches: string[] = [];
   if (backup.format !== target.format) {
     mismatches.push(`format ${backup.format} != ${target.format}`);
@@ -146,16 +417,50 @@ export const loadVerifiedAotBackup = (
   ) {
     mismatches.push('AOT image header identity/stamp differs from target');
   }
+  return mismatches;
+};
+
+const isSameFilePath = (a: string, b: string): boolean => {
+  if (path.resolve(a) === path.resolve(b)) return true;
+  try {
+    return fs.realpathSync(a) === fs.realpathSync(b);
+  } catch {
+    return false;
+  }
+};
+
+export const loadVerifiedAotBackup = (
+  backupPath: string,
+  targetPath: string,
+  expectedVersion?: string
+): LoadedAotBinary => {
+  const backupIsAot = isAotNativeBinary(backupPath);
+  const targetIsAot = isAotNativeBinary(targetPath);
+  if (!backupIsAot || !targetIsAot) {
+    throw new Error(
+      `Backup binary format mismatch between ${backupPath} (aot=${backupIsAot}) and ${targetPath} (aot=${targetIsAot}). Reinstall Claude Code or replace the backup before continuing.`
+    );
+  }
+
+  const loadedBackup = loadAotBinaryInternal(backupPath);
+  const backup = loadedBackup.identity;
+  if (backup.patched) {
+    throw new Error(
+      `Backup binary at ${backupPath} appears to be already patched by tweakcc. Reinstall Claude Code or restore a pristine backup before continuing.`
+    );
+  }
+
+  const target = readAotBinaryIdentity(targetPath);
+  const mismatches = collectAotBackupMismatches(
+    backup,
+    target,
+    expectedVersion
+  );
   if (!target.patched && mismatches.length === 0) {
-    let sameFile = path.resolve(backupPath) === path.resolve(targetPath);
-    if (!sameFile) {
-      try {
-        sameFile = fs.realpathSync(backupPath) === fs.realpathSync(targetPath);
-      } catch {
-        sameFile = false;
-      }
-    }
-    if (!sameFile && sha256File(backupPath) !== sha256File(targetPath)) {
+    if (
+      !isSameFilePath(backupPath, targetPath) &&
+      sha256File(backupPath) !== sha256File(targetPath)
+    ) {
       mismatches.push('pristine binary SHA-256 differs from target');
     }
   }
@@ -167,6 +472,86 @@ export const loadVerifiedAotBackup = (
   }
 
   return loadedBackup;
+};
+
+export const loadVerifiedAotBackupAsync = async (
+  backupPath: string,
+  targetPath: string,
+  expectedVersion?: string
+): Promise<LoadedAotBinary> => {
+  const backupBufPromise = fsp.readFile(backupPath).catch(() => null);
+  const targetIsAot = isAotNativeBinary(targetPath);
+  const preloadedTarget = targetIsAot
+    ? tryReadAotBinaryIdentityFast(targetPath)
+    : null;
+  const sameFile = isSameFilePath(backupPath, targetPath);
+  const earlyTargetHashTask =
+    preloadedTarget && !preloadedTarget.patched && !sameFile
+      ? startSha256FileInWorker(targetPath)
+      : null;
+
+  try {
+    const backupBuf = await backupBufPromise;
+    const backupIsAot = backupBuf
+      ? isAotNativeBinaryFromBuffer(backupBuf)
+      : isAotNativeBinary(backupPath);
+    if (!backupIsAot || !targetIsAot) {
+      earlyTargetHashTask?.cancel();
+      throw new Error(
+        `Backup binary format mismatch between ${backupPath} (aot=${backupIsAot}) and ${targetPath} (aot=${targetIsAot}). Reinstall Claude Code or replace the backup before continuing.`
+      );
+    }
+
+    const loadedBackup = backupBuf
+      ? (() => {
+          const { location, sectionData } = readAotBunSectionFromBuffer(
+            backupBuf,
+            backupPath
+          );
+          return buildLoadedAotBinary(location, sectionData, backupBuf);
+        })()
+      : loadAotBinaryInternal(backupPath);
+
+    const backup = loadedBackup.identity;
+    if (backup.patched) {
+      earlyTargetHashTask?.cancel();
+      throw new Error(
+        `Backup binary at ${backupPath} appears to be already patched by tweakcc. Reinstall Claude Code or restore a pristine backup before continuing.`
+      );
+    }
+
+    const target = preloadedTarget ?? readAotBinaryIdentity(targetPath);
+    const mismatches = collectAotBackupMismatches(
+      backup,
+      target,
+      expectedVersion
+    );
+
+    if (!target.patched && mismatches.length === 0 && !sameFile) {
+      const targetHashTask =
+        earlyTargetHashTask ?? startSha256FileInWorker(targetPath);
+      const backupHash = backupBuf
+        ? crypto.createHash('sha256').update(backupBuf).digest('hex')
+        : sha256File(backupPath);
+      const targetHash = await targetHashTask.promise;
+      if (backupHash !== targetHash) {
+        mismatches.push('pristine binary SHA-256 differs from target');
+      }
+    } else {
+      earlyTargetHashTask?.cancel();
+    }
+
+    if (mismatches.length > 0) {
+      throw new Error(
+        `Refusing to use mismatched AOT backup ${backupPath} for target ${targetPath}: ${mismatches.join(', ')}.`
+      );
+    }
+
+    return loadedBackup;
+  } catch (err) {
+    earlyTargetHashTask?.cancel();
+    throw err;
+  }
 };
 
 export const assertAotBackupMatchesTarget = (
@@ -321,10 +706,12 @@ export const inspectAotBinary = (binaryPath: string): AotBinaryInventory => {
 
 export const validateAotBinaryPrompts = async (
   binaryPath: string,
-  ccVersion?: string
+  ccVersion?: string,
+  options?: { overlayDirs?: string[]; strictVersion?: boolean }
 ): Promise<{
   version: string | null;
   catalogCount: number;
+  expectedOverrideCount: number;
   checked: number;
   matched: number;
   findings: AotPromptValidationFinding[];
@@ -342,6 +729,9 @@ export const validateAotBinaryPrompts = async (
     ccVersion: resolvedVersion,
     targetPlatform: resolveAotTargetPlatform(location.format),
     strictCatalogue: true,
+    strictVersion: options?.strictVersion ?? true,
+    strictDirs: true,
+    overlayDirs: options?.overlayDirs,
   });
   return {
     version: resolvedVersion || null,

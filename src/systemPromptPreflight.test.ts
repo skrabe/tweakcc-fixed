@@ -10,7 +10,7 @@ import {
   pristineBodiesById,
 } from './systemPromptSync';
 
-const VERSION = '2.1.215';
+const VERSION = '2.1.336';
 
 describe('encodeReplacementForDelimiter', () => {
   it('doubles backslashes and escapes newlines/quotes at a double-quoted site', () => {

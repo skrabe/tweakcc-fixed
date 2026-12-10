@@ -92,6 +92,28 @@ if (files.includes(curFile)) {
     void 0;
   }
 }
+if (cur.size === 0) {
+  for (const set of sets) {
+    const bp = path.join(set.dir, 'baselines.json');
+    if (!fs.existsSync(bp)) continue;
+    try {
+      const doc = JSON.parse(fs.readFileSync(bp, 'utf8'));
+      for (const p of doc.prompts || []) {
+        if (!p.id) continue;
+        if (!cur.has(p.id)) cur.set(p.id, new Set());
+        cur.get(p.id).add(reconstruct(p));
+      }
+    } catch {
+      void 0;
+    }
+  }
+}
+if (cur.size === 0) {
+  console.error(
+    `checkStaleReinjection: no baselines found for ${version} (neither data/prompts/${curFile} nor set baselines.json)`
+  );
+  process.exit(2);
+}
 
 // Word-shingle granularity, NOT sentences. Override bodies hard-wrap prose
 // mid-sentence and are dense with backticks and list markers, so every attempt to

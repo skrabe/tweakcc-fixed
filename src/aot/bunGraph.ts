@@ -81,6 +81,7 @@ export interface ParsedAotGraph {
 
 export interface AotGraphMutations {
   newImageBytes?: Buffer;
+  newImageChunks?: { chunks: readonly Buffer[]; totalSize: number };
   assetReplacements?: Map<string, Buffer>;
   preloadSource?: string;
   allowCodeFromDisk?: boolean;
@@ -398,17 +399,17 @@ export const isGraphPatchedByTweakcc = (graph: ParsedAotGraph): boolean =>
   graph.modules.some(m => m.name === TWEAKCC_PRELOAD_MODULE_PATH) ||
   graph.compileExecArgv.includes(TWEAKCC_PRELOAD_MODULE_PATH);
 
-export const buildAotSectionFromGraph = (
+const NUL_BYTE = Buffer.from([0]);
+
+export const buildAotSectionChunksFromGraph = (
   graph: ParsedAotGraph,
   mutations: AotGraphMutations
-): { sectionData: Buffer; aotOffsetInSection: number } => {
+): { chunks: Buffer[]; totalLength: number; aotOffsetInSection: number } => {
   const pageAlign = mutations.pageAlign;
   if (pageAlign < AOT_MIN_PAGE_SIZE || pageAlign % AOT_MIN_PAGE_SIZE !== 0) {
     throw new Error(`Invalid AOT graph pageAlign: ${pageAlign}`);
   }
 
-  const imageBytes =
-    mutations.newImageBytes ?? graph.compiledProgram.imageBytes;
   const assetReplacements = mutations.assetReplacements ?? new Map();
 
   const modules: GraphModuleEntry[] = graph.modules
@@ -471,7 +472,7 @@ export const buildAotSectionFromGraph = (
   const pushBytesWithNul = (buf: Buffer): StringPtr => {
     if (buf.length === 0) return { offset: 0, length: 0 };
     const offset = payloadCursor;
-    chunks.push(buf, Buffer.from([0]));
+    chunks.push(buf, NUL_BYTE);
     payloadCursor += buf.length + 1;
     return { offset, length: buf.length };
   };
@@ -486,7 +487,20 @@ export const buildAotSectionFromGraph = (
   const aotOffsetInSection = pageAlign;
   const aotOffsetInPayload = aotOffsetInSection - 8;
   padTo(aotOffsetInPayload);
-  const imagePtr = pushBytes(imageBytes);
+
+  let imagePtr: StringPtr;
+  if (mutations.newImageChunks) {
+    const offset = payloadCursor;
+    for (const c of mutations.newImageChunks.chunks) {
+      if (c.length > 0) chunks.push(c);
+    }
+    payloadCursor += mutations.newImageChunks.totalSize;
+    imagePtr = { offset, length: mutations.newImageChunks.totalSize };
+  } else {
+    const imageBytes =
+      mutations.newImageBytes ?? graph.compiledProgram.imageBytes;
+    imagePtr = pushBytes(imageBytes);
+  }
 
   const contentsPtrs = modules.map(mod => pushBytesWithNul(mod.contents));
 
@@ -670,7 +684,20 @@ export const buildAotSectionFromGraph = (
   payloadLenBuf.writeBigUInt64LE(BigInt(payloadCursor), 0);
 
   return {
-    sectionData: Buffer.concat([payloadLenBuf, ...chunks], 8 + payloadCursor),
+    chunks: [payloadLenBuf, ...chunks],
+    totalLength: 8 + payloadCursor,
+    aotOffsetInSection,
+  };
+};
+
+export const buildAotSectionFromGraph = (
+  graph: ParsedAotGraph,
+  mutations: AotGraphMutations
+): { sectionData: Buffer; aotOffsetInSection: number } => {
+  const { chunks, totalLength, aotOffsetInSection } =
+    buildAotSectionChunksFromGraph(graph, mutations);
+  return {
+    sectionData: Buffer.concat(chunks, totalLength),
     aotOffsetInSection,
   };
 };
