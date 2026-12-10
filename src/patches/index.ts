@@ -25,6 +25,8 @@ import {
   updateConfigFile,
 } from '../config';
 import { ClaudeCodeInstallationInfo, TweakccConfig } from '../types';
+import { applyAotCustomization } from '../aot/apply';
+import { isAotNativeBinary } from '../aot/binaryPack';
 import { debug, replaceFileBreakingHardLinks } from '../utils';
 import {
   extractClaudeJsFromNativeInstallation,
@@ -201,6 +203,7 @@ export interface PatchResult {
   // sub-patches did not land. Reported apart from `failed` because the rest of
   // the patch did apply and the repack proceeds.
   partial?: boolean;
+  unsupported?: boolean;
   skipped?: boolean;
   details?: string;
   description?: string;
@@ -220,7 +223,7 @@ export interface ApplyCustomizationResult {
  * All patch definitions with their metadata.
  * This is the single source of truth for patch IDs, names, groups, and descriptions.
  */
-const PATCH_DEFINITIONS = [
+export const PATCH_DEFINITIONS = [
   // Always Applied
   {
     id: 'verbose-property',
@@ -1047,6 +1050,13 @@ export const applyCustomization = async (
   ccInstInfo: ClaudeCodeInstallationInfo,
   patchFilter?: string[] | null
 ): Promise<ApplyCustomizationResult> => {
+  if (
+    ccInstInfo.nativeInstallationPath &&
+    (ccInstInfo.isAot || isAotNativeBinary(ccInstInfo.nativeInstallationPath))
+  ) {
+    return applyAotCustomization(config, ccInstInfo, patchFilter);
+  }
+
   let content = '';
   const adopt = <T>(result: { content: string; results: T }): T => {
     content = result.content;

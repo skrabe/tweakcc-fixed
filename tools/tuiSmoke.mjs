@@ -36,7 +36,8 @@ const sh = (cmd, a, opts = {}) =>
 const tmux = (...a) => sh('tmux', a);
 const capture = () => tmux('capture-pane', '-t', SESSION, '-p').stdout ?? '';
 const alive = () => tmux('has-session', '-t', SESSION).status === 0;
-const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const sleep = ms =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 const resolveBinary = () => {
   const explicit = argOf('--binary');
@@ -59,14 +60,25 @@ export const FATAL = [
 
 export const fatalIn = pane => FATAL.find(f => pane.includes(f)) ?? null;
 
+const paneFailure = pane => {
+  const fatal = fatalIn(pane);
+  if (fatal)
+    return { ok: false, pane, reason: `Ink interface error: ${fatal}` };
+  if (pane.includes('[EXIT='))
+    return { ok: false, pane, reason: 'process exited' };
+  return null;
+};
+
+const isTerminalReason = reason =>
+  reason.startsWith('Ink interface error') || reason === 'process exited';
+
 const waitFor = (predicate, timeoutMs, label) => {
   const deadline = Date.now() + timeoutMs;
   let pane = '';
   while (Date.now() < deadline) {
     pane = capture();
-    const fatal = fatalIn(pane);
-    if (fatal) return { ok: false, pane, reason: `Ink interface error: ${fatal}` };
-    if (pane.includes('[EXIT=')) return { ok: false, pane, reason: 'process exited' };
+    const fail = paneFailure(pane);
+    if (fail) return fail;
     if (predicate(pane)) return { ok: true, pane };
     sleep(500);
   }
@@ -80,6 +92,76 @@ const send = text => {
 const key = k => {
   tmux('send-keys', '-t', SESSION, k);
   sleep(300);
+};
+
+const MODAL_FOOTER = /Esc to (?:close|go back|cancel)/;
+
+const isAtComposer = pane =>
+  /\(shift\+tab to cycle\)/.test(pane) &&
+  /^❯/m.test(pane) &&
+  !MODAL_FOOTER.test(pane);
+
+const escapeRegex = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const inputShowsCommand = (pane, cmd) =>
+  new RegExp(`^❯\\s*${escapeRegex(cmd)}\\s*$`, 'm').test(pane);
+
+const returnToComposer = () => {
+  for (let i = 0; i < 3; i += 1) {
+    const pane = capture();
+    if (paneFailure(pane)) return false;
+    if (isAtComposer(pane)) return true;
+    key('Escape');
+    const r = waitFor(isAtComposer, 2000, 'composer');
+    if (r.ok) return true;
+    if (isTerminalReason(r.reason)) return false;
+  }
+  return isAtComposer(capture());
+};
+
+const openSurface = (cmd, expect, timeoutMs) => {
+  returnToComposer();
+  let typed = false;
+  for (let i = 0; i < 3 && !typed; i += 1) {
+    key('C-u');
+    send(cmd);
+    const seen = waitFor(p => inputShowsCommand(p, cmd), 1500, `${cmd} input`);
+    if (seen.ok) {
+      typed = true;
+    } else if (isTerminalReason(seen.reason)) {
+      return seen;
+    }
+  }
+
+  key('Enter');
+  const deadline = Date.now() + timeoutMs;
+  let lastAction = Date.now();
+  let retries = 0;
+  let pane = '';
+  while (Date.now() < deadline) {
+    pane = capture();
+    const fail = paneFailure(pane);
+    if (fail) return fail;
+    if (expect.test(pane)) return { ok: true, pane };
+    if (Date.now() - lastAction >= 1500 && retries < 3) {
+      if (inputShowsCommand(pane, cmd)) {
+        key('Enter');
+        retries += 1;
+        lastAction = Date.now();
+        continue;
+      }
+      if (isAtComposer(pane) && /^❯\s*$/m.test(pane)) {
+        key('C-u');
+        send(cmd);
+        key('Enter');
+        retries += 1;
+        lastAction = Date.now();
+        continue;
+      }
+    }
+    sleep(300);
+  }
+  return { ok: false, pane, reason: `timed out waiting for ${cmd}` };
 };
 
 const failures = [];
@@ -117,8 +199,18 @@ const main = () => {
     `${JSON.stringify(bin)} --dangerously-skip-permissions; ` +
     `echo "[EXIT=$?]"; sleep 600`;
   const started = tmux(
-    'new-session', '-d', '-s', SESSION, '-x', '200', '-y', '50',
-    '-c', scratch, ...probeModelEnvironmentArgs(), cmd
+    'new-session',
+    '-d',
+    '-s',
+    SESSION,
+    '-x',
+    '200',
+    '-y',
+    '50',
+    '-c',
+    scratch,
+    ...probeModelEnvironmentArgs(),
+    cmd
   );
   if (started.status !== 0) {
     console.log(`tuiSmoke: FAIL — tmux new-session: ${started.stderr?.trim()}`);
@@ -128,7 +220,9 @@ const main = () => {
   try {
     // A fresh cwd raises the workspace-trust dialog before the composer.
     const trust = waitFor(
-      p => /Is this a project you created or one you trust/i.test(p) || /shift\+tab to cycle/.test(p),
+      p =>
+        /Is this a project you created or one you trust/i.test(p) ||
+        /shift\+tab to cycle/.test(p),
       90000,
       'boot'
     );
@@ -158,15 +252,25 @@ const main = () => {
         onYes = YES_SELECTED.test(pane);
       }
       if (!onYes) {
-        note(false, 'boot: could not move the trust dialog onto "Yes, I trust this folder"');
+        note(
+          false,
+          'boot: could not move the trust dialog onto "Yes, I trust this folder"'
+        );
         console.log(capture().split('\n').slice(-25).join('\n'));
         return 1;
       }
       key('Enter');
     }
 
-    const composer = waitFor(p => /shift\+tab to cycle/.test(p), 90000, 'composer');
-    note(composer.ok, `boots to the composer${composer.ok ? '' : ` — ${composer.reason}`}`);
+    const composer = waitFor(
+      p => /shift\+tab to cycle/.test(p),
+      90000,
+      'composer'
+    );
+    note(
+      composer.ok,
+      `boots to the composer${composer.ok ? '' : ` — ${composer.reason}`}`
+    );
     if (!composer.ok) {
       console.log(composer.pane.split('\n').slice(-25).join('\n'));
       return 1;
@@ -181,21 +285,24 @@ const main = () => {
       ['/status', /Session ID|Login method/],
     ];
     for (const [cmd2, expect] of surfaces) {
-      key('C-u');
-      send(cmd2);
-      key('Enter');
-      const r = waitFor(p => expect.test(p), 30000, cmd2);
+      const r = openSurface(cmd2, expect, 30000);
       note(r.ok, `${cmd2} renders${r.ok ? '' : ` — ${r.reason}`}`);
       if (!r.ok) console.log(r.pane.split('\n').slice(-20).join('\n'));
-      key('Escape');
-      sleep(500);
-      key('Escape');
+      returnToComposer();
     }
 
     const finalPane = capture();
     const lateFatal = fatalIn(finalPane);
-    note(!lateFatal, lateFatal ? `interface error after navigation: ${lateFatal}` : 'no interface error after navigating every surface');
-    note(alive(), alive() ? 'session still alive at the end' : 'session died during the run');
+    note(
+      !lateFatal,
+      lateFatal
+        ? `interface error after navigation: ${lateFatal}`
+        : 'no interface error after navigating every surface'
+    );
+    note(
+      alive(),
+      alive() ? 'session still alive at the end' : 'session died during the run'
+    );
   } finally {
     if (!KEEP) {
       tmux('kill-session', '-t', SESSION);

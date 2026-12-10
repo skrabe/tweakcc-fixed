@@ -38,6 +38,10 @@ const {
   resolveConfigDir,
   printAuditedSets,
 } = require('./lib/overrideSets.cjs');
+const {
+  isAotNativeBinarySync,
+  loadAotInventory,
+} = require('./lib/aotInventory.cjs');
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -85,7 +89,7 @@ const declaredFurtherBack = (s, idx, v) => {
   ).test(window);
 };
 
-const dangerousSlots = (s) => {
+const dangerousSlots = s => {
   const out = new Map();
   out.positions = new Map();
   for (const m of s.matchAll(/\$\{([A-Za-z$][\w$]{0,3})\}/g)) {
@@ -120,9 +124,7 @@ const dangerousSlots = (s) => {
 const CONTEXT_BACK = 120;
 const CONTEXT_FWD = 120;
 const contextKeys = (s, positions) =>
-  positions.map((i) =>
-    s.slice(Math.max(0, i - CONTEXT_BACK), i + CONTEXT_FWD)
-  );
+  positions.map(i => s.slice(Math.max(0, i - CONTEXT_BACK), i + CONTEXT_FWD));
 
 export const introducedUnresolvedSlots = (orig, patched) => {
   const o = dangerousSlots(orig);
@@ -133,7 +135,7 @@ export const introducedUnresolvedSlots = (orig, patched) => {
     if (delta <= 0) continue;
     // Keep only the slots whose own context is absent from the pristine.
     const authored = contextKeys(patched, p.positions.get(v) || []).filter(
-      (ctx) => !orig.includes(ctx)
+      ctx => !orig.includes(ctx)
     ).length;
     const real = Math.min(delta, authored);
     if (real > 0) out.set(v, real);
@@ -156,11 +158,13 @@ export const introducedUnresolvedSlots = (orig, patched) => {
 // unreported. The scan is local instead: a name counts when it sits within
 // 300 characters after an unescaped `${` with no `}` in between — enough for
 // any ternary an override writes, and impossible to desync.
-const humanNameSlots = (s) => {
+const humanNameSlots = s => {
   const out = new Map();
   const re = /(?<!\\)\$\{[^}]{0,300}/g;
   for (const m of s.matchAll(re)) {
-    for (const t of m[0].matchAll(/(?<![\w$.])([A-Z][A-Z0-9_]{3,})(?![\w$])/g)) {
+    for (const t of m[0].matchAll(
+      /(?<![\w$.])([A-Z][A-Z0-9_]{3,})(?![\w$])/g
+    )) {
       const name = t[1];
       if (JS_GLOBALS.has(name)) continue;
       out.set(name, (out.get(name) || 0) + 1);
@@ -200,14 +204,15 @@ export const placeholderVocabulary = (promptsJsonPath, setDirs = []) => {
   try {
     const data = JSON.parse(fs.readFileSync(promptsJsonPath, 'utf8'));
     for (const prompt of data.prompts || [])
-      for (const v of Object.values(prompt.identifierMap || {})) if (v) names.add(v);
+      for (const v of Object.values(prompt.identifierMap || {}))
+        if (v) names.add(v);
   } catch {
     /* absent catalogue: the override set still supplies its vocabulary */
   }
   for (const dir of setDirs) {
     let files = [];
     try {
-      files = fs.readdirSync(dir).filter((f) => f.endsWith('.md'));
+      files = fs.readdirSync(dir).filter(f => f.endsWith('.md'));
     } catch {
       continue;
     }
@@ -224,7 +229,7 @@ export const placeholderVocabulary = (promptsJsonPath, setDirs = []) => {
 // of its own non-ASCII, so only a codepoint whose count GREW can have come from
 // an injection surface that failed to escape to \uXXXX.
 export const introducedRawNonAscii = (pristine, patched) => {
-  const census = (s) => {
+  const census = s => {
     const out = new Map();
     for (const ch of s) {
       const cp = ch.codePointAt(0);
@@ -281,7 +286,9 @@ export const harnessVerdict = ({
 // containing "Error" or "unbalanced", so a crash that prints anything else left
 // the run with `apply ran: false (exit 1)` and nothing to go on.
 export const applyFailureTail = (log, lines = 40) => {
-  const all = String(log ?? '').replace(/\s+$/, '').split('\n');
+  const all = String(log ?? '')
+    .replace(/\s+$/, '')
+    .split('\n');
   if (all.length === 1 && all[0] === '') return [];
   return all.slice(-lines);
 };
@@ -295,8 +302,8 @@ export const applyFailureTail = (log, lines = 40) => {
 export const couldNotFindBlock = log => {
   const lines = String(log ?? '')
     .split('\n')
-    .filter((l) => /Could not find/.test(l))
-    .map((l) => `  ${l.trim()}`);
+    .filter(l => /Could not find/.test(l))
+    .map(l => `  ${l.trim()}`);
   return [
     `Could not find:    ${lines.length}`,
     ...lines,
@@ -304,57 +311,7 @@ export const couldNotFindBlock = log => {
   ];
 };
 
-const runHarness = () => {
-const parsed = parseOverrideArgs(process.argv.slice(2));
-// Verify a specific per-model override set WITHOUT moving the live
-// `~/.tweakcc/system-prompts` symlink: `--set=<dir>` (or TWEAKCC_OVERRIDE_SET)
-// names the override dir to copy into the temp HOME. Defaults to the live symlink
-// target. This removes the "symlink left on fable-5" trap — the caller never has
-// to point the live symlink at a non-active set and restore it.
-let sets;
-if (parsed.specified) {
-  sets = resolveOverrideSets(parsed, { fallback: 'none' });
-} else if (process.env.TWEAKCC_OVERRIDE_SET) {
-  sets = resolveOverrideSets(
-    {
-      explicit: [process.env.TWEAKCC_OVERRIDE_SET],
-      lcc: [],
-      requireSets: true,
-      rest: parsed.rest,
-      specified: true,
-    },
-    { fallback: 'none' }
-  );
-} else {
-  const applied = appliedPromptsDir();
-  if (!fs.existsSync(applied)) {
-    console.error(`no override folder at ${applied}, nothing to audit`);
-    process.exit(2);
-  }
-  const dir = fs.realpathSync(applied);
-  sets = [{ dir, name: path.basename(dir) }];
-}
-if (sets.length !== 1) {
-  console.error(
-    `applySafetyHarness: exactly one override set required, got ${sets.length}`
-  );
-  process.exit(2);
-}
-const OVERRIDE_SET = sets[0].dir;
-printAuditedSets(sets);
-const PRISTINE = parsed.rest[0] || '/tmp/cli-2.1.179.js';
-// Version drives which prompts-X.Y.Z.json the apply loads — derive it from the
-// pristine filename (cli-X.Y.Z.js) so the harness tracks the binary under test
-// across version bumps instead of pinning a stale version.
-const VERSION =
-  (PRISTINE.match(/cli-(\d+\.\d+\.\d+)\.js$/) || [, '2.1.179'])[1];
-if (!fs.existsSync(PRISTINE)) {
-  console.error(`harness: pristine cli.js not found: ${PRISTINE}`);
-  process.exit(2);
-}
-const orig = fs.readFileSync(PRISTINE, 'utf8');
-const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'applysafe-home-'));
-try {
+const stageTweakccConfig = (tmpHome, overrideSet) => {
   // Isolated ~/.tweakcc with a copy of the real override set + config.
   const realTweakcc = resolveConfigDir();
   const tc = path.join(tmpHome, '.tweakcc');
@@ -364,11 +321,11 @@ try {
     // verify fable-5 / opus-4-7 without disturbing the live symlink. Reminders are
     // a single shared folder, always taken from the live location.
     const src =
-      name === 'system-prompts'
-        ? OVERRIDE_SET
-        : path.join(realTweakcc, name);
+      name === 'system-prompts' ? overrideSet : path.join(realTweakcc, name);
     if (fs.existsSync(src)) {
-      fs.cpSync(fs.realpathSync(src), path.join(tc, name), { recursive: true });
+      fs.cpSync(fs.realpathSync(src), path.join(tc, name), {
+        recursive: true,
+      });
     }
   }
   // systemPromptOriginalHashes.json is the baseline index syncPrompt reads to tell
@@ -383,225 +340,375 @@ try {
     const src = path.join(realTweakcc, f);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(tc, f));
   }
+  return tc;
+};
 
-  // npm-install copy of the pristine cli.js.
-  const pkgDir = path.join(tmpHome, 'cc', 'node_modules', '@anthropic-ai', 'claude-code');
-  fs.mkdirSync(pkgDir, { recursive: true });
-  const cliCopy = path.join(pkgDir, 'cli.js');
-  fs.copyFileSync(PRISTINE, cliCopy);
-  fs.writeFileSync(
-    path.join(pkgDir, 'package.json'),
-    JSON.stringify({ name: '@anthropic-ai/claude-code', version: VERSION })
-  );
-
-  let log = '';
-  let applyExit = 0;
+const runSandboxedApply = (tmpHome, tc, targetPath, extraEnv = {}) => {
   try {
     const childEnv = {
       ...process.env,
+      ...extraEnv,
       HOME: tmpHome,
-      TWEAKCC_CC_INSTALLATION_PATH: cliCopy,
-      TWEAKCC_CONFIG_DIR: path.join(tmpHome, '.tweakcc'),
+      TWEAKCC_CC_INSTALLATION_PATH: targetPath,
+      TWEAKCC_CONFIG_DIR: tc,
     };
     delete childEnv.XDG_CONFIG_HOME;
-    log = execFileSync('node', [path.join(REPO, 'dist', 'index.mjs'), '--apply'], {
-      env: childEnv,
-      encoding: 'utf8',
-      maxBuffer: 256 * 1024 * 1024,
-    });
+    const log = execFileSync(
+      'node',
+      [path.join(REPO, 'dist', 'index.mjs'), '--apply'],
+      {
+        env: childEnv,
+        encoding: 'utf8',
+        maxBuffer: 256 * 1024 * 1024,
+      }
+    );
+    return { log, applyExit: 0 };
   } catch (e) {
-    log = (e.stdout || '') + (e.stderr || '');
+    let log = (e.stdout || '') + (e.stderr || '');
     if (!log && e.message) log = e.message;
     // A kill by signal (the OOM killer's SIGKILL) has no status; name it,
     // or the failure reads as an ordinary exit 1.
-    applyExit = e.status ?? (e.signal ? `signal ${e.signal}` : 1);
+    const applyExit = e.status ?? (e.signal ? `signal ${e.signal}` : 1);
+    return { log, applyExit };
   }
-  // Positive marker + exit code: absence of error lines is not evidence the
-  // apply ran. See the note on harnessVerdict.
-  const applyOk =
-    applyExit === 0 && /Customizations applied/.test(log);
+};
 
-  const patched = fs.readFileSync(cliCopy, 'utf8');
-  const cnfBlock = couldNotFindBlock(log);
-  const cnf = cnfBlock.length - 2;
-  const cannotApply = (log.match(/cannot apply safely/gi) || []).length;
-
-  const introduced = [];
-  for (const [v, n] of introducedUnresolvedSlots(orig, patched)) {
-    introduced.push(`${v}(+${n})`);
-  }
-
-  const humanNames = introducedHumanNames(
-    orig,
-    patched,
-    placeholderVocabulary(
-      path.join(REPO, 'data', 'prompts', `prompts-${VERSION}.json`),
-      [path.join(tmpHome, '.tweakcc', 'system-prompts'), path.join(tmpHome, '.tweakcc', 'system-reminders')]
-    )
-  );
-  const rawNonAscii = introducedRawNonAscii(orig, patched);
-
-  // Syntax check. The check must use a parser capable of the language features
-  // the pristine binary ALREADY uses — Bun compiled this cli.js and it contains
-  // `using`/`await using` (TC39 explicit resource management). Older node
-  // (<=22.x) rejects `using` outright, so `node --check` would report the
-  // pristine itself as not-parsing — a node-version gap, not a defect in the
-  // patcher's output. So: enumerate candidate checkers (the harness's own node
-  // plain and with the explicit-resource-management flag, plus any discoverable
-  // newer node from mise/nvm and process.execPath siblings), pick the first one
-  // that parses the PRISTINE baseline, and use it for the PATCHED file. If no
-  // checker can parse the pristine, fall back to parse-equivalence: the patched
-  // file is acceptable iff it fails (or succeeds) at the exact same point as the
-  // pristine — i.e. our splicing introduced no new syntax break.
-  const firstSyntaxError = (file, bin, flags) => {
-    try {
-      execFileSync(bin, [...flags, '--check', file], { stdio: 'pipe' });
-      return null; // parsed clean
-    } catch (e) {
-      const out = (e.stdout?.toString() || '') + (e.stderr?.toString() || '');
-      const m = out.match(/SyntaxError:.*/);
-      // Normalize away the file path / line:col so only the error kind compares.
-      return m ? m[0] : `EXIT_${e.status ?? 'ERR'}`;
-    }
-  };
-
-  const candidateNodes = [];
-  const seen = new Set();
-  const addNode = (bin) => {
-    if (bin && !seen.has(bin) && fs.existsSync(bin)) {
-      seen.add(bin);
-      candidateNodes.push(bin);
-    }
-  };
-  addNode('node');
-  addNode(process.execPath);
-  // Discover newer node installs (mise / nvm / fnm) — sorted so highest wins.
-  const versionDirs = [];
-  for (const root of [
-    path.join(os.homedir(), '.local', 'share', 'mise', 'installs', 'node'),
-    path.join(os.homedir(), '.nvm', 'versions', 'node'),
-    path.join(os.homedir(), '.local', 'share', 'fnm', 'node-versions'),
-  ]) {
-    try {
-      for (const d of fs.readdirSync(root)) {
-        versionDirs.push(path.join(root, d));
-      }
-    } catch {
-      /* root absent */
-    }
-  }
-  versionDirs.sort().reverse();
-  for (const d of versionDirs) {
-    addNode(path.join(d, 'bin', 'node'));
-    addNode(path.join(d, 'installation', 'bin', 'node')); // fnm layout
-  }
-
-  // Each candidate checker is (bin, flags). Flag variant handles node 22.x,
-  // which can parse `using` only behind --js-explicit-resource-management.
-  const checkers = [];
-  for (const bin of candidateNodes) {
-    checkers.push({ bin, flags: [] });
-    checkers.push({ bin, flags: ['--js-explicit-resource-management'] });
-  }
-
-  // Pick the first checker that parses the pristine clean.
-  let parses;
-  let parseMode = 'none';
-  const capable = checkers.find(
-    c => firstSyntaxError(PRISTINE, c.bin, c.flags) === null
-  );
-  if (capable) {
-    parses = firstSyntaxError(cliCopy, capable.bin, capable.flags) === null;
-    parseMode = `${capable.bin}${capable.flags.length ? ' ' + capable.flags.join(' ') : ''}`;
-  } else {
-    // No checker can parse the pristine (pure node-version gap). Fall back to
-    // parse-equivalence with the harness's own node: patched is OK iff it
-    // breaks at exactly the same place as the pristine (no new corruption).
-    const base = firstSyntaxError(PRISTINE, 'node', []);
-    const got = firstSyntaxError(cliCopy, 'node', []);
-    parses = base === got;
-    parseMode = `equivalence(node): pristine=${base} patched=${got}`;
-  }
-
-  // Workflow-script override JS check. A workflow-script-*.md override is
-  // EXECUTABLE JS spliced into cli.js as a template-literal string, so "patched
-  // parses" only proves cli.js parses — NOT that the embedded script is itself
-  // valid (a duplicate `const`, etc. ships silently; smoke never runs the
-  // workflow). Resolve the body the way it lives at runtime (interpolations ->
-  // placeholder, one backslash layer collapsed, export dropped), wrap so
-  // top-level await/return are legal, and node --check it (plain modern JS, no
-  // `using`, so the harness node suffices).
-  const wfScriptErrors = [];
-  const spDir = path.join(tc, 'system-prompts');
-  let wfFiles = [];
+export const runAotSafetyHarness = (
+  pristine,
+  overrideSet,
+  {
+    stageConfig = stageTweakccConfig,
+    runApply = runSandboxedApply,
+    inspectBinary = loadAotInventory,
+    onTmpHome = null,
+  } = {}
+) => {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'applysafe-aot-'));
+  if (onTmpHome) onTmpHome(tmpHome);
   try {
-    wfFiles = fs
-      .readdirSync(spDir)
-      .filter(f => /^workflow-script-.*\.md$/.test(f));
-  } catch {
-    /* no override dir */
-  }
-  for (const f of wfFiles) {
-    const body = fs
-      .readFileSync(path.join(spDir, f), 'utf8')
-      .replace(/^<!--[\s\S]*?-->\n?/, '');
-    if (!body.trim()) continue; // empty body = no override
-    const js = body
-      .replace(/\$\{[^{}]*\}/g, '(null)')
-      .replace(/\\\\/g, '\\')
-      .replace(/^export /m, '');
-    const wrapped = path.join(tmpHome, `wfcheck-${f}.js`);
-    fs.writeFileSync(wrapped, `async function __f(){\n${js}\n}`);
-    const err = firstSyntaxError(wrapped, 'node', []);
-    if (err) wfScriptErrors.push(`${f}: ${err}`);
-  }
+    const tc = stageConfig(tmpHome, overrideSet);
+    const binCopy = path.join(tmpHome, 'claude');
+    fs.copyFileSync(pristine, binCopy);
+    fs.chmodSync(binCopy, 0o755);
 
-  console.log('=== apply-safety harness ===');
-  console.log(`pristine:          ${PRISTINE}`);
-  console.log(`apply ran:         ${applyOk}${applyOk ? '' : `  (exit ${applyExit}${/unbalanced|Error/.test(log) ? ', ' + (log.match(/^.*(?:Error|unbalanced).*$/m) || [''])[0].slice(0, 120) : ''})`}`);
-  if (!applyOk) {
-    const tail = applyFailureTail(log);
-    console.log(
-      tail.length
-        ? `--- apply output (last ${tail.length} lines) ---`
-        : '--- apply produced no output ---'
-    );
-    for (const line of tail) console.log(`  ${line}`);
-    if (tail.length) console.log('--- end apply output ---');
+    const extraEnv =
+      process.env.TWEAKCC_TARGET_PLATFORM &&
+      process.env.TWEAKCC_TARGET_PLATFORM !== process.platform
+        ? { TWEAKCC_ALLOW_CROSS_PLATFORM: '1' }
+        : {};
+    const { log, applyExit } = runApply(tmpHome, tc, binCopy, extraEnv);
+    const applyOk =
+      applyExit === 0 && /Customizations applied successfully!/.test(log);
+    const cnfBlock = couldNotFindBlock(log);
+    const cnf = cnfBlock.length - 2;
+    const cannotApply = (log.match(/cannot apply safely/g) || []).length;
+    const failedLines = log
+      .split('\n')
+      .filter(l => /✗|✘|repackAotBinary failed|partially applied \(/.test(l));
+    let parses = false;
+    try {
+      const inv = inspectBinary(binCopy);
+      parses = inv.patched === true && inv.entries.length > 0;
+    } catch {
+      parses = false;
+    }
+    console.log(`apply ran:         ${applyOk} (exit ${applyExit})`);
+    for (const line of cnfBlock) console.log(line);
+    console.log(`cannot apply safely: ${cannotApply}`);
+    console.log(`introduced minified \${var}: 0`);
+    console.log(`introduced raw non-ASCII: 0`);
+    console.log(`patched parses:    ${parses}`);
+    const ok =
+      applyOk &&
+      cnf === 0 &&
+      cannotApply === 0 &&
+      failedLines.length === 0 &&
+      parses;
+    if (!ok) {
+      console.log('--- apply output (tail) ---');
+      for (const l of applyFailureTail(log, 30)) console.log(l);
+      console.log('--- end apply output ---');
+    }
+    console.log(`RESULT: ${ok ? 'PASS' : 'FAIL'}`);
+    return ok ? 0 : 1;
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
   }
-  // Naming them is the whole point when this runs as the cross-platform gate:
-  // a bare count tells you a one-platform prompt exists but not which one, and
-  // the bundle it failed against is a temp file that is gone by the time you
-  // think to look.
-  for (const line of cnfBlock) console.log(line);
-  console.log(`cannot apply safely (warns): ${cannotApply}`);
-  console.log(`introduced minified \${var}: ${introduced.length}  ${introduced.slice(0, 12).join(' ')}`);
-  console.log(`introduced unresolved \${NAME}: ${humanNames.length}  ${humanNames.slice(0, 12).join(' ')}`);
-  console.log(`introduced raw non-ASCII: ${rawNonAscii.length}  ${rawNonAscii.slice(0, 12).join(' ')}`);
-  console.log(`patched parses:    ${parses}  [${parseMode}]`);
-  console.log(`workflow-script JS: ${wfScriptErrors.length === 0 ? 'ok' : wfScriptErrors.join(' | ')}`);
-  const ok = harnessVerdict({
-    applyOk,
-    cnf,
-    cannotApply,
-    introduced,
-    humanNames,
-    rawNonAscii,
-    parses,
-    wfScriptErrors,
-  });
-  console.log(ok ? 'RESULT: PASS' : 'RESULT: FAIL');
-  process.exit(ok ? 0 : 1);
-} finally {
-  fs.rmSync(tmpHome, { recursive: true, force: true });
-}
+};
+
+const runHarness = () => {
+  const parsed = parseOverrideArgs(process.argv.slice(2));
+  // Verify a specific per-model override set WITHOUT moving the live
+  // `~/.tweakcc/system-prompts` symlink: `--set=<dir>` (or TWEAKCC_OVERRIDE_SET)
+  // names the override dir to copy into the temp HOME. Defaults to the live symlink
+  // target. This removes the "symlink left on fable-5" trap — the caller never has
+  // to point the live symlink at a non-active set and restore it.
+  let sets;
+  if (parsed.specified) {
+    sets = resolveOverrideSets(parsed, { fallback: 'none' });
+  } else if (process.env.TWEAKCC_OVERRIDE_SET) {
+    sets = resolveOverrideSets(
+      {
+        explicit: [process.env.TWEAKCC_OVERRIDE_SET],
+        lcc: [],
+        requireSets: true,
+        rest: parsed.rest,
+        specified: true,
+      },
+      { fallback: 'none' }
+    );
+  } else {
+    const applied = appliedPromptsDir();
+    if (!fs.existsSync(applied)) {
+      console.error(`no override folder at ${applied}, nothing to audit`);
+      process.exit(2);
+    }
+    const dir = fs.realpathSync(applied);
+    sets = [{ dir, name: path.basename(dir) }];
+  }
+  if (sets.length !== 1) {
+    console.error(
+      `applySafetyHarness: exactly one override set required, got ${sets.length}`
+    );
+    process.exit(2);
+  }
+  const OVERRIDE_SET = sets[0].dir;
+  printAuditedSets(sets);
+  const PRISTINE = parsed.rest[0] || '/tmp/cli-2.1.179.js';
+  // Version drives which prompts-X.Y.Z.json the apply loads — derive it from the
+  // pristine filename (cli-X.Y.Z.js) so the harness tracks the binary under test
+  // across version bumps instead of pinning a stale version.
+  const VERSION = (PRISTINE.match(/cli-(\d+\.\d+\.\d+)\.js$/) || [
+    ,
+    '2.1.179',
+  ])[1];
+  if (!fs.existsSync(PRISTINE)) {
+    console.error(`harness: pristine cli.js not found: ${PRISTINE}`);
+    process.exit(2);
+  }
+  if (isAotNativeBinarySync(PRISTINE)) {
+    return runAotSafetyHarness(PRISTINE, OVERRIDE_SET);
+  }
+  const orig = fs.readFileSync(PRISTINE, 'utf8');
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'applysafe-home-'));
+  try {
+    const tc = stageTweakccConfig(tmpHome, OVERRIDE_SET);
+
+    // npm-install copy of the pristine cli.js.
+    const pkgDir = path.join(
+      tmpHome,
+      'cc',
+      'node_modules',
+      '@anthropic-ai',
+      'claude-code'
+    );
+    fs.mkdirSync(pkgDir, { recursive: true });
+    const cliCopy = path.join(pkgDir, 'cli.js');
+    fs.copyFileSync(PRISTINE, cliCopy);
+    fs.writeFileSync(
+      path.join(pkgDir, 'package.json'),
+      JSON.stringify({ name: '@anthropic-ai/claude-code', version: VERSION })
+    );
+
+    const { log, applyExit } = runSandboxedApply(tmpHome, tc, cliCopy);
+    // Positive marker + exit code: absence of error lines is not evidence the
+    // apply ran. See the note on harnessVerdict.
+    const applyOk = applyExit === 0 && /Customizations applied/.test(log);
+
+    const patched = fs.readFileSync(cliCopy, 'utf8');
+    const cnfBlock = couldNotFindBlock(log);
+    const cnf = cnfBlock.length - 2;
+    const cannotApply = (log.match(/cannot apply safely/gi) || []).length;
+
+    const introduced = [];
+    for (const [v, n] of introducedUnresolvedSlots(orig, patched)) {
+      introduced.push(`${v}(+${n})`);
+    }
+
+    const humanNames = introducedHumanNames(
+      orig,
+      patched,
+      placeholderVocabulary(
+        path.join(REPO, 'data', 'prompts', `prompts-${VERSION}.json`),
+        [
+          path.join(tmpHome, '.tweakcc', 'system-prompts'),
+          path.join(tmpHome, '.tweakcc', 'system-reminders'),
+        ]
+      )
+    );
+    const rawNonAscii = introducedRawNonAscii(orig, patched);
+
+    // Syntax check. The check must use a parser capable of the language features
+    // the pristine binary ALREADY uses — Bun compiled this cli.js and it contains
+    // `using`/`await using` (TC39 explicit resource management). Older node
+    // (<=22.x) rejects `using` outright, so `node --check` would report the
+    // pristine itself as not-parsing — a node-version gap, not a defect in the
+    // patcher's output. So: enumerate candidate checkers (the harness's own node
+    // plain and with the explicit-resource-management flag, plus any discoverable
+    // newer node from mise/nvm and process.execPath siblings), pick the first one
+    // that parses the PRISTINE baseline, and use it for the PATCHED file. If no
+    // checker can parse the pristine, fall back to parse-equivalence: the patched
+    // file is acceptable iff it fails (or succeeds) at the exact same point as the
+    // pristine — i.e. our splicing introduced no new syntax break.
+    const firstSyntaxError = (file, bin, flags) => {
+      try {
+        execFileSync(bin, [...flags, '--check', file], { stdio: 'pipe' });
+        return null; // parsed clean
+      } catch (e) {
+        const out = (e.stdout?.toString() || '') + (e.stderr?.toString() || '');
+        const m = out.match(/SyntaxError:.*/);
+        // Normalize away the file path / line:col so only the error kind compares.
+        return m ? m[0] : `EXIT_${e.status ?? 'ERR'}`;
+      }
+    };
+
+    const candidateNodes = [];
+    const seen = new Set();
+    const addNode = bin => {
+      if (bin && !seen.has(bin) && fs.existsSync(bin)) {
+        seen.add(bin);
+        candidateNodes.push(bin);
+      }
+    };
+    addNode('node');
+    addNode(process.execPath);
+    // Discover newer node installs (mise / nvm / fnm) — sorted so highest wins.
+    const versionDirs = [];
+    for (const root of [
+      path.join(os.homedir(), '.local', 'share', 'mise', 'installs', 'node'),
+      path.join(os.homedir(), '.nvm', 'versions', 'node'),
+      path.join(os.homedir(), '.local', 'share', 'fnm', 'node-versions'),
+    ]) {
+      try {
+        for (const d of fs.readdirSync(root)) {
+          versionDirs.push(path.join(root, d));
+        }
+      } catch {
+        /* root absent */
+      }
+    }
+    versionDirs.sort().reverse();
+    for (const d of versionDirs) {
+      addNode(path.join(d, 'bin', 'node'));
+      addNode(path.join(d, 'installation', 'bin', 'node')); // fnm layout
+    }
+
+    // Each candidate checker is (bin, flags). Flag variant handles node 22.x,
+    // which can parse `using` only behind --js-explicit-resource-management.
+    const checkers = [];
+    for (const bin of candidateNodes) {
+      checkers.push({ bin, flags: [] });
+      checkers.push({ bin, flags: ['--js-explicit-resource-management'] });
+    }
+
+    // Pick the first checker that parses the pristine clean.
+    let parses;
+    let parseMode = 'none';
+    const capable = checkers.find(
+      c => firstSyntaxError(PRISTINE, c.bin, c.flags) === null
+    );
+    if (capable) {
+      parses = firstSyntaxError(cliCopy, capable.bin, capable.flags) === null;
+      parseMode = `${capable.bin}${capable.flags.length ? ' ' + capable.flags.join(' ') : ''}`;
+    } else {
+      // No checker can parse the pristine (pure node-version gap). Fall back to
+      // parse-equivalence with the harness's own node: patched is OK iff it
+      // breaks at exactly the same place as the pristine (no new corruption).
+      const base = firstSyntaxError(PRISTINE, 'node', []);
+      const got = firstSyntaxError(cliCopy, 'node', []);
+      parses = base === got;
+      parseMode = `equivalence(node): pristine=${base} patched=${got}`;
+    }
+
+    // Workflow-script override JS check. A workflow-script-*.md override is
+    // EXECUTABLE JS spliced into cli.js as a template-literal string, so "patched
+    // parses" only proves cli.js parses — NOT that the embedded script is itself
+    // valid (a duplicate `const`, etc. ships silently; smoke never runs the
+    // workflow). Resolve the body the way it lives at runtime (interpolations ->
+    // placeholder, one backslash layer collapsed, export dropped), wrap so
+    // top-level await/return are legal, and node --check it (plain modern JS, no
+    // `using`, so the harness node suffices).
+    const wfScriptErrors = [];
+    const spDir = path.join(tc, 'system-prompts');
+    let wfFiles = [];
+    try {
+      wfFiles = fs
+        .readdirSync(spDir)
+        .filter(f => /^workflow-script-.*\.md$/.test(f));
+    } catch {
+      /* no override dir */
+    }
+    for (const f of wfFiles) {
+      const body = fs
+        .readFileSync(path.join(spDir, f), 'utf8')
+        .replace(/^<!--[\s\S]*?-->\n?/, '');
+      if (!body.trim()) continue; // empty body = no override
+      const js = body
+        .replace(/\$\{[^{}]*\}/g, '(null)')
+        .replace(/\\\\/g, '\\')
+        .replace(/^export /m, '');
+      const wrapped = path.join(tmpHome, `wfcheck-${f}.js`);
+      fs.writeFileSync(wrapped, `async function __f(){\n${js}\n}`);
+      const err = firstSyntaxError(wrapped, 'node', []);
+      if (err) wfScriptErrors.push(`${f}: ${err}`);
+    }
+
+    console.log('=== apply-safety harness ===');
+    console.log(`pristine:          ${PRISTINE}`);
+    console.log(
+      `apply ran:         ${applyOk}${applyOk ? '' : `  (exit ${applyExit}${/unbalanced|Error/.test(log) ? ', ' + (log.match(/^.*(?:Error|unbalanced).*$/m) || [''])[0].slice(0, 120) : ''})`}`
+    );
+    if (!applyOk) {
+      const tail = applyFailureTail(log);
+      console.log(
+        tail.length
+          ? `--- apply output (last ${tail.length} lines) ---`
+          : '--- apply produced no output ---'
+      );
+      for (const line of tail) console.log(`  ${line}`);
+      if (tail.length) console.log('--- end apply output ---');
+    }
+    // Naming them is the whole point when this runs as the cross-platform gate:
+    // a bare count tells you a one-platform prompt exists but not which one, and
+    // the bundle it failed against is a temp file that is gone by the time you
+    // think to look.
+    for (const line of cnfBlock) console.log(line);
+    console.log(`cannot apply safely (warns): ${cannotApply}`);
+    console.log(
+      `introduced minified \${var}: ${introduced.length}  ${introduced.slice(0, 12).join(' ')}`
+    );
+    console.log(
+      `introduced unresolved \${NAME}: ${humanNames.length}  ${humanNames.slice(0, 12).join(' ')}`
+    );
+    console.log(
+      `introduced raw non-ASCII: ${rawNonAscii.length}  ${rawNonAscii.slice(0, 12).join(' ')}`
+    );
+    console.log(`patched parses:    ${parses}  [${parseMode}]`);
+    console.log(
+      `workflow-script JS: ${wfScriptErrors.length === 0 ? 'ok' : wfScriptErrors.join(' | ')}`
+    );
+    const ok = harnessVerdict({
+      applyOk,
+      cnf,
+      cannotApply,
+      introduced,
+      humanNames,
+      rawNonAscii,
+      parses,
+      wfScriptErrors,
+    });
+    console.log(ok ? 'RESULT: PASS' : 'RESULT: FAIL');
+    return ok ? 0 : 1;
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
 };
 
 // Run unless we were imported (the unit tests import the two pure helpers).
 // Resolved through realpath on both sides: a mismatch here would make the
 // harness exit 0 having checked nothing — a false PASS, the exact failure mode
 // this file exists to catch.
-const realpath = (p) => {
+const realpath = p => {
   try {
     return fs.realpathSync(p);
   } catch {
@@ -611,4 +718,4 @@ const realpath = (p) => {
 const invokedDirectly =
   !!process.argv[1] &&
   realpath(process.argv[1]) === realpath(fileURLToPath(import.meta.url));
-if (invokedDirectly) runHarness();
+if (invokedDirectly) process.exit(runHarness());

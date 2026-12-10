@@ -279,7 +279,13 @@ export function renderCandidateMd(e, { snip, propSets, src }) {
         `site @${s.start} (${flags}): ${code(`${before}⟦${lit.length > 70 ? `${lit.slice(0, 34)}…${lit.slice(-30)}` : lit}⟧${after}`)}`
       );
       snip(s.start);
-    } else L.push(`site @${s.start} (${flags})`);
+    } else {
+      L.push(`site @${s.start} (${flags})`);
+      if (s.kind === 'aot-string' && (s.before || s.after)) {
+        const nb = [s.before, s.after].filter(Boolean).join('\n');
+        L.push(`  nearby AOT strings:\n    ${nb.split('\n').join('\n    ')}`);
+      }
+    }
     if (s.route)
       L.push(
         `  route at this site: ${s.route.verdict || 'open'}${s.route.sinks ? `; ${s.route.sinks.map(k => `${k.kind}[${k.facing ?? 'open'}]@${k.at}`).join(', ')}` : ''}`

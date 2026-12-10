@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import {
   applyFailureTail,
   couldNotFindBlock,
@@ -6,6 +9,7 @@ import {
   introducedHumanNames,
   introducedRawNonAscii,
   introducedUnresolvedSlots,
+  runAotSafetyHarness,
 } from './applySafetyHarness.mjs';
 
 const clean = {
@@ -291,5 +295,83 @@ describe('couldNotFindBlock', () => {
       'Could not find:    0',
       'Could not find (listed): 0',
     ]);
+  });
+});
+
+describe('applySafetyHarness: runAotSafetyHarness cleanup', () => {
+  const withFixture = fn => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'applysafe-fixture-'));
+    const pristine = path.join(dir, 'claude');
+    fs.writeFileSync(pristine, 'dummy-aot');
+    try {
+      fn(pristine, dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it('removes tmpHome after PASS without calling process.exit inside try', () => {
+    withFixture((pristine, dir) => {
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      let seenTmpHome = null;
+      try {
+        const code = runAotSafetyHarness(pristine, dir, {
+          stageConfig: tmpHome => path.join(tmpHome, '.tweakcc'),
+          runApply: () => ({
+            log: 'Customizations applied successfully!\n',
+            applyExit: 0,
+          }),
+          inspectBinary: () => ({ patched: true, entries: [{ text: 'ok' }] }),
+          onTmpHome: tmpHome => {
+            seenTmpHome = tmpHome;
+          },
+        });
+        expect(code).toBe(0);
+        expect(seenTmpHome).toBeTruthy();
+        expect(fs.existsSync(seenTmpHome)).toBe(false);
+      } finally {
+        logSpy.mockRestore();
+      }
+    });
+  });
+
+  it('removes tmpHome after FAIL', () => {
+    withFixture((pristine, dir) => {
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      let seenTmpHome = null;
+      try {
+        const code = runAotSafetyHarness(pristine, dir, {
+          stageConfig: tmpHome => path.join(tmpHome, '.tweakcc'),
+          runApply: () => ({ log: '✗ repackAotBinary failed\n', applyExit: 1 }),
+          inspectBinary: () => ({ patched: false, entries: [] }),
+          onTmpHome: tmpHome => {
+            seenTmpHome = tmpHome;
+          },
+        });
+        expect(code).toBe(1);
+        expect(seenTmpHome).toBeTruthy();
+        expect(fs.existsSync(seenTmpHome)).toBe(false);
+      } finally {
+        logSpy.mockRestore();
+      }
+    });
+  });
+
+  it('removes tmpHome even when staging throws', () => {
+    withFixture((pristine, dir) => {
+      let seenTmpHome = null;
+      expect(() =>
+        runAotSafetyHarness(pristine, dir, {
+          stageConfig: () => {
+            throw new Error('stage boom');
+          },
+          onTmpHome: tmpHome => {
+            seenTmpHome = tmpHome;
+          },
+        })
+      ).toThrow('stage boom');
+      expect(seenTmpHome).toBeTruthy();
+      expect(fs.existsSync(seenTmpHome)).toBe(false);
+    });
   });
 });

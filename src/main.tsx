@@ -5,17 +5,21 @@ import chalk from 'chalk';
 import App from './ui/App';
 import {
   CONFIG_FILE,
+  NATIVE_BINARY_BACKUP_FILE,
   readConfigFile,
   readConfigFileForDetection,
   updateConfigFile,
   fetchConfigFromUrl,
 } from './config';
 import {
+  doesFileExist,
   enableDebug,
   enableVerbose,
   enableShowUnchanged,
   isShowUnchanged,
 } from './utils';
+import { isAotNativeBinary } from './aot/binaryPack';
+import { validateAotBinaryPrompts } from './aot/inspect';
 import {
   applyCustomization,
   PatchResult,
@@ -146,6 +150,7 @@ function printPatchResults(
         r.applied ||
         r.failed ||
         r.partial ||
+        r.unsupported ||
         isShowUnchanged() ||
         (patchFilter && patchFilter.includes(r.id))
     );
@@ -158,9 +163,11 @@ function printPatchResults(
         ? chalk.red('✗')
         : result.partial
           ? chalk.yellow('⚠')
-          : result.applied
-            ? chalk.green('✓')
-            : chalk.dim('○');
+          : result.unsupported
+            ? chalk.yellow('⊘')
+            : result.applied
+              ? chalk.green('✓')
+              : chalk.dim('○');
       const details = result.details ? `: ${result.details}` : '';
       // Show description in gray on the same line for applied patches only
       const description =
@@ -671,15 +678,76 @@ async function handleApplyMode(
  * prompt catalogue is unavailable, because a validator that cannot see its
  * input must fail rather than report clean.
  */
+async function runAotPromptValidation(
+  binaryPath: string,
+  ccVersion: string | undefined,
+  heading: string,
+  pristineLabel?: string
+): Promise<never> {
+  const report = await validateAotBinaryPrompts(binaryPath, ccVersion);
+  const versionTag = report.version ? ` (CC ${report.version})` : '';
+  console.log(`${heading}${versionTag}`);
+  if (pristineLabel) {
+    console.log(chalk.dim(`  pristine: ${pristineLabel}`));
+  }
+  console.log(
+    chalk.dim(
+      `  ${report.catalogCount} catalogue entries, ${report.checked} modified overrides checked, ${report.matched} matched in AOT string pool`
+    )
+  );
+  for (const f of report.findings) {
+    const line = `  [${f.severity}] ${f.promptId}: ${f.message}`;
+    if (f.severity === 'error') console.log(chalk.red(line));
+    else console.log(chalk.yellow(line));
+  }
+  const errorCount = report.findings.filter(f => f.severity === 'error').length;
+  const warnCount = report.findings.length - errorCount;
+  if (errorCount > 0 || report.catalogCount === 0) {
+    console.error(
+      chalk.red(
+        `Validation failed: ${errorCount} error(s), ${warnCount} warning(s).`
+      )
+    );
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
 async function handleValidateSystemPrompts(
   pathArg: string | true
 ): Promise<void> {
+  if (typeof pathArg === 'string' && isAotNativeBinary(pathArg)) {
+    await runAotPromptValidation(
+      pathArg,
+      undefined,
+      `Validating system prompt overrides against AOT binary ${pathArg}`
+    );
+  }
+
+  const startupForAot =
+    pathArg === true ? await startupCheck({ interactive: false }) : null;
+  const detectedInfo = startupForAot?.startupCheckInfo?.ccInstInfo;
+  if (
+    detectedInfo?.nativeInstallationPath &&
+    (detectedInfo.isAot ||
+      isAotNativeBinary(detectedInfo.nativeInstallationPath))
+  ) {
+    const sourcePath = (await doesFileExist(NATIVE_BINARY_BACKUP_FILE))
+      ? NATIVE_BINARY_BACKUP_FILE
+      : detectedInfo.nativeInstallationPath;
+    await runAotPromptValidation(
+      sourcePath,
+      detectedInfo.version,
+      `Validating system prompt overrides against Bun AOT CC ${detectedInfo.version}`,
+      sourcePath
+    );
+  }
+
   const bundle =
     typeof pathArg === 'string'
       ? await loadPristineBundleFromFile(pathArg)
       : await (async () => {
-          const result = await startupCheck({ interactive: false });
-          const ccInstInfo = result.startupCheckInfo?.ccInstInfo;
+          const ccInstInfo = detectedInfo;
           if (!ccInstInfo) {
             return { error: 'no Claude Code installation detected' };
           }

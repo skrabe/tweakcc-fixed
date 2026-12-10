@@ -5,6 +5,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { loadBundleSites } = require('./lib/bundleSites.cjs');
 const { splitModuleBundle } = require('./lib/moduleBundle.cjs');
+const { isAotSourceFile, loadAotInventory } = require('./lib/aotInventory.cjs');
+const { extractStringsFromAot } = require('./lib/aotExtractor.cjs');
 
 function slugify(text) {
   return text
@@ -5399,8 +5401,58 @@ function applyAssetNames(prompts, upstreamPrompts = [], historyPrompts = []) {
   return prompts;
 }
 
+function aotHelpers() {
+  return {
+    classifyByCache,
+    isHardExcluded,
+    looksLikeEnglishProse,
+    contentIsModelFacingShortPrompt,
+    lookupNewPromptAssignment,
+    slotLiteralVerdict,
+    ADMIT_FLOOR,
+    sha1Hex,
+  };
+}
+
 function extractStrings(filepath, minLength = 500, opts = {}) {
   _gateCandidates.clear(); // idempotent across calls
+  if (isAotSourceFile(filepath)) {
+    const inv = opts.aotInventory || loadAotInventory(filepath);
+    if (opts.sitesOnly) {
+      for (const e of inv.entries) {
+        if (e.isAtom || e.hasIdentifierNumber) continue;
+        dumpCandidate({
+          kind: 'string',
+          start: e.cid,
+          end: e.cid,
+          value: e.text,
+          cacheBody: e.text,
+        });
+      }
+      for (const a of inv.assets) {
+        dumpCandidate({
+          kind: 'template',
+          start: -1,
+          end: -1,
+          value: a.text,
+          cacheBody: a.text,
+          asset: a.name,
+        });
+      }
+      return null;
+    }
+    const aotRes = extractStringsFromAot(inv, {
+      existingData: opts.existingData || null,
+      version: opts.version || inv.version || null,
+      minLength,
+      prevBundlePath: opts.prevBundlePath || null,
+      helpers: aotHelpers(),
+    });
+    if (aotRes.stats) {
+      console.log(`extractStrings (AOT): ${JSON.stringify(aotRes.stats)}`);
+    }
+    return aotRes;
+  }
   const code = fs.readFileSync(filepath, 'utf-8');
   const bundle = loadBundleSites(code, { useCache: Boolean(opts.cache) });
   if (bundle.cache !== 'off') {
@@ -5865,7 +5917,7 @@ function loadUpstreamPrompts() {
 //
 // Bodies compare byte for byte. Pieces are already cooked string values, so a
 // backslash in them is real text: `\server` and `\\server` are two prompts.
-function disambiguateIdCollisions(prompts, existingData) {
+function disambiguateIdCollisions(prompts, existingData, options = {}) {
   const text = p =>
     (p.pieces || []).filter(x => typeof x === 'string').join('');
   const shape = p =>
@@ -5908,7 +5960,11 @@ function disambiguateIdCollisions(prompts, existingData) {
     // headed a family last release: then that body may be a sibling that now
     // lands on the bare id (it keeps its suffix), or a new body that must not
     // inherit the bare id of a removed one.
-    if (clusters.size < 2 && ![...familyIds].some(f => f !== id)) continue;
+    if (
+      clusters.size < 2 &&
+      (options.trustedSingleIds?.has(id) || ![...familyIds].some(f => f !== id))
+    )
+      continue;
     const prevIdOf = new Map(); // shape -> previous id
     for (const p of family) {
       const k = shape(p);
@@ -6655,6 +6711,9 @@ if (require.main === module) {
     }
   }
 
+  const isAot = isAotSourceFile(filepath);
+  const aotInventory = isAot ? loadAotInventory(filepath) : null;
+
   // Look for package.json alongside the input file
   const path = require('path');
   const inputDir = path.dirname(path.resolve(filepath));
@@ -6667,14 +6726,7 @@ if (require.main === module) {
   let version = process.env.TWEAKCC_CC_VERSION || null;
   if (version) {
     console.log(`Using TWEAKCC_CC_VERSION=${version}`);
-  } else {
-    if (!fs.existsSync(packageJsonPath)) {
-      throw new Error(
-        `promptExtractor: no package.json beside ${filepath}. Extract from the ` +
-          `directory form (/tmp/cc-X.Y.Z/cli.js with a sibling package.json), ` +
-          `or set TWEAKCC_CC_VERSION=X.Y.Z.`
-      );
-    }
+  } else if (fs.existsSync(packageJsonPath)) {
     try {
       version = JSON.parse(fs.readFileSync(packageJsonPath, 'utf-8')).version;
     } catch (err) {
@@ -6683,6 +6735,15 @@ if (require.main === module) {
       );
     }
     console.log(`Found package.json with version ${version}`);
+  } else if (aotInventory && aotInventory.version) {
+    version = aotInventory.version;
+    console.log(`Using AOT inventory version ${version}`);
+  } else {
+    throw new Error(
+      `promptExtractor: no package.json beside ${filepath}. Extract from the ` +
+        `directory form (/tmp/cc-X.Y.Z/cli.js with a sibling package.json), ` +
+        `pass a Bun AOT binary/inventory, or set TWEAKCC_CC_VERSION=X.Y.Z.`
+    );
   }
   if (!version || !/^\d+\.\d+\.\d+/.test(version)) {
     throw new Error(
@@ -6743,15 +6804,18 @@ if (require.main === module) {
   // <<CCVERSION>>-normalized form of version-containing content.
   setCcVersionForCacheLookups(version);
 
-  const result = extractStrings(filepath, 500, { cache: true });
+  const result = extractStrings(filepath, 500, {
+    cache: true,
+    existingData,
+    version,
+    aotInventory,
+  });
   // Replace version in newly extracted strings BEFORE merging
   const versionReplacedResult = replaceVersionInPrompts(result, version);
 
-  const mergedResult = mergeWithExisting(
-    versionReplacedResult,
-    existingData,
-    version
-  );
+  const mergedResult = isAot
+    ? { prompts: versionReplacedResult.prompts }
+    : mergeWithExisting(versionReplacedResult, existingData, version);
   mergedResult.prompts = applyCacheNames(mergedResult.prompts);
   backfillCacheAliases(mergedResult.prompts);
   mergedResult.prompts = applySlotLiteralNames(mergedResult.prompts);
@@ -6767,7 +6831,8 @@ if (require.main === module) {
   mergedResult.prompts = normalizeIdGroups(mergedResult.prompts);
   mergedResult.prompts = disambiguateIdCollisions(
     mergedResult.prompts,
-    existingData
+    existingData,
+    isAot ? { trustedSingleIds: result.seedMatchedIds } : undefined
   );
 
   // For every prompt upstream also ships whose `identifiers` array matches ours,
@@ -6999,3 +7064,4 @@ module.exports.applyAssetNames = applyAssetNames;
 module.exports.assetStem = assetStem;
 module.exports.textAssetSegments = textAssetSegments;
 module.exports.nestedRangeIndex = nestedRangeIndex;
+module.exports.extractStringsFromAot = extractStringsFromAot;

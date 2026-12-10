@@ -47,6 +47,7 @@ import {
   rewriteTablePairs,
 } from './checkScannedLiterals.mjs';
 const require = createRequire(import.meta.url);
+const { isAotSourceFile } = require('./lib/aotInventory.cjs');
 const {
   parseOverrideArgs,
   resolveOverrideSets,
@@ -99,8 +100,10 @@ let noCapture = ['1', 'true'].includes(process.env.TWEAKCC_NO_CAPTURE);
 for (let i = 0; i < parsed.rest.length; i++) {
   const a = parsed.rest[i];
   if (a === '--no-capture') noCapture = true;
-  else if (a === '--ids-per-agent') flagArgs.push(['ids-per-agent', parsed.rest[++i]]);
-  else if (a.startsWith('--ids-per-agent=')) flagArgs.push(['ids-per-agent', a.slice(16)]);
+  else if (a === '--ids-per-agent')
+    flagArgs.push(['ids-per-agent', parsed.rest[++i]]);
+  else if (a.startsWith('--ids-per-agent='))
+    flagArgs.push(['ids-per-agent', a.slice(16)]);
   else posArgs.push(a);
 }
 const [jsonPath, idsPath, outDirArg, staleGroupSize] = posArgs;
@@ -196,8 +199,11 @@ for (const p of prompts) {
 // bundle is optional: without TWEAKCC_CLI the packet still carries the
 // cross-prompt labels and the leading-slot flag, and says the rest was not run.
 const cliPath = process.env.TWEAKCC_CLI || '';
+const cliIsAot = Boolean(cliPath && isAotSourceFile(cliPath));
 const cliSrc =
-  cliPath && fs.existsSync(cliPath) ? fs.readFileSync(cliPath, 'utf8') : null;
+  cliPath && !cliIsAot && fs.existsSync(cliPath)
+    ? fs.readFileSync(cliPath, 'utf8')
+    : null;
 const needles = cliSrc ? [...rewriteTableNeedles(cliSrc)] : [];
 const replacements = cliSrc
   ? [...new Set(rewriteTablePairs(cliSrc).map(p => p.replacement))]
@@ -583,7 +589,8 @@ const mdMs = Date.now() - tMd;
 const groups = [];
 const mdSizes = [];
 for (const f of fs.readdirSync(absOut)) {
-  if (/^audit-packet-\d+\.part\d+\.md$/.test(f)) fs.unlinkSync(path.join(absOut, f));
+  if (/^audit-packet-\d+\.part\d+\.md$/.test(f))
+    fs.unlinkSync(path.join(absOut, f));
 }
 for (const slice of bins) {
   const n = String(groups.length).padStart(2, '0');

@@ -1,0 +1,1193 @@
+import { spawnSync } from 'node:child_process';
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
+
+import {
+  NATIVE_BINARY_BACKUP_FILE,
+  SYSTEM_PROMPTS_DIR,
+  updateConfigFile,
+} from '../config';
+import { DEFAULT_SETTINGS } from '../defaultSettings';
+import { TWEAKCC_VERSION } from '../packageMeta';
+import { setAppliedHashes } from '../systemPromptHashIndex';
+import {
+  FFF_BASH_GUIDANCE,
+  FFF_OWNED_PROJECT_GUIDANCE,
+  FFF_OWNED_TOOL_GUIDANCE_SUFFIXES,
+} from '../patches/fffInstructionSuffixes';
+import { fffViewerSetup } from '../patches/fffBashReads';
+import {
+  PATCH_DEFINITIONS,
+  PatchGroup,
+  type ApplyCustomizationResult,
+  type PatchId,
+  type PatchResult,
+} from '../patches/index';
+import { ensureRgFffWrapper } from '../ripgrepFff';
+import { ensureFffViewerLinks } from '../fffBashSetup';
+import type { ClaudeCodeInstallationInfo, TweakccConfig } from '../types';
+import {
+  debug,
+  doesFileExist,
+  replaceFileFromSourceBreakingHardLinks,
+} from '../utils';
+import {
+  computeAotElfTargetAddress,
+  readAotBunSection,
+  repackAotBinary,
+} from './binaryPack';
+import {
+  buildAotSectionFromGraph,
+  isGraphPatchedByTweakcc,
+  parseAotGraphFromSection,
+} from './bunGraph';
+import { buildAnthropicProxyRedirectPatch } from './codePatches';
+import {
+  findSafeLiteralStringConstant,
+  hasStringConstantContaining,
+  hasStringConstantExact,
+  patchAotCompactionTranscriptAnchor,
+  patchAotMaxEffortDefault,
+  patchAotSpinnerChars,
+  patchAotSuppressLineNumbersPrompt,
+  patchAotSuppressNativeInstallerWarning,
+  patchAotTableFormat,
+  patchAotThemes,
+  patchAotThinkingVerbs,
+  patchAotVersionIndication,
+  type DataTablePatchResult,
+} from './dataTable';
+import {
+  AOT_IMAGE_FLAG,
+  AOT_IMAGE_FORM,
+  AotImageView,
+  rebuildAotImage,
+} from './image';
+import {
+  assertAotBackupMatchesTarget,
+  extractVersionFromAotImage,
+  resolveAotTargetPlatform,
+} from './inspect';
+import {
+  generateAotPreloadSource,
+  type AotPreloadRuntimeConfig,
+} from './preloadRuntime';
+import { applyAotSystemPromptsAndReminders } from './prompts';
+
+const assertAotBinaryStarts = (
+  binaryPath: string,
+  expectPreload: boolean,
+  expectProxy: boolean,
+  expectVersionMarker = false,
+  expectedVersion: string | null = null
+): void => {
+  if (process.env.TWEAKCC_ALLOW_CROSS_PLATFORM === '1') return;
+
+  const ver = spawnSync(binaryPath, ['--version'], {
+    encoding: 'utf8',
+    timeout: 15000,
+    env: {
+      ...process.env,
+      ...(expectPreload ? { TWEAKCC_PRELOAD_SELFTEST: '1' } : {}),
+    },
+  });
+  const verOut = `${ver.stdout ?? ''}${ver.stderr ?? ''}`;
+  if (
+    ver.error ||
+    ver.status !== 0 ||
+    ver.signal !== null ||
+    /Expected CommonJS module|TypeError|SyntaxError/.test(verOut)
+  ) {
+    throw new Error(
+      `Patched AOT binary failed --version smoke check (${binaryPath}): status=${ver.status} signal=${ver.signal}\n${verOut.trim()}`
+    );
+  }
+  if (expectedVersion && !verOut.includes(`${expectedVersion} (Claude Code)`)) {
+    throw new Error(
+      `Patched AOT binary --version output does not match expected version ${expectedVersion} (${binaryPath}).\n${verOut.trim()}`
+    );
+  }
+  if (
+    expectVersionMarker &&
+    !verOut.includes(`${TWEAKCC_VERSION} (tweakcc-fixed)`)
+  ) {
+    throw new Error(
+      `Patched AOT binary --version output is missing ${TWEAKCC_VERSION} (tweakcc-fixed) marker (${binaryPath}).\n${verOut.trim()}`
+    );
+  }
+  if (expectPreload) {
+    if (!verOut.includes('[tweakcc-aot-preload-ok]')) {
+      throw new Error(
+        `Patched AOT binary started, but embedded preload selftest did not fire (${binaryPath}).\n${verOut.trim()}`
+      );
+    }
+    if (expectProxy && !verOut.includes('proxy=true')) {
+      throw new Error(
+        `Patched AOT binary preload ran, but authenticated loopback proxy failed to bind (${binaryPath}).\n${verOut.trim()}`
+      );
+    }
+  }
+
+  const help = spawnSync(binaryPath, ['--help'], {
+    encoding: 'utf8',
+    timeout: 15000,
+  });
+  if (help.error || help.status !== 0 || help.signal !== null) {
+    const helpOut = `${help.stdout ?? ''}${help.stderr ?? ''}`;
+    throw new Error(
+      `Patched AOT binary failed --help smoke check (${binaryPath}): status=${help.status} signal=${help.signal}\n${helpOut.trim()}`
+    );
+  }
+};
+
+const ensurePristineAotSource = async (
+  ccInstInfo: ClaudeCodeInstallationInfo
+): Promise<string> => {
+  const livePath = ccInstInfo.nativeInstallationPath;
+  if (!livePath) {
+    throw new Error('AOT apply requires nativeInstallationPath');
+  }
+
+  const backupExists = await doesFileExist(NATIVE_BINARY_BACKUP_FILE);
+  if (backupExists) {
+    assertAotBackupMatchesTarget(
+      NATIVE_BINARY_BACKUP_FILE,
+      livePath,
+      ccInstInfo.version || undefined
+    );
+    return NATIVE_BINARY_BACKUP_FILE;
+  }
+
+  const { sectionData } = readAotBunSection(livePath);
+  const graph = parseAotGraphFromSection(sectionData);
+  if (isGraphPatchedByTweakcc(graph)) {
+    throw new Error(
+      `No pristine backup exists at ${NATIVE_BINARY_BACKUP_FILE}, and the live binary at ${livePath} is already patched by tweakcc. Reinstall Claude Code to obtain a pristine binary.`
+    );
+  }
+
+  await fs.mkdir(path.dirname(NATIVE_BINARY_BACKUP_FILE), { recursive: true });
+  const stagedBackup = `${NATIVE_BINARY_BACKUP_FILE}.tmp-${process.pid}`;
+  try {
+    await fs.copyFile(livePath, stagedBackup);
+    await fs.chmod(stagedBackup, (await fs.stat(livePath)).mode);
+    await fs.rename(stagedBackup, NATIVE_BINARY_BACKUP_FILE);
+  } catch (err) {
+    await fs.rm(stagedBackup, { force: true }).catch(() => {});
+    throw err;
+  }
+  return NATIVE_BINARY_BACKUP_FILE;
+};
+
+const isFilteredOut = (id: PatchId, patchFilter?: string[] | null): boolean => {
+  if (!patchFilter) return false;
+  if (id === 'no-global-cache-scope' || id === 'fff-instruction-hygiene') {
+    return false;
+  }
+  return !patchFilter.includes(id);
+};
+
+const readPromptFirstLineNeedle = async (
+  promptId: string
+): Promise<string | null> => {
+  try {
+    const raw = await fs.readFile(
+      path.join(SYSTEM_PROMPTS_DIR, `${promptId}.md`),
+      'utf8'
+    );
+    const body = raw.replace(/^<!--[\s\S]*?-->\s*/, '');
+    for (const rawLine of body.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (line.length < 32 || line.includes('${')) continue;
+      return line.slice(0, 120);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+export const applyAotCustomization = async (
+  config: TweakccConfig,
+  ccInstInfo: ClaudeCodeInstallationInfo,
+  patchFilter?: string[] | null
+): Promise<ApplyCustomizationResult> => {
+  const livePath = ccInstInfo.nativeInstallationPath;
+  if (!livePath) {
+    throw new Error('AOT apply requires nativeInstallationPath');
+  }
+
+  const pristinePath = await ensurePristineAotSource(ccInstInfo);
+  debug(`applyAotCustomization: reading pristine AOT binary ${pristinePath}`);
+
+  const { location, sectionData } = readAotBunSection(pristinePath);
+  const graph = parseAotGraphFromSection(sectionData);
+  const view = new AotImageView(graph.compiledProgram.imageBytes);
+
+  const stringConstantReplacements = new Map<number, string>();
+  const programTablesPatches: Array<{ offset: number; data: Buffer }> = [];
+  const codePatches: Array<{ offset: number; data: Buffer }> = [];
+  const allResults: PatchResult[] = [];
+
+  const resolvedVersion =
+    ccInstInfo.version || extractVersionFromAotImage(view) || '';
+  const targetPlatform = resolveAotTargetPlatform(location.format);
+
+  const promptOutcome = await applyAotSystemPromptsAndReminders({
+    view,
+    graph,
+    ccVersion: resolvedVersion,
+    targetPlatform,
+    patchFilter,
+  });
+  for (const [cid, val] of promptOutcome.stringConstantReplacements.entries()) {
+    stringConstantReplacements.set(cid, val);
+  }
+  for (const p of promptOutcome.programTablesPatches) {
+    programTablesPatches.push(p);
+  }
+
+  const misc = config.settings.misc;
+  const swapRipgrepEnabled = !!misc?.swapRipgrepForFff;
+  let rgFffWrapperPath: string | null = null;
+  if (swapRipgrepEnabled) {
+    rgFffWrapperPath = await ensureRgFffWrapper();
+  }
+  let fffViewerDirectory: string | null = null;
+  if (rgFffWrapperPath && (misc?.fffLearnFromBashReads ?? true)) {
+    fffViewerDirectory = await ensureFffViewerLinks(rgFffWrapperPath);
+  }
+
+  const growthBookFlags: Record<string, boolean | string | number | null> = {};
+  const modelCapabilities: string[] = [];
+  const enabledPatches = new Map<
+    PatchId,
+    {
+      enabled: boolean;
+      status: 'applied' | 'unsupported' | 'failed' | 'partial';
+      details?: string;
+    }
+  >();
+
+  const recordPatch = (
+    id: PatchId,
+    enabled: boolean,
+    status: 'applied' | 'unsupported' | 'failed' | 'partial',
+    details?: string
+  ) => {
+    enabledPatches.set(id, { enabled, status, details });
+  };
+
+  const want = (id: PatchId, enabled: boolean): boolean => {
+    if (!enabled || isFilteredOut(id, patchFilter)) {
+      recordPatch(id, false, 'applied');
+      return false;
+    }
+    return true;
+  };
+
+  const mergeDataTableResult = (res: DataTablePatchResult) => {
+    for (const p of res.programTablesPatches) programTablesPatches.push(p);
+    for (const [cid, v] of res.stringConstantReplacements.entries()) {
+      stringConstantReplacements.set(cid, v);
+    }
+  };
+
+  const growthBookPatchSpecs: Array<{
+    id: PatchId;
+    enabled: boolean;
+    flags: Record<string, boolean>;
+  }> = [
+    {
+      id: 'unlock-responsive-mode',
+      enabled: !!misc?.unlockResponsiveMode,
+      flags: { tengu_quiet_ember: true },
+    },
+    {
+      id: 'worktree-mode',
+      enabled: !!misc?.enableWorktreeMode,
+      flags: { tengu_worktree_mode: true },
+    },
+    {
+      id: 'session-memory',
+      enabled: !!misc?.enableSessionMemory,
+      flags: { tengu_session_memory: true, tengu_coral_fern: true },
+    },
+    {
+      id: 'dream-mode',
+      enabled: !!misc?.enableDreamMode,
+      flags: { tengu_onyx_plover: true },
+    },
+    {
+      id: 'voice-mode',
+      enabled: !!misc?.enableVoiceMode,
+      flags: {
+        tengu_amber_quartz: true,
+        tengu_amber_quartz_disabled: false,
+        ...((misc?.enableVoiceConciseOutput ?? true)
+          ? { tengu_sotto_voce: true }
+          : {}),
+      },
+    },
+    {
+      id: 'channels-mode',
+      enabled: !!misc?.enableChannelsMode,
+      flags: { tengu_harbor: true, tengu_harbor_permissions: true },
+    },
+    {
+      id: 'enable-propose-goal',
+      enabled: !!misc?.enableProposeGoal,
+      flags: { tengu_propose_goal: true },
+    },
+    {
+      id: 'attached-background-interactive',
+      enabled: !!misc?.attachedBackgroundInteractive,
+      flags: { tengu_marble_heron: true, tengu_propose_goal: true },
+    },
+  ];
+
+  for (const spec of growthBookPatchSpecs) {
+    if (!want(spec.id, spec.enabled)) continue;
+    Object.assign(growthBookFlags, spec.flags);
+    const label =
+      Object.keys(spec.flags).length > 1
+        ? 'GrowthBook flags via preload'
+        : 'GrowthBook flag via preload';
+    recordPatch(spec.id, true, 'applied', label);
+  }
+
+  if (want('lean-memory-types', !!misc?.enableLeanMemoryTypes)) {
+    if (hasStringConstantExact(view, 'tengu_ochre_finch')) {
+      growthBookFlags.tengu_ochre_finch = true;
+      recordPatch(
+        'lean-memory-types',
+        true,
+        'applied',
+        'GrowthBook flag via preload'
+      );
+    } else {
+      recordPatch(
+        'lean-memory-types',
+        true,
+        'applied',
+        'experiment removed in CC >= 2.1.319 — no-op'
+      );
+    }
+  }
+
+  if (want('fix-lsp-support', true)) {
+    const hasDidOpen = hasStringConstantExact(view, 'textDocument/didOpen');
+    const hasUnimplThrow =
+      hasStringConstantContaining(
+        view,
+        'restartOnCrash is not yet implemented'
+      ) ||
+      hasStringConstantContaining(
+        view,
+        'startupTimeout is not yet implemented'
+      ) ||
+      hasStringConstantContaining(
+        view,
+        'shutdownTimeout is not yet implemented'
+      );
+    if (hasDidOpen && !hasUnimplThrow) {
+      recordPatch(
+        'fix-lsp-support',
+        true,
+        'applied',
+        'native LSP didOpen & config fields already supported — no-op'
+      );
+    } else {
+      recordPatch(
+        'fix-lsp-support',
+        true,
+        'unsupported',
+        'requires LSP handler code patch (not yet supported on Bun AOT)'
+      );
+    }
+  }
+
+  if (want('compaction-transcript-anchor', true)) {
+    const res = patchAotCompactionTranscriptAnchor(
+      view,
+      stringConstantReplacements
+    );
+    mergeDataTableResult(res);
+    recordPatch(
+      'compaction-transcript-anchor',
+      true,
+      res.applied ? 'applied' : 'unsupported',
+      res.details
+    );
+  }
+
+  if (
+    want(
+      'autonomous-operation-all-models',
+      !!misc?.autonomousOperationAllModels
+    )
+  ) {
+    if (hasStringConstantExact(view, 'CLAUDE_CODE_MODEL_CAPABILITIES')) {
+      modelCapabilities.push('fable_5_mitigations', 'finishing_work_guidance');
+      recordPatch(
+        'autonomous-operation-all-models',
+        true,
+        'applied',
+        'CLAUDE_CODE_MODEL_CAPABILITIES via preload'
+      );
+    } else {
+      recordPatch(
+        'autonomous-operation-all-models',
+        true,
+        'unsupported',
+        'CLAUDE_CODE_MODEL_CAPABILITIES not present in this AOT binary'
+      );
+    }
+  }
+
+  const themesEnabled = !!(
+    config.settings.themes &&
+    config.settings.themes.length > 0 &&
+    JSON.stringify(config.settings.themes) !==
+      JSON.stringify(DEFAULT_SETTINGS.themes)
+  );
+  if (want('themes', themesEnabled)) {
+    const res = patchAotThemes(view, config.settings.themes!);
+    mergeDataTableResult(res);
+    recordPatch(
+      'themes',
+      true,
+      res.partial ? 'partial' : res.applied ? 'applied' : 'unsupported',
+      res.details
+    );
+  }
+
+  const verbsEnabled =
+    !!config.settings.thinkingVerbs &&
+    JSON.stringify(config.settings.thinkingVerbs.verbs) !==
+      JSON.stringify(DEFAULT_SETTINGS.thinkingVerbs.verbs);
+  if (want('thinking-verbs', verbsEnabled)) {
+    const res = patchAotThinkingVerbs(
+      view,
+      config.settings.thinkingVerbs!.verbs
+    );
+    mergeDataTableResult(res);
+    recordPatch(
+      'thinking-verbs',
+      true,
+      res.applied ? 'applied' : 'unsupported',
+      res.details
+    );
+  }
+
+  const spinnerEnabled =
+    JSON.stringify(config.settings.thinkingStyle.phases) !==
+    JSON.stringify(DEFAULT_SETTINGS.thinkingStyle.phases);
+  if (want('thinker-symbol-chars', spinnerEnabled)) {
+    const res = patchAotSpinnerChars(
+      view,
+      config.settings.thinkingStyle.phases
+    );
+    mergeDataTableResult(res);
+    recordPatch(
+      'thinker-symbol-chars',
+      true,
+      res.applied ? 'applied' : 'unsupported',
+      res.details
+    );
+  }
+
+  const tableFormatEnabled = (misc?.tableFormat ?? 'default') !== 'default';
+  if (want('table-format', tableFormatEnabled)) {
+    const res = patchAotTableFormat(view, misc!.tableFormat!);
+    mergeDataTableResult(res);
+    recordPatch(
+      'table-format',
+      true,
+      res.partial ? 'partial' : res.applied ? 'applied' : 'unsupported',
+      res.details
+    );
+  }
+
+  if (want('hide-ctrl-g-to-edit', !!misc?.hideCtrlGToEdit)) {
+    const cid = findSafeLiteralStringConstant(view, 'ctrl-g to edit in ');
+    if (cid !== null) {
+      stringConstantReplacements.set(cid, '');
+      recordPatch('hide-ctrl-g-to-edit', true, 'applied', 'AOT StringConstant');
+    } else {
+      recordPatch(
+        'hide-ctrl-g-to-edit',
+        true,
+        'unsupported',
+        'prompt hint string not uniquely isolated in AOT'
+      );
+    }
+  }
+
+  if (
+    want(
+      'suppress-native-installer-warning',
+      !!misc?.suppressNativeInstallerWarning
+    )
+  ) {
+    const res = patchAotSuppressNativeInstallerWarning(view);
+    mergeDataTableResult(res);
+    recordPatch(
+      'suppress-native-installer-warning',
+      true,
+      res.applied ? 'applied' : 'unsupported',
+      res.details
+    );
+  }
+
+  const suppressLineNumbersRequested = want(
+    'suppress-line-numbers',
+    !!misc?.suppressLineNumbers
+  );
+  if (suppressLineNumbersRequested) {
+    mergeDataTableResult(patchAotSuppressLineNumbersPrompt(view));
+  }
+
+  let versionMarkerApplied = false;
+  if (want('patches-applied-indication', true)) {
+    const res = patchAotVersionIndication(
+      view,
+      TWEAKCC_VERSION,
+      ccInstInfo.version
+    );
+    mergeDataTableResult(res);
+    if (res.applied) {
+      versionMarkerApplied = true;
+      recordPatch('patches-applied-indication', true, 'applied', res.details);
+    } else {
+      recordPatch('patches-applied-indication', true, 'failed', res.details);
+    }
+  }
+
+  const maxEffortRequested = want(
+    'max-effort-default',
+    !!misc?.maxEffortDefault
+  );
+  let maxEffortAppliedInDataTable = false;
+  if (maxEffortRequested) {
+    const res = patchAotMaxEffortDefault(view);
+    if (res.applied) {
+      maxEffortAppliedInDataTable = true;
+      mergeDataTableResult(res);
+      recordPatch('max-effort-default', true, 'applied', res.details);
+    }
+  }
+
+  const apiTransformRequested = {
+    noGlobalCacheScope: want(
+      'no-global-cache-scope',
+      promptOutcome.identityOverrideApplied
+    ),
+    stripEmptySystemReminders: want('strip-empty-system-reminders', true),
+    emptyEnvironment: want('empty-environment', true),
+    fffInstructionHygiene: want('fff-instruction-hygiene', true),
+    claudemdContextOncePerConversation: want(
+      'claudemd-context-once-per-conversation',
+      misc?.claudemdContextOncePerConversation ?? false
+    ),
+    suppressDeferredTools: want(
+      'suppress-deferred-tools',
+      !!misc?.suppressDeferredTools
+    ),
+    suppressLineNumbers: suppressLineNumbersRequested,
+    outputStyleTurnReminder: want(
+      'output-style-turn-reminder',
+      !!misc?.outputStyleTurnReminder
+    ),
+    compactionHighEffort: want(
+      'compaction-high-effort',
+      !!misc?.compactionHighEffort
+    ),
+    maxEffortDefault: maxEffortRequested && !maxEffortAppliedInDataTable,
+    disableAgentSummaries: want(
+      'disable-agent-summaries',
+      !!misc?.disableAgentSummaries
+    ),
+    autoModeClassifierModel: want(
+      'auto-mode-classifier-model',
+      (misc?.autoModeClassifierModel ?? 'default') !== 'default'
+    )
+      ? (misc?.autoModeClassifierModel ?? null)
+      : null,
+    subagentModels: want(
+      'subagent-models',
+      !!config.settings.subagentModels &&
+        JSON.stringify(config.settings.subagentModels) !==
+          JSON.stringify(DEFAULT_SETTINGS.subagentModels)
+    )
+      ? config.settings.subagentModels!
+      : null,
+    refusalFallback: want(
+      'refusal-fallback-model',
+      !!misc?.refusalFallbackModel
+    ),
+  };
+
+  const needsProxy =
+    Object.values(apiTransformRequested).some(v => v !== false && v !== null) ||
+    promptOutcome.proxyReminderRules.length > 0;
+
+  let proxyEnvKey: string | null = null;
+  let proxyActivated = false;
+  let proxyError: string | null = null;
+
+  if (needsProxy) {
+    try {
+      const redirect = buildAnthropicProxyRedirectPatch(view);
+      for (const cp of redirect.codePatches) codePatches.push(cp);
+      proxyEnvKey = redirect.proxyEnvKey;
+      proxyActivated = true;
+      debug(
+        `applyAotCustomization: patched new Anthropic() func#${redirect.functionIndex} to read ${proxyEnvKey}`
+      );
+    } catch (err) {
+      proxyError = err instanceof Error ? err.message : String(err);
+      debug(`applyAotCustomization: proxy redirect failed: ${proxyError}`);
+    }
+  }
+
+  const adjustedPromptResults = promptOutcome.results.map(r => {
+    if (
+      !proxyActivated &&
+      r.group === PatchGroup.SYSTEM_REMINDERS &&
+      r.applied &&
+      r.details === 'applied via authenticated proxy'
+    ) {
+      return {
+        ...r,
+        applied: false,
+        skipped: true,
+        details: `proxy redirect unavailable: ${proxyError ?? 'unknown error'}`,
+      };
+    }
+    return r;
+  });
+  const sortedPromptResults = [...adjustedPromptResults].sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+  allResults.push(...sortedPromptResults);
+
+  const recordProxyPatch = (id: PatchId, active: boolean, label: string) => {
+    if (!active) return;
+    if (proxyActivated) {
+      recordPatch(
+        id,
+        true,
+        'applied',
+        `${label} (authenticated in-process proxy)`
+      );
+    } else {
+      recordPatch(
+        id,
+        true,
+        'failed',
+        `proxy redirect unavailable: ${proxyError ?? 'unknown error'}`
+      );
+    }
+  };
+
+  recordProxyPatch(
+    'no-global-cache-scope',
+    apiTransformRequested.noGlobalCacheScope,
+    'strip global cache scope'
+  );
+  recordProxyPatch(
+    'strip-empty-system-reminders',
+    apiTransformRequested.stripEmptySystemReminders,
+    'strip empty reminders'
+  );
+  recordProxyPatch(
+    'empty-environment',
+    apiTransformRequested.emptyEnvironment,
+    'suppress empty # Environment'
+  );
+  recordProxyPatch(
+    'fff-instruction-hygiene',
+    apiTransformRequested.fffInstructionHygiene,
+    swapRipgrepEnabled
+      ? 'Bash fff guidance & stale-suffix strip'
+      : 'strip stale fff suffixes'
+  );
+  recordProxyPatch(
+    'claudemd-context-once-per-conversation',
+    apiTransformRequested.claudemdContextOncePerConversation,
+    'deduplicate claudeMd reminder'
+  );
+  recordProxyPatch(
+    'suppress-deferred-tools',
+    apiTransformRequested.suppressDeferredTools,
+    'suppress deferred tools reminder'
+  );
+  recordProxyPatch(
+    'suppress-line-numbers',
+    apiTransformRequested.suppressLineNumbers,
+    'strip Read line numbers & update prompt'
+  );
+  recordProxyPatch(
+    'compaction-high-effort',
+    apiTransformRequested.compactionHighEffort,
+    'high effort on compaction'
+  );
+  recordProxyPatch(
+    'max-effort-default',
+    apiTransformRequested.maxEffortDefault,
+    'default effort max'
+  );
+  recordProxyPatch(
+    'disable-agent-summaries',
+    apiTransformRequested.disableAgentSummaries,
+    'short-circuit agent summaries'
+  );
+  recordProxyPatch(
+    'auto-mode-classifier-model',
+    apiTransformRequested.autoModeClassifierModel !== null,
+    `classifier model ${apiTransformRequested.autoModeClassifierModel}`
+  );
+  recordProxyPatch(
+    'subagent-models',
+    apiTransformRequested.subagentModels !== null,
+    'subagent model override'
+  );
+  recordProxyPatch(
+    'refusal-fallback-model',
+    apiTransformRequested.refusalFallback,
+    'pre-first-delta SSE refusal fallback'
+  );
+
+  recordProxyPatch(
+    'output-style-turn-reminder',
+    apiTransformRequested.outputStyleTurnReminder,
+    'custom output-style turn-reminder threading'
+  );
+
+  const webFetchUa = want('webfetch-user-agent', !!misc?.webFetchUserAgent)
+    ? misc!.webFetchUserAgent!
+    : null;
+  if (webFetchUa) {
+    recordPatch(
+      'webfetch-user-agent',
+      true,
+      'applied',
+      'globalThis.fetch hook via preload'
+    );
+  }
+
+  if (want('swap-ripgrep-for-fff', swapRipgrepEnabled && !!rgFffWrapperPath)) {
+    recordPatch(
+      'swap-ripgrep-for-fff',
+      true,
+      'applied',
+      'Bun.spawn/child_process hook via preload'
+    );
+  }
+  if (want('fff-bash-reads', swapRipgrepEnabled && !!fffViewerDirectory)) {
+    recordPatch(
+      'fff-bash-reads',
+      true,
+      'applied',
+      'Bash shell viewer hook via preload'
+    );
+  }
+  const altNames = want(
+    'agents-md',
+    !!(
+      config.settings.claudeMdAltNames &&
+      config.settings.claudeMdAltNames.length > 0
+    )
+  )
+    ? config.settings.claudeMdAltNames!
+    : [];
+  if (altNames.length > 0) {
+    recordPatch(
+      'agents-md',
+      true,
+      'applied',
+      `fs fallback (${altNames.join(', ')}) via preload`
+    );
+  }
+  if (want('tmux-graphics-passthrough', !!misc?.tmuxGraphicsPassthrough)) {
+    recordPatch(
+      'tmux-graphics-passthrough',
+      true,
+      'applied',
+      'stdout hook via preload'
+    );
+  }
+  if (
+    want('filter-scroll-escape-sequences', !!misc?.filterScrollEscapeSequences)
+  ) {
+    recordPatch(
+      'filter-scroll-escape-sequences',
+      true,
+      'applied',
+      'stdin hook via preload'
+    );
+  }
+  if (want('disable-ctrl-z', !!misc?.disableCtrlZSuspend)) {
+    recordPatch(
+      'disable-ctrl-z',
+      true,
+      'applied',
+      'SIGTSTP handler via preload'
+    );
+  }
+
+  const isPatchEnabledInConfig = (id: PatchId): boolean => {
+    switch (id) {
+      case 'verbose-property':
+      case 'opusplan1m':
+      case 'conversation-title':
+      case 'thinking-block-styling':
+      case 'mcp-non-blocking':
+      case 'thinker-symbol-speed':
+        return false;
+      case 'read-default-lines':
+      case 'clear-screen':
+      case 'plan-exit-command':
+        return true;
+      case 'fix-summarize-from-here':
+      case 'fix-rewind-summary-header':
+        return misc?.fixSummarizeFromHere !== false;
+      case 'model-customizations':
+      case 'show-more-items-in-select-menus':
+        return misc?.enableModelCustomizations ?? true;
+      case 'thinker-format':
+        return (
+          !!config.settings.thinkingVerbs &&
+          config.settings.thinkingVerbs.format !==
+            DEFAULT_SETTINGS.thinkingVerbs.format
+        );
+      case 'thinker-symbol-width':
+        return spinnerEnabled;
+      case 'thinker-symbol-mirror':
+        return (
+          config.settings.thinkingStyle.reverseMirror !==
+          DEFAULT_SETTINGS.thinkingStyle.reverseMirror
+        );
+      case 'input-box-border':
+        return !!(
+          config.settings.inputBox &&
+          config.settings.inputBox.removeBorder !==
+            DEFAULT_SETTINGS.inputBox.removeBorder
+        );
+      case 'input-chevron-color':
+        return !!config.settings.inputBox?.chevronIdleThemeColor;
+      case 'input-cursor-color':
+        return !!config.settings.inputBox?.cursorColor;
+      case 'thinking-visibility':
+        return misc?.expandThinkingBlocks ?? true;
+      case 'hide-startup-banner':
+        return !!misc?.hideStartupBanner;
+      case 'hide-startup-clawd':
+        return !!misc?.hideStartupClawd;
+      case 'increase-file-read-limit':
+        return !!misc?.increaseFileReadLimit;
+      case 'suppress-rate-limit-options':
+        return !!misc?.suppressRateLimitOptions;
+      case 'suppress-rate-limit-warning':
+        return !!misc?.suppressRateLimitWarning;
+      case 'session-color':
+        return !!misc?.sessionColor;
+      case 'token-count-rounding':
+        return !!misc?.tokenCountRounding;
+      case 'remember-skill':
+        return !!misc?.enableRememberSkill;
+      case 'auto-accept-plan-mode':
+        return !!misc?.autoAcceptPlanMode;
+      case 'allow-sudo-bypass-permissions':
+        return !!misc?.allowBypassPermissionsInSudo;
+      case 'model-at-effort':
+        return misc?.modelAtEffort ?? true;
+      case 'keybinding-customization':
+        return !!misc?.keybindingCustomization;
+      case 'skip-skill-shell-validation':
+        return !!misc?.skipSkillShellValidation;
+      case 'shimmer-style':
+        return !!(
+          misc?.shimmer &&
+          (misc.shimmer.enabled === false ||
+            misc.shimmer.stepMs != null ||
+            misc.shimmer.width != null)
+        );
+      case 'complexity-router':
+      case 'complexity-router-models':
+        return config.settings.complexityRouter.enabled;
+      case 'fable-plan':
+        return config.settings.fablePlan.enabled;
+      case 'allow-custom-agent-models':
+        return !!misc?.allowCustomAgentModels;
+      case 'everything-glob':
+        return !!misc?.useEverythingForGlob && process.platform === 'win32';
+      case 'toolsets':
+        return !!(
+          config.settings.toolsets && config.settings.toolsets.length > 0
+        );
+      case 'mcp-batch-size':
+        return !!misc?.mcpServerBatchSize;
+      case 'user-message-display':
+        return !!(
+          config.settings.userMessageDisplay &&
+          JSON.stringify(config.settings.userMessageDisplay) !==
+            JSON.stringify(DEFAULT_SETTINGS.userMessageDisplay)
+        );
+      case 'input-pattern-highlighters':
+        return !!(
+          config.settings.inputPatternHighlighters &&
+          config.settings.inputPatternHighlighters.length > 0
+        );
+      case 'context-limit':
+        return !!misc?.enableContextLimitOverride;
+      case 'statusline-update-throttle':
+        return misc?.statuslineThrottleMs != null;
+      default:
+        return false;
+    }
+  };
+
+  for (const def of PATCH_DEFINITIONS) {
+    const existing = enabledPatches.get(def.id);
+    if (existing) {
+      if (!existing.enabled) {
+        allResults.push({
+          id: def.id,
+          name: def.name,
+          group: def.group,
+          applied: false,
+          skipped: true,
+          details: isFilteredOut(def.id, patchFilter)
+            ? 'not in --patches filter'
+            : 'not enabled',
+          description: def.description,
+        });
+      } else {
+        allResults.push({
+          id: def.id,
+          name: def.name,
+          group: def.group,
+          applied:
+            existing.status === 'applied' || existing.status === 'partial',
+          failed: existing.status === 'failed',
+          partial: existing.status === 'partial',
+          unsupported: existing.status === 'unsupported',
+          skipped: existing.status === 'unsupported',
+          details: existing.details,
+          description: def.description,
+          modelFacing: 'modelFacing' in def ? def.modelFacing : undefined,
+        });
+      }
+      continue;
+    }
+
+    const enabled = isPatchEnabledInConfig(def.id);
+    if (!enabled || isFilteredOut(def.id, patchFilter)) {
+      allResults.push({
+        id: def.id,
+        name: def.name,
+        group: def.group,
+        applied: false,
+        skipped: true,
+        details: !enabled ? 'not enabled' : 'not in --patches filter',
+        description: def.description,
+      });
+    } else {
+      allResults.push({
+        id: def.id,
+        name: def.name,
+        group: def.group,
+        applied: false,
+        skipped: true,
+        unsupported: true,
+        details: 'not yet supported on Bun AOT compiled binaries',
+        description: def.description,
+      });
+    }
+  }
+
+  const failedBinaryPatches = allResults.filter(
+    r => r.failed && r.group !== PatchGroup.SYSTEM_PROMPTS
+  );
+  if (failedBinaryPatches.length > 0) {
+    throw new Error(
+      `Refusing to repack Bun AOT binary: ${failedBinaryPatches.length} patch(es) failed (${failedBinaryPatches.map(r => r.id).join(', ')}). The live binary was left unchanged.`
+    );
+  }
+
+  const compactionNeedles = apiTransformRequested.compactionHighEffort
+    ? (
+        await Promise.all([
+          readPromptFirstLineNeedle('agent-prompt-conversation-summarization'),
+          readPromptFirstLineNeedle(
+            'agent-prompt-recent-message-summarization'
+          ),
+          readPromptFirstLineNeedle('system-prompt-conversation-summarizer'),
+        ])
+      ).filter((n): n is string => n !== null)
+    : [];
+
+  let subagentNeedles: {
+    planNeedles?: string[];
+    exploreNeedles?: string[];
+    generalPurposeNeedles?: string[];
+  } = {};
+  if (apiTransformRequested.subagentModels) {
+    const [planN, exploreN, gpN] = await Promise.all([
+      readPromptFirstLineNeedle('agent-prompt-plan-mode-enhanced'),
+      readPromptFirstLineNeedle('agent-prompt-explore'),
+      readPromptFirstLineNeedle('agent-prompt-general-purpose'),
+    ]);
+    subagentNeedles = {
+      ...(planN ? { planNeedles: [planN] } : {}),
+      ...(exploreN ? { exploreNeedles: [exploreN] } : {}),
+      ...(gpN ? { generalPurposeNeedles: [gpN] } : {}),
+    };
+  }
+
+  const preloadConfig: AotPreloadRuntimeConfig = {
+    tweakccVersion: TWEAKCC_VERSION,
+    proxyEnabled: proxyActivated,
+    proxyEnvKey,
+    growthBookFlags,
+    modelCapabilities,
+    apiTransforms: {
+      noGlobalCacheScope: apiTransformRequested.noGlobalCacheScope,
+      stripEmptySystemReminders:
+        apiTransformRequested.stripEmptySystemReminders,
+      emptyEnvironment: apiTransformRequested.emptyEnvironment,
+      claudemdContextOncePerConversation:
+        apiTransformRequested.claudemdContextOncePerConversation,
+      suppressDeferredTools: apiTransformRequested.suppressDeferredTools,
+      suppressLineNumbers: apiTransformRequested.suppressLineNumbers,
+      outputStyleTurnReminder: apiTransformRequested.outputStyleTurnReminder,
+      compactionHighEffort: apiTransformRequested.compactionHighEffort,
+      compactionNeedles,
+      maxEffortDefault: apiTransformRequested.maxEffortDefault,
+      disableAgentSummaries: apiTransformRequested.disableAgentSummaries,
+      autoModeClassifierModel: apiTransformRequested.autoModeClassifierModel,
+      subagentModels: apiTransformRequested.subagentModels
+        ? {
+            plan: apiTransformRequested.subagentModels.plan ?? null,
+            explore: apiTransformRequested.subagentModels.explore ?? null,
+            generalPurpose:
+              apiTransformRequested.subagentModels.generalPurpose ?? null,
+            ...subagentNeedles,
+          }
+        : null,
+      refusalFallback: {
+        enabled: apiTransformRequested.refusalFallback,
+        routes: Object.fromEntries(
+          Object.entries(misc?.refusalFallbackRoutes ?? {}).map(([k, v]) => [
+            k,
+            Array.isArray(v) ? v : [v],
+          ])
+        ),
+      },
+      fffInstructionHygiene: apiTransformRequested.fffInstructionHygiene
+        ? {
+            bashGuidance: FFF_BASH_GUIDANCE,
+            ownedToolSuffixes: FFF_OWNED_TOOL_GUIDANCE_SUFFIXES,
+            ownedProjectGuidance: FFF_OWNED_PROJECT_GUIDANCE,
+            injectBashGuidance: swapRipgrepEnabled,
+          }
+        : null,
+      proxyReminderRules: proxyActivated
+        ? promptOutcome.proxyReminderRules
+        : [],
+    },
+    webFetchUserAgent: webFetchUa,
+    processHooks: {
+      rgFffWrapperPath,
+      fffViewerDirectory,
+      fffViewerSetupSnippet:
+        rgFffWrapperPath && fffViewerDirectory
+          ? fffViewerSetup(fffViewerDirectory, rgFffWrapperPath)
+          : null,
+      claudeMdAltNames: altNames,
+    },
+    ttyHooks: {
+      tmuxGraphicsPassthrough: !!misc?.tmuxGraphicsPassthrough,
+      filterScrollEscapeSequences: !!misc?.filterScrollEscapeSequences,
+      disableCtrlZ: !!misc?.disableCtrlZSuspend,
+    },
+  };
+
+  const preloadSource = generateAotPreloadSource(preloadConfig);
+
+  const targetAddress =
+    view.header.imageForm === AOT_IMAGE_FORM.Absolute &&
+    location.format === 'ELF'
+      ? computeAotElfTargetAddress(location)
+      : view.header.address;
+
+  const newImage = rebuildAotImage(
+    view,
+    {
+      stringConstantReplacements,
+      programTablesPatches,
+      codePatches,
+      setFlags: AOT_IMAGE_FLAG.LoadsCodeOutsideImage,
+      targetAddress,
+    },
+    location.pageAlign
+  );
+
+  const newView = new AotImageView(newImage);
+  const { sectionData: newSectionData, aotOffsetInSection } =
+    buildAotSectionFromGraph(graph, {
+      newImageBytes: newImage,
+      assetReplacements: promptOutcome.assetReplacements,
+      preloadSource,
+      allowCodeFromDisk: true,
+      pageAlign: location.pageAlign,
+    });
+
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tweakcc-aot-'));
+  const tempBinaryPath = path.join(tempDir, path.basename(livePath));
+
+  try {
+    repackAotBinary({
+      inputPath: pristinePath,
+      format: location.format,
+      newSectionData,
+      aotOffsetInSection,
+      aotCodeOffset: Number(newView.header.codeOffset),
+      aotExecutableSize: Number(newView.header.executableSize),
+      outputPath: tempBinaryPath,
+    });
+
+    assertAotBinaryStarts(
+      tempBinaryPath,
+      true,
+      proxyActivated,
+      versionMarkerApplied,
+      resolvedVersion || null
+    );
+
+    await replaceFileFromSourceBreakingHardLinks(
+      livePath,
+      tempBinaryPath,
+      'aot-apply'
+    );
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+  }
+
+  if (Object.keys(promptOutcome.appliedHashUpdates).length > 0) {
+    await setAppliedHashes(promptOutcome.appliedHashUpdates);
+  }
+
+  const updatedConfig = await updateConfigFile(cfg => {
+    cfg.changesApplied = true;
+    cfg.ccVersion = ccInstInfo.version;
+  });
+
+  return {
+    config: updatedConfig,
+    results: allResults,
+  };
+};

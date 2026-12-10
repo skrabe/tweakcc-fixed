@@ -2,6 +2,11 @@ import path from 'path';
 import fs from 'node:fs/promises';
 import which from 'which';
 
+import { isAotNativeBinary, readAotBunSection } from './aot/binaryPack';
+import { parseAotGraphFromSection } from './aot/bunGraph';
+import { AotImageView } from './aot/image';
+import { extractVersionFromAotImage } from './aot/inspect';
+
 import {
   debug,
   isDebug,
@@ -399,9 +404,22 @@ async function extractVersionFromJsFile(cliPath: string): Promise<string> {
 /**
  * Extracts version from a native binary by extracting the embedded JS.
  */
+function extractVersionFromAotBinary(binaryPath: string): string {
+  const { sectionData } = readAotBunSection(binaryPath);
+  const graph = parseAotGraphFromSection(sectionData);
+  const view = new AotImageView(graph.compiledProgram.imageBytes);
+  const version = extractVersionFromAotImage(view);
+  if (version) return version;
+  throw new Error(`No Claude Code version found in AOT binary: ${binaryPath}`);
+}
+
 async function extractVersionFromNativeBinary(
   binaryPath: string
 ): Promise<string> {
+  if (isAotNativeBinary(binaryPath)) {
+    return extractVersionFromAotBinary(binaryPath);
+  }
+
   const { data: claudeJsBuffer, error: extractError } =
     await extractClaudeJsFromNativeInstallation(binaryPath);
 
@@ -609,7 +627,12 @@ function toInstallationInfo(
   if (kind === 'npm-based') {
     return { cliPath: resolvedPath, version, source };
   } else {
-    return { nativeInstallationPath: resolvedPath, version, source };
+    return {
+      nativeInstallationPath: resolvedPath,
+      version,
+      ...(isAotNativeBinary(resolvedPath) ? { isAot: true } : {}),
+      source,
+    };
   }
 }
 

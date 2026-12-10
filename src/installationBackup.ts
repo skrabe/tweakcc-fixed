@@ -13,6 +13,8 @@ import {
   replaceFileFromSourceBreakingHardLinks,
   doesFileExist,
 } from './utils';
+import { isAotNativeBinary } from './aot/binaryPack';
+import { assertAotBackupMatchesTarget } from './aot/inspect';
 import { ClaudeCodeInstallationInfo } from './types';
 
 /**
@@ -163,6 +165,17 @@ export const restoreNativeBinaryFromBackup = async (
   if (!(await doesFileExist(NATIVE_BINARY_BACKUP_FILE))) {
     debug('restoreNativeBinaryFromBackup: No backup file exists, skipping');
     return false;
+  }
+
+  if (
+    isAotNativeBinary(NATIVE_BINARY_BACKUP_FILE) ||
+    isAotNativeBinary(ccInstInfo.nativeInstallationPath)
+  ) {
+    assertAotBackupMatchesTarget(
+      NATIVE_BINARY_BACKUP_FILE,
+      ccInstInfo.nativeInstallationPath,
+      ccInstInfo.version || undefined
+    );
   }
 
   debug(

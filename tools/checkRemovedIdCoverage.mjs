@@ -80,6 +80,17 @@ import path from 'node:path';
 import { parseExpressionAt, tokenizer, tokTypes } from 'acorn';
 import { loadMatcherCore } from './checkBakedIdentifiers.mjs';
 
+const aotRequire = createRequire(import.meta.url);
+const {
+  isAotSourceFile,
+  loadAotInventory,
+  buildAotInventoryIndex,
+  unescapeJsTemplatePiece,
+} = aotRequire('./lib/aotInventory.cjs');
+const { buildSubstringIndex, findSuperstrings } = aotRequire(
+  './lib/aotExtractor.cjs'
+);
+
 const WINDOW = 25;
 const STRIDE = 5;
 const BUNDLE_PROBE_MIN = 32;
@@ -122,6 +133,232 @@ for (const f of [cliPath, prevPath, curPath]) {
 }
 
 const readPrompts = f => JSON.parse(fs.readFileSync(f, 'utf8')).prompts || [];
+
+const readSidecarTexts = sidecarPath => {
+  try {
+    const sc = JSON.parse(fs.readFileSync(sidecarPath, 'utf8'));
+    return (sc.candidates || [])
+      .filter(c => c && typeof c.body === 'string')
+      .map(c => c.body);
+  } catch {
+    return [];
+  }
+};
+
+if (isAotSourceFile(cliPath)) {
+  const prevPrompts = readPrompts(prevPath);
+  const curPrompts = readPrompts(curPath);
+  const prevById = new Map();
+  for (const p of prevPrompts) {
+    if (p.id && !prevById.has(p.id)) prevById.set(p.id, p);
+  }
+  const curIds = new Set(curPrompts.map(p => p.id).filter(Boolean));
+  const dropped = [...prevById.keys()].filter(id => !curIds.has(id)).sort();
+
+  const inv = loadAotInventory(cliPath);
+  const idx = buildAotInventoryIndex(inv);
+  const substrIdx = buildSubstringIndex(idx.nonAtomEntries);
+
+  const curSubstrEntries = curPrompts.map((p, i) => ({
+    cid: i,
+    id: p.id || '',
+    text: (p.pieces || [])
+      .filter(x => typeof x === 'string')
+      .map(x => unescapeJsTemplatePiece(x))
+      .join(''),
+  }));
+  const curSubstrIdx = buildSubstringIndex(curSubstrEntries);
+  let curTextBlob = null;
+  const findCurMatches = needle => {
+    if (needle.length >= 31) return findSuperstrings(needle, curSubstrIdx);
+    if (curTextBlob === null) {
+      curTextBlob = curSubstrEntries.map(e => e.text).join('\n');
+    }
+    if (!curTextBlob.includes(needle)) return [];
+    return curSubstrEntries.filter(e => e.text.includes(needle));
+  };
+
+  const sidecarPath =
+    process.env.TWEAKCC_GATE_CANDIDATES ||
+    path.join(
+      process.env.SHOWTIME_TMP || '/tmp',
+      'tweakcc-gate-candidates.json'
+    );
+  const sidecarTexts = readSidecarTexts(sidecarPath);
+  const sidecarSubstrIdx = buildSubstringIndex(
+    sidecarTexts.map((t, i) => ({ cid: i, text: t }))
+  );
+
+  const allowlist = fs.existsSync(ALLOWLIST)
+    ? JSON.parse(fs.readFileSync(ALLOWLIST, 'utf8'))
+    : {};
+
+  const proseOfPieceAot = (piece, i, n) => {
+    let out = piece;
+    if (i > 0) {
+      const close = out.indexOf('}');
+      out = close >= 0 ? out.slice(close + 1) : out;
+    }
+    if (i < n - 1) out = out.replace(/\$\{$/, '');
+    return unescapeJsTemplatePiece(out);
+  };
+
+  const probesOfPrompt = p => {
+    const pieces = p.pieces || [];
+    const lines = [];
+    for (let i = 0; i < pieces.length; i++) {
+      if (typeof pieces[i] !== 'string') continue;
+      for (const line of proseOfPieceAot(pieces[i], i, pieces.length).split(
+        '\n'
+      )) {
+        const clean = line.replace(/[^\x20-\x7e]/g, ' ').trim();
+        if (clean.length >= BUNDLE_PROBE_MIN) lines.push(clean);
+      }
+    }
+    const uniq = [...new Set(lines)].sort((a, b) => b.length - a.length);
+    if (uniq.length > 0) return uniq.slice(0, BUNDLE_PROBE_COUNT);
+    const short = [];
+    for (let i = 0; i < pieces.length; i++) {
+      if (typeof pieces[i] !== 'string') continue;
+      const clean = proseOfPieceAot(pieces[i], i, pieces.length)
+        .replace(/[^\x20-\x7e]/g, ' ')
+        .trim();
+      if (clean.length >= 16 && /[A-Za-z]{3,}/.test(clean)) short.push(clean);
+    }
+    return [...new Set(short)].slice(0, BUNDLE_PROBE_COUNT);
+  };
+
+  const buckets = {
+    'in-catalogue': [],
+    'in-sidecar': [],
+    'IN-BUNDLE': [],
+    'no-probe-surface': [],
+    gone: [],
+  };
+  const renamedTo = {};
+
+  for (const id of dropped) {
+    const p = prevById.get(id);
+    const probes = probesOfPrompt(p);
+    if (probes.length === 0) {
+      if (allowlist[id]?.verdict !== 'archived') {
+        buckets['no-probe-surface'].push(id);
+      }
+      continue;
+    }
+
+    const catHits = new Map();
+    for (const pr of probes) {
+      const needle = pr.slice(0, Math.min(48, pr.length));
+      const matched = new Set();
+      for (const hit of findCurMatches(needle)) {
+        if (hit.id && !matched.has(hit.id)) {
+          matched.add(hit.id);
+          catHits.set(hit.id, (catHits.get(hit.id) || 0) + 1);
+        }
+      }
+    }
+    let bestCat = null;
+    let bestCatCount = 0;
+    for (const [cid, count] of catHits) {
+      if (count > bestCatCount) {
+        bestCatCount = count;
+        bestCat = cid;
+      }
+    }
+    if (bestCat && bestCatCount / probes.length >= 0.6) {
+      buckets['in-catalogue'].push(id);
+      renamedTo[id] = bestCat;
+      continue;
+    }
+
+    const inSidecar = probes.some(pr => {
+      const needle = pr.slice(0, Math.min(48, pr.length));
+      return findSuperstrings(needle, sidecarSubstrIdx).length > 0;
+    });
+    if (inSidecar) {
+      buckets['in-sidecar'].push(id);
+      continue;
+    }
+
+    const uncataloguedHit = probes.some(pr => {
+      const needle = pr.slice(0, Math.min(48, pr.length));
+      if (findCurMatches(needle).length > 0) return false;
+      if (findSuperstrings(needle, substrIdx).length > 0) return true;
+      return idx.assets.some(a => a.text.includes(needle));
+    });
+    if (uncataloguedHit) {
+      if (allowlist[id]?.verdict === 'archived' && allowlist[id]?.facing) {
+        buckets.gone.push(id);
+      } else {
+        buckets['IN-BUNDLE'].push(id);
+      }
+    } else if (bestCat) {
+      buckets['in-catalogue'].push(id);
+      renamedTo[id] = bestCat;
+    } else {
+      buckets.gone.push(id);
+    }
+  }
+
+  if (buckets['in-catalogue'].length) {
+    const { file, announce } = renameMapTarget();
+    fs.writeFileSync(file, `${JSON.stringify(renamedTo, null, 2)}\n`);
+    if (announce) console.log(`\nrename map: ${file}`);
+  }
+
+  const unreviewedGone = buckets.gone.filter(
+    id => allowlist[id]?.verdict !== 'archived'
+  );
+  const needDecision =
+    buckets['IN-BUNDLE'].length +
+    unreviewedGone.length +
+    buckets['no-probe-surface'].length;
+  console.log(
+    `removed-id coverage: ${buckets['in-catalogue'].length} renamed/reshuffled, ` +
+      `${buckets['in-sidecar'].length} pending classify, ` +
+      `${buckets['IN-BUNDLE'].length} STILL IN BUNDLE, ` +
+      `0 ruled non-model, ` +
+      `${buckets['no-probe-surface'].length} no probe surface, ` +
+      `${buckets.gone.length} truly removed (${needDecision} need a decision)`
+  );
+  if (buckets['IN-BUNDLE'].length) {
+    console.log('\nSTILL IN BUNDLE — model-facing text that lost its id:');
+    for (const id of buckets['IN-BUNDLE'].slice(0, 60)) {
+      console.log(`  ${id}`);
+    }
+    if (buckets['IN-BUNDLE'].length > 60) {
+      console.log(`  ... and ${buckets['IN-BUNDLE'].length - 60} more`);
+    }
+  }
+  if (unreviewedGone.length) {
+    console.log('\ntruly removed, no recorded verdict:');
+    for (const id of unreviewedGone.slice(0, 60)) console.log(`  ${id}`);
+    if (unreviewedGone.length > 60) {
+      console.log(`  ... and ${unreviewedGone.length - 60} more`);
+    }
+  }
+  if (updateAllowlist) {
+    for (const id of [...buckets['IN-BUNDLE'], ...buckets.gone]) {
+      if (!allowlist[id]) {
+        allowlist[id] = {
+          verdict: 'REVIEW',
+          bucket: buckets['IN-BUNDLE'].includes(id) ? 'IN-BUNDLE' : 'gone',
+          why: '',
+        };
+      }
+    }
+    fs.writeFileSync(ALLOWLIST, `${JSON.stringify(allowlist, null, 2)}\n`);
+  }
+  if (buckets['IN-BUNDLE'].length || buckets['no-probe-surface'].length) {
+    console.log('\nremoved-id coverage: FAIL');
+    process.exit(1);
+  }
+  console.log(
+    `\nremoved-id coverage: PASS (${unreviewedGone.length} removal(s) awaiting archival)`
+  );
+  process.exit(0);
+}
 
 // The `${` and `}` are already in the pieces, so the BARE label goes between
 // them, keyed by `identifiers[i]` as a string. Mirrors

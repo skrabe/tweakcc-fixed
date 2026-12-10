@@ -73,6 +73,19 @@ export {
   readTweakccConfig,
 } from './config';
 
+export { isAotNativeBinary } from '../aot/binaryPack';
+export {
+  inspectAotBinary,
+  validateAotBinaryPrompts,
+  type AotBinaryInventory,
+  type AotBinaryInventoryAsset,
+  type AotBinaryInventoryStringConstant,
+} from '../aot/inspect';
+export {
+  validateAotSystemPrompts,
+  type AotPromptValidationFinding,
+} from '../aot/prompts';
+
 // ============================================================================
 // Helpers
 // ============================================================================

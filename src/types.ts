@@ -349,6 +349,7 @@ export interface ClaudeCodeInstallationInfo {
   cliPath?: string; // Only set for NPM installs; undefined for native installs
   version: string;
   nativeInstallationPath?: string; // Path to native installation binary
+  isAot?: boolean;
   source: InstallationSource; // How the installation was found
 }
 

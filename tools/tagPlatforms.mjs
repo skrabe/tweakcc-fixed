@@ -15,7 +15,16 @@
 // a prompt missing from either is treated as missing from the platform.
 //
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import { readBundle, scanInWorkers } from './checkBakedIdentifiers.mjs';
+
+const require = createRequire(import.meta.url);
+const {
+  isAotSourceFile,
+  loadAotInventory,
+  buildAotInventoryIndex,
+  matchPromptInAotIndex,
+} = require('./lib/aotInventory.cjs');
 
 const usage = msg => {
   if (msg) console.error(`tagPlatforms: ${msg}`);
@@ -45,58 +54,84 @@ const specs = specArgs.map(s => {
 });
 
 const data = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
-for (const s of specs) {
-  try {
-    readBundle(s.file, s.platform);
-  } catch (err) {
-    usage(err.message);
-  }
-}
-
-const perFile = await scanInWorkers(
-  data.prompts,
-  specs,
-  workerLimit,
-  'presence'
-);
-const SHORT_ENTRY_CHARS = 40;
-const isShort = p =>
-  Array.isArray(p.pieces) &&
-  p.pieces.every(x => typeof x === 'string') &&
-  p.pieces.join('').length < SHORT_ENTRY_CHARS;
-const shortIdx = data.prompts.flatMap((p, i) => (isShort(p) ? [i] : []));
-const bounded = await scanInWorkers(
-  shortIdx.map(i => data.prompts[i]),
-  specs,
-  workerLimit,
-  'bounded'
-);
-shortIdx.forEach((i, j) => {
+const allAot = specs.every(s => isAotSourceFile(s.file));
+let missing;
+if (allAot) {
+  const indexes = new Map();
   for (const s of specs) {
-    const r = perFile.get(s.file)[i];
-    if (r.error || !(r.count > 0)) continue;
-    const b = bounded.get(s.file)[j];
-    if (b.error) r.error = b.error;
-    else r.count = b.count;
+    try {
+      const inv = loadAotInventory(s.file);
+      if (inv.patched)
+        usage(`${s.file} is patched; pass a pristine AOT binary or inventory`);
+      indexes.set(s.file, buildAotInventoryIndex(inv));
+    } catch (err) {
+      usage(err.message);
+    }
   }
-});
-
-const errors = [];
-const missing = data.prompts.map((p, i) => {
-  const miss = new Set();
+  missing = data.prompts.map(p => {
+    const miss = new Set();
+    for (const s of specs) {
+      if (!matchPromptInAotIndex(p, indexes.get(s.file)).matched) {
+        miss.add(s.platform);
+      }
+    }
+    return miss;
+  });
+} else {
   for (const s of specs) {
-    const r = perFile.get(s.file)[i];
-    if (r.error) errors.push(`${p.id || p.name || i} in ${s.file}: ${r.error}`);
-    else if (r.count === 0) miss.add(s.platform);
+    try {
+      readBundle(s.file, s.platform);
+    } catch (err) {
+      usage(err.message);
+    }
   }
-  return miss;
-});
-if (errors.length) {
-  for (const e of errors) console.error(`tagPlatforms: ${e}`);
-  console.error(
-    `tagPlatforms: ${errors.length} entr(ies) could not be matched; not writing tags`
+
+  const perFile = await scanInWorkers(
+    data.prompts,
+    specs,
+    workerLimit,
+    'presence'
   );
-  process.exit(2);
+  const SHORT_ENTRY_CHARS = 40;
+  const isShort = p =>
+    Array.isArray(p.pieces) &&
+    p.pieces.every(x => typeof x === 'string') &&
+    p.pieces.join('').length < SHORT_ENTRY_CHARS;
+  const shortIdx = data.prompts.flatMap((p, i) => (isShort(p) ? [i] : []));
+  const bounded = await scanInWorkers(
+    shortIdx.map(i => data.prompts[i]),
+    specs,
+    workerLimit,
+    'bounded'
+  );
+  shortIdx.forEach((i, j) => {
+    for (const s of specs) {
+      const r = perFile.get(s.file)[i];
+      if (r.error || !(r.count > 0)) continue;
+      const b = bounded.get(s.file)[j];
+      if (b.error) r.error = b.error;
+      else r.count = b.count;
+    }
+  });
+
+  const errors = [];
+  missing = data.prompts.map((p, i) => {
+    const miss = new Set();
+    for (const s of specs) {
+      const r = perFile.get(s.file)[i];
+      if (r.error)
+        errors.push(`${p.id || p.name || i} in ${s.file}: ${r.error}`);
+      else if (r.count === 0) miss.add(s.platform);
+    }
+    return miss;
+  });
+  if (errors.length) {
+    for (const e of errors) console.error(`tagPlatforms: ${e}`);
+    console.error(
+      `tagPlatforms: ${errors.length} entr(ies) could not be matched; not writing tags`
+    );
+    process.exit(2);
+  }
 }
 
 const platforms = [...new Set(specs.map(s => s.platform))];
