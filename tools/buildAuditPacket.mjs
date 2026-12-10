@@ -47,7 +47,12 @@ import {
   rewriteTablePairs,
 } from './checkScannedLiterals.mjs';
 const require = createRequire(import.meta.url);
-const { isAotSourceFile } = require('./lib/aotInventory.cjs');
+const {
+  isAotSourceFile,
+  loadAotInventory,
+  buildAotInventoryIndex,
+  matchPromptInAotIndex,
+} = require('./lib/aotInventory.cjs');
 const {
   parseOverrideArgs,
   resolveOverrideSets,
@@ -204,6 +209,10 @@ const cliSrc =
   cliPath && !cliIsAot && fs.existsSync(cliPath)
     ? fs.readFileSync(cliPath, 'utf8')
     : null;
+const aotIdx =
+  cliIsAot && fs.existsSync(cliPath)
+    ? buildAotInventoryIndex(loadAotInventory(cliPath))
+    : null;
 const needles = cliSrc ? [...rewriteTableNeedles(cliSrc)] : [];
 const replacements = cliSrc
   ? [...new Set(rewriteTablePairs(cliSrc).map(p => p.replacement))]
@@ -314,14 +323,27 @@ const packetFor = id => {
         .slice(0, 4)
     : [];
   const sibRest = sibAll ? sibAll.total - sibShown.length : 0;
-  const siteLines = index
-    ? sitesOf(index, id).map(
-        st =>
-          `${st.module ? path.basename(st.module) : '?'}@${st.offset}` +
-          (st.fn ? ` fn ${st.fn[0]}-${st.fn[1]}` : ' module-scope') +
-          ` branches ${st.branches}`
-      )
-    : [];
+  const siteLines = aotIdx
+    ? entries.flatMap(entry => {
+        const m = matchPromptInAotIndex(entry, aotIdx);
+        if (m.assetName) return [`aot-asset ${m.assetName} (${m.kind})`];
+        if (m.cids && m.cids.length) {
+          const uniq = [...new Set(m.cids)];
+          return [
+            `aot-cid ${uniq.slice(0, 6).join(',')}${uniq.length > 6 ? ',…' : ''} (${m.kind})`,
+          ];
+        }
+        if (entry.asset) return [`aot-asset ${entry.asset} (unmatched)`];
+        return [];
+      })
+    : index
+      ? sitesOf(index, id).map(
+          st =>
+            `${st.module ? path.basename(st.module) : '?'}@${st.offset}` +
+            (st.fn ? ` fn ${st.fn[0]}-${st.fn[1]}` : ' module-scope') +
+            ` branches ${st.branches}`
+        )
+      : [];
   return {
     id,
     version: entries[0].version,
@@ -413,7 +435,7 @@ const corpusBlock = {
   catalogue,
   activeSet,
   remindersDir,
-  bundle: cliSrc ? path.resolve(cliPath) : null,
+  bundle: cliSrc || cliIsAot ? path.resolve(cliPath) : null,
   index: indexPath,
   digest: index ? index.digest : null,
   // The prompt-text part alone, so harvest can prove the corpus stayed frozen.
@@ -556,6 +578,7 @@ const renderMd = (n, slice) => {
     version,
     count: slice.length,
     captureNote,
+    isAot: cliIsAot,
     paths: {
       'verdicts file': p.verdicts,
       'active set': activeSet,
@@ -563,7 +586,9 @@ const renderMd = (n, slice) => {
     },
     commands: {
       search: `cat > ${p.queries} <<'Q'\n{"queries":[{"forId":"<id>","q":"<phrase>"},{"forId":"<id>","q":["term","term"]}],"siblings":[],"neighbours":[]}\nQ\n${cmd.search}`,
-      query: `${cmd.query} <<'Q'\n[{"fn":123},{"callers":123,"depth":2},{"refs":"Xy","at":123},{"text":"literal"}]\nQ`,
+      query: cliIsAot
+        ? `${cmd.query} <<'Q'\n[{"text":"literal"},{"cid":123},{"asset":"SKILL"},{"catalogue":"text"}]\nQ`
+        : `${cmd.query} <<'Q'\n[{"fn":123},{"callers":123,"depth":2},{"refs":"Xy","at":123},{"text":"literal"}]\nQ`,
       write: `${cmd.write} <<'VERDICTS'\n{"verdicts":[{"id":"…","verdict":"pristine-keep","slopCheck":"…","duplicateCheck":"…","why":"…","coveredBy":[],"trimPlan":null}]}\nVERDICTS`,
     },
   });

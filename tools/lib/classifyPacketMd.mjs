@@ -24,9 +24,49 @@ export const code = s => {
   return `${fence}${/^`|`$/.test(t) ? ' ' : ''}${t}${/^`|`$/.test(t) ? ' ' : ''}${fence}`;
 };
 // A body as a quoted block, every line kept.
+const BODY_RENDER_MAX = 8192;
+const BODY_HEAD_CHARS = 4000;
+const BODY_TAIL_CHARS = 2000;
+const BODY_MID_MAX = 1500;
+const DIRECTIVE_RE =
+  /\b(?:MUST|NEVER|ALWAYS|CRITICAL|IMPORTANT|MANDATORY)\b|<system-reminder>/;
+
 const quoteBody = body => {
-  const lines = String(body).split('\n');
-  return lines.map(l => `> ${l}`).join('\n');
+  const s = String(body);
+  if (s.length <= BODY_RENDER_MAX) {
+    return s
+      .split('\n')
+      .map(l => `> ${l}`)
+      .join('\n');
+  }
+  const totalLines = s.split('\n').length;
+  const head = s.slice(0, BODY_HEAD_CHARS);
+  const midSlice = s.slice(BODY_HEAD_CHARS, s.length - BODY_TAIL_CHARS);
+  const tail = s.slice(-BODY_TAIL_CHARS);
+  const midHits = [];
+  let midLen = 0;
+  for (const line of midSlice.split('\n')) {
+    if (!DIRECTIVE_RE.test(line)) continue;
+    const t = line.trim();
+    if (!t) continue;
+    if (midLen + t.length + 1 > BODY_MID_MAX) break;
+    midHits.push(t);
+    midLen += t.length + 1;
+  }
+  const elided = s.length - BODY_HEAD_CHARS - BODY_TAIL_CHARS;
+  const parts = [
+    head,
+    `[… ${elided} chars elided (${s.length} chars / ${totalLines} lines total; full body in chunk JSON) …]`,
+    ...(midHits.length
+      ? ['[middle directive/reminder lines:]', ...midHits]
+      : []),
+    tail,
+  ];
+  return parts
+    .join('\n')
+    .split('\n')
+    .map(l => `> ${l}`)
+    .join('\n');
 };
 const offsetOf = at => {
   const m = /^(\d+)/.exec(String(at ?? ''));
@@ -279,12 +319,20 @@ export function renderCandidateMd(e, { snip, propSets, src }) {
         `site @${s.start} (${flags}): ${code(`${before}⟦${lit.length > 70 ? `${lit.slice(0, 34)}…${lit.slice(-30)}` : lit}⟧${after}`)}`
       );
       snip(s.start);
-    } else {
-      L.push(`site @${s.start} (${flags})`);
-      if (s.kind === 'aot-string' && (s.before || s.after)) {
+    } else if (s.kind === 'aot-asset') {
+      L.push(
+        `site (aot-asset: ${s.asset || 'unknown'}; embedded file, not proof of model emission on its own)`
+      );
+    } else if (s.kind === 'aot-string') {
+      L.push(
+        `site cid=${s.cid ?? s.start} (aot-string; pool neighbors are proximity hints only, not proof of model emission)`
+      );
+      if (s.before || s.after) {
         const nb = [s.before, s.after].filter(Boolean).join('\n');
         L.push(`  nearby AOT strings:\n    ${nb.split('\n').join('\n    ')}`);
       }
+    } else {
+      L.push(`site @${s.start} (${flags})`);
     }
     if (s.route)
       L.push(
@@ -297,8 +345,12 @@ export function renderCandidateMd(e, { snip, propSets, src }) {
     L.push(`in ${fnLabel(e.inner)} ${code(clip(e.inner.head, 80))}`);
   for (const g of e.guards || []) L.push(`guard: ${guardText(g, propSets)}`);
   const r = e.route || {};
-  const head =
-    r.verdict === 'model'
+  const isAotEntry =
+    e.siteMethod === 'aot-inventory' ||
+    e.sites.some(s => s.kind === 'aot-string' || s.kind === 'aot-asset');
+  const head = isAotEntry
+    ? 'unavailable on Bun AOT (no JS AST; judge from content, neighbors, continuity, and oracle)'
+    : r.verdict === 'model'
       ? `model${r.resolved ? '' : ' (other branches open)'}`
       : r.verdict
         ? `${r.verdict} (every branch followed)`
@@ -390,15 +442,24 @@ export function renderCandidateMd(e, { snip, propSets, src }) {
 }
 
 export function renderChunkHeaderMd(h) {
+  const queryKinds = h.isAot
+    ? '{"text":"literal"}, {"regex":"src"}, {"cid":N}, {"asset":"name"}, {"catalogue":"text or id fragment"}'
+    : '{"slice":N}, {"fn":N}, {"callers":N,"depth":2}, {"refs":"name","at":N}, {"prop":"optionName"}, {"guards":N}, {"text":"literal"}, {"regex":"src"}, {"trace":N}, {"siblings":N}, {"aliases":N}, {"catalogue":"text or id fragment"}';
+  const sourceNote = h.isAot
+    ? `- the source ${h.bundlePath} is a Bun AOT inventory JSON (constant-pool strings + embedded assets, no JS AST); query it with bundleQuery. Neighboring AOT strings indicate pool proximity only, not proof that text reaches the model.`
+    : `- the bundle ${h.bundlePath} is one 40 MB line: never grep, cat or python it — query it. The catalogue (${h.promptsJson}) and existing ids are searched with {"catalogue":…}; the write step rejects an id collision.`;
+  const readNote = h.isAot
+    ? 'How to read: `## F…` blocks group AOT string constants by constant-pool bucket or embedded asset; `### k…` blocks are the candidates above. Pool neighbors are proximity hints only, not proof of emission.'
+    : 'How to read: `## F…` blocks describe one emitting function (callers with the branch each call sits behind, option set-sites, cached sibling facings); `### k…` blocks are the candidates of the family above them. ⟦…⟧ marks the literal inside its site code; "(code shown above)" points to a snippet already printed.';
   return [
     `# Classify chunk ${h.chunk} of ${h.chunkCount} — Claude Code ${h.version}`,
     `${h.candidates} candidate(s) in ${h.families} famil${h.families === 1 ? 'y' : 'ies'}. Candidates are named by key (k01…); the write step maps keys to the full hashes in ${h.jsonPath} (do not open that file).`,
     '',
     'Commands (run from the repo checkout):',
     `- write + check, one step: \`${h.writeCmd} <<'V'\` then a JSON array \`[{"k":"k01","facing":"ui","id":null,"name":null,"desc":null,"evidence":"…"}, …]\` then \`V\`. It fills hashes, bundleSha and corpusDigest, nulls id/name/desc on non-model verdicts, merges with what is already on disk (re-send only the entries you fix), writes the verdict file and prints the checker result.`,
-    `- bundle lookups, MANY per call: \`${h.queryCmd} <<'Q'\` then a JSON array of queries then \`Q\`. Kinds: {"slice":N}, {"fn":N}, {"callers":N,"depth":2}, {"refs":"name","at":N}, {"prop":"optionName"}, {"guards":N}, {"text":"literal"}, {"regex":"src"}, {"trace":N}, {"siblings":N}, {"aliases":N}, {"catalogue":"text or id fragment"}.`,
-    `- the bundle ${h.bundlePath} is one 40 MB line: never grep, cat or python it — query it. The catalogue (${h.promptsJson}) and existing ids are searched with {"catalogue":…}; the write step rejects an id collision.`,
+    `- bundle lookups, MANY per call: \`${h.queryCmd} <<'Q'\` then a JSON array of queries then \`Q\`. Kinds: ${queryKinds}.`,
+    sourceNote,
     '',
-    'How to read: `## F…` blocks describe one emitting function (callers with the branch each call sits behind, option set-sites, cached sibling facings); `### k…` blocks are the candidates of the family above them. ⟦…⟧ marks the literal inside its site code; "(code shown above)" points to a snippet already printed.',
+    readNote,
   ].join('\n');
 }

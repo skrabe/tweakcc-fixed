@@ -424,6 +424,7 @@ const pushMap = (map, key, val) => {
 
 const buildAotInventoryIndex = inventory => {
   const allStrings = new Map();
+  const allStringsTrim = new Map();
   const nonAtomStrings = new Map();
   const nonAtomEntries = [];
   const byCid = new Map();
@@ -431,6 +432,10 @@ const buildAotInventoryIndex = inventory => {
   for (const e of inventory.entries) {
     byCid.set(e.cid, e);
     pushMap(allStrings, e.text, e.cid);
+    const tr = e.text.trim();
+    if (tr.length >= MIN_TEMPLATE_CHUNK_LENGTH) {
+      pushMap(allStringsTrim, tr, e.cid);
+    }
     if (!e.isAtom && !e.hasIdentifierNumber) {
       nonAtomEntries.push(e);
       pushMap(nonAtomStrings, e.text, e.cid);
@@ -452,6 +457,7 @@ const buildAotInventoryIndex = inventory => {
   return {
     inventory,
     allStrings,
+    allStringsTrim,
     nonAtomStrings,
     nonAtomEntries,
     byCid,
@@ -511,13 +517,20 @@ const matchPromptInAotIndex = (prompt, index) => {
   }
 
   if (!prompt.identifiers || prompt.identifiers.length === 0) {
-    const full = unescapeJsTemplatePiece((prompt.pieces || []).join(''));
-    const exact = lookupCids(full, index, false);
+    const raw = (prompt.pieces || []).join('');
+    const full = unescapeJsTemplatePiece(raw);
+    const exact =
+      lookupCids(raw, index, false) || lookupCids(full, index, false);
     if (exact) return { matched: true, kind: 'plain-exact', cids: exact };
     const trimmed = full.trim();
-    if (trimmed.length >= 16) {
-      const trimHit = lookupCids(trimmed, index, false);
-      if (trimHit) return { matched: true, kind: 'plain-trim', cids: trimHit };
+    if (trimmed.length >= MIN_TEMPLATE_CHUNK_LENGTH) {
+      const trimHit =
+        lookupCids(trimmed, index, false) ||
+        index.allStringsTrim.get(trimmed) ||
+        index.allStringsTrim.get(raw.trim());
+      if (trimHit && trimHit.length > 0) {
+        return { matched: true, kind: 'plain-trim', cids: trimHit };
+      }
     }
     return { matched: false, kind: 'none', cids: [] };
   }
@@ -543,9 +556,12 @@ const matchPromptInAotIndex = (prompt, index) => {
     if (isLong) longTotal++;
     let hit = lookupCids(ch, index, false);
     if (!hit && ch.trim().length >= MIN_TEMPLATE_CHUNK_LENGTH) {
-      hit = lookupCids(ch.trim(), index, false);
+      hit =
+        lookupCids(ch.trim(), index, false) ||
+        index.allStringsTrim.get(ch.trim()) ||
+        null;
     }
-    if (hit) {
+    if (hit && hit.length > 0) {
       matchedChunks++;
       if (isLong) longMatched++;
       if (isLong) cids.push(...hit);

@@ -328,6 +328,38 @@ export const compactDiff = (prev, cur) => {
 // ---------------------------------------------------------------------------
 // Rendering helpers
 
+const DATA_BODY_RENDER_MAX = 8192;
+const DATA_BODY_HEAD = 4000;
+const DATA_BODY_TAIL = 2000;
+const DATA_BODY_MID_MAX = 1500;
+const DATA_DIRECTIVE_RE =
+  /\b(?:MUST|NEVER|ALWAYS|CRITICAL|IMPORTANT|MANDATORY)\b|<system-reminder>/;
+
+const formatLargeDataBody = body => {
+  const s = String(body);
+  const totalLines = s.split('\n').length;
+  const head = s.slice(0, DATA_BODY_HEAD);
+  const mid = s.slice(DATA_BODY_HEAD, s.length - DATA_BODY_TAIL);
+  const tail = s.slice(-DATA_BODY_TAIL);
+  const hits = [];
+  let midLen = 0;
+  for (const line of mid.split('\n')) {
+    if (!DATA_DIRECTIVE_RE.test(line)) continue;
+    const t = line.trim();
+    if (!t) continue;
+    if (midLen + t.length + 1 > DATA_BODY_MID_MAX) break;
+    hits.push(t);
+    midLen += t.length + 1;
+  }
+  const elided = s.length - DATA_BODY_HEAD - DATA_BODY_TAIL;
+  return [
+    head,
+    `[… ${elided} chars elided (${s.length} chars / ${totalLines} lines total; full body in audit-packet JSON) …]`,
+    ...(hits.length ? ['[middle directive/reminder lines:]', ...hits] : []),
+    tail,
+  ].join('\n');
+};
+
 export const fence = (text, lang = 'text') => {
   let f = '~~~';
   while (text.includes(f)) f += '~';
@@ -578,8 +610,12 @@ export const renderId = m => {
                 .join(',')})`
             : '')
         : '';
+    const renderedBody =
+      p.id.startsWith('data-') && b.length > DATA_BODY_RENDER_MAX
+        ? formatLargeDataBody(b)
+        : b;
     L.push(`**Pristine body${which}** (${b.length} chars)`);
-    L.push(fence(b));
+    L.push(fence(renderedBody));
   });
   for (const f of p.setFiles) {
     if (f.deployed !== 'override') continue;
@@ -622,6 +658,13 @@ export const renderId = m => {
           : '');
       L.push(`- ${where}`);
       if (s.code) L.push(fence(s.code, 'js'));
+    }
+  } else if (p.sites && p.sites.length) {
+    L.push(
+      '**AOT inventory sites** (constant-pool / asset provenance only; pool neighbors do not prove co-rendering)'
+    );
+    for (const [i, s] of p.sites.entries()) {
+      L.push(`- s${i + 1} ${s}`);
     }
   } else {
     L.push('**Bundle sites**: not located (query the bundle by text)');
@@ -845,6 +888,7 @@ export const renderHeader = ({
   paths,
   commands,
   captureNote = '',
+  isAot = false,
 }) =>
   [
     `# Stage-1 audit packet ${group} — Claude Code ${version} (${count} ids)`,
@@ -857,7 +901,9 @@ export const renderHeader = ({
     '## Commands (each answers many questions in ONE call)',
     'Follow-up corpus search (one batched call; prints text):',
     fence(commands.search, 'sh'),
-    'Bundle queries (every lookup for ALL ids in one call, two at most; never python/grep the bundle). Kinds: {"slice":N,"before":600,"after":600} {"fn":N} {"callers":N,"depth":2} {"refs":"name","at":N} {"prop":"name"} {"text":"literal","max":20} {"regex":"src","max":20} {"trace":N} {"catalogue":"text"}',
+    isAot
+      ? 'AOT inventory queries (every lookup for ALL ids in one call; JS AST queries unavailable on Bun AOT). Kinds: {"text":"literal","max":20} {"regex":"src","max":20} {"cid":N} {"asset":"name"} {"catalogue":"text"}'
+      : 'Bundle queries (every lookup for ALL ids in one call, two at most; never python/grep the bundle). Kinds: {"slice":N,"before":600,"after":600} {"fn":N} {"callers":N,"depth":2} {"refs":"name","at":N} {"prop":"name"} {"text":"literal","max":20} {"regex":"src","max":20} {"trace":N} {"catalogue":"text"}',
     fence(commands.query, 'sh'),
     'Write + check (writes the verdicts file, prints the checker: PASS/FAIL line, then every problem; `--merge` replaces only the ids sent):',
     fence(commands.write, 'sh'),

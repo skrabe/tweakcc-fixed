@@ -206629,5 +206629,17 @@
     "id": "slash-command-terminal-setup-zed-keymap-symlink-manual-block",
     "name": "Slash Command: /terminal-setup Zed keymap manual JSON block",
     "desc": "Manual Shift+Enter JSON keymap snippet printed by /terminal-setup for Zed."
+  },
+  "c028c959e38ce20204031c3662b8337061d64794": {
+    "facing": "model",
+    "id": "tool-description-artifact-check",
+    "name": "Artifact Check Tool Prompt",
+    "desc": "Opens the artifact check tool prompt, telling the model when to check a page relative to publishing."
+  },
+  "c51ac79b23e0f7819a0d3ae496dd3ba1c7301206": {
+    "facing": "model",
+    "id": "tool-result-bash-builtin-gh-release-view-example",
+    "name": "Tool Result: Built-in gh Release view by tag example",
+    "desc": "Instead-of line in the built-in gh refusal for `gh release view` / `gh release download`: gh api repos/{owner}/{repo}/releases/tags/<tag>"
   }
 }

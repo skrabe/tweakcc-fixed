@@ -12286,11 +12286,6 @@
     "bucket": "gone",
     "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
   },
-  "tool-description-artifact-check": {
-    "verdict": "archived",
-    "bucket": "gone",
-    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
-  },
   "tool-description-artifact-live-room-guidance": {
     "verdict": "archived",
     "bucket": "gone",
@@ -13430,11 +13425,6 @@
     "verdict": "archived",
     "bucket": "no-probe-surface",
     "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
-  },
-  "tool-result-bash-builtin-gh-release-view-example": {
-    "verdict": "archived",
-    "bucket": "gone",
-    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
   },
   "tool-result-bash-builtin-gh-repo-view-example": {
     "verdict": "archived",

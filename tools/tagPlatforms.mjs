@@ -48,14 +48,16 @@ if (!jsonPath || specArgs.length === 0) usage();
 const specs = specArgs.map(s => {
   const i = s.indexOf('=');
   if (i <= 0) usage(`bad spec ${s}: want <platform>=<path>`);
-  if (!['darwin', 'linux', 'win32'].includes(s.slice(0, i)))
-    usage(`unknown platform ${s.slice(0, i)}`);
-  return { platform: s.slice(0, i), file: s.slice(i + 1) };
+  const plat = s.slice(0, i);
+  if (!['darwin', 'linux', 'win32', 'auto'].includes(plat))
+    usage(`unknown platform ${plat}`);
+  return { platform: plat, file: s.slice(i + 1) };
 });
 
 const data = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
 const allAot = specs.every(s => isAotSourceFile(s.file));
 let missing;
+let matchKinds = null;
 if (allAot) {
   const indexes = new Map();
   for (const s of specs) {
@@ -63,21 +65,43 @@ if (allAot) {
       const inv = loadAotInventory(s.file);
       if (inv.patched)
         usage(`${s.file} is patched; pass a pristine AOT binary or inventory`);
+      const detected =
+        inv.platform && inv.platform !== 'unknown' ? inv.platform : null;
+      if (s.platform === 'auto') {
+        if (!detected) {
+          usage(`could not derive platform from AOT inventory ${s.file}`);
+        }
+        s.platform = detected;
+      } else if (detected && s.platform !== detected) {
+        usage(
+          `platform mismatch for ${s.file}: declared ${s.platform} but binary is ${detected}`
+        );
+      }
       indexes.set(s.file, buildAotInventoryIndex(inv));
     } catch (err) {
       usage(err.message);
     }
   }
-  missing = data.prompts.map(p => {
+  matchKinds = data.prompts.map(() => []);
+  missing = data.prompts.map((p, idx) => {
     const miss = new Set();
     for (const s of specs) {
-      if (!matchPromptInAotIndex(p, indexes.get(s.file)).matched) {
+      const res = matchPromptInAotIndex(p, indexes.get(s.file));
+      matchKinds[idx].push(res.kind);
+      if (!res.matched) {
         miss.add(s.platform);
       }
     }
     return miss;
   });
 } else {
+  for (const s of specs) {
+    if (s.platform === 'auto') {
+      usage(
+        `auto=<path> is only supported for AOT inventories/binaries (${s.file})`
+      );
+    }
+  }
   for (const s of specs) {
     try {
       readBundle(s.file, s.platform);
@@ -142,9 +166,20 @@ for (const s of specs) {
 
 let tagged = 0;
 let cleared = 0;
+const zeroMatchPartial = [];
+const zeroMatchAbsent = [];
 data.prompts.forEach((p, i) => {
   const carried = platforms.filter(pl => !missing[i].has(pl)).sort();
-  if (carried.length === 0) return;
+  if (carried.length === 0) {
+    const kinds = matchKinds ? matchKinds[i] : [];
+    const label = p.id || p.name || `#${i}`;
+    if (kinds.includes('template-partial')) {
+      zeroMatchPartial.push(label);
+    } else {
+      zeroMatchAbsent.push(label);
+    }
+    return;
+  }
   if (carried.length < platforms.length) {
     if (JSON.stringify(p.platforms ?? null) !== JSON.stringify(carried))
       tagged++;
@@ -159,3 +194,17 @@ const total = data.prompts.filter(p => p.platforms).length;
 console.log(
   `platforms: ${total} prompt(s) tagged as platform-specific (${tagged} changed, ${cleared} cleared)`
 );
+const zeroTotal = zeroMatchPartial.length + zeroMatchAbsent.length;
+if (zeroTotal > 0) {
+  console.log(
+    `unmatched on all builds (kept existing tag): ${zeroTotal} (${zeroMatchPartial.length} matcher-partial, ${zeroMatchAbsent.length} absent)`
+  );
+  if (zeroMatchPartial.length > 0) {
+    console.log(
+      `  matcher-partial sample: ${zeroMatchPartial.slice(0, 15).join(', ')}`
+    );
+  }
+  if (zeroMatchAbsent.length > 0) {
+    console.log(`  absent sample: ${zeroMatchAbsent.slice(0, 15).join(', ')}`);
+  }
+}

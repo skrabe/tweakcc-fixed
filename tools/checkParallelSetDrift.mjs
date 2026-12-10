@@ -50,6 +50,11 @@ if (fs.existsSync(applied)) {
 }
 const others = sets.filter(s => !active || s.dir !== active.dir);
 printAuditedSets(active ? [active, ...others] : others);
+if (others.length === 0) {
+  console.log('stale pristine stubs: 0');
+  console.log('parallel-set ccVersion lag: 0');
+  process.exit(0);
+}
 
 // Reconstruct a prompt body. TWO invariants, both easy to get wrong and both
 // wrong in the first cut of this file:
@@ -83,8 +88,13 @@ const files = fs
   .filter(f => /^prompts-\d+\.\d+\.\d+\.json$/.test(f));
 for (const f of files) {
   let doc;
-  try { doc = JSON.parse(fs.readFileSync(path.join(REPO, 'data/prompts', f), 'utf8')); }
-  catch { continue; }
+  try {
+    doc = JSON.parse(
+      fs.readFileSync(path.join(REPO, 'data/prompts', f), 'utf8')
+    );
+  } catch {
+    continue;
+  }
   const isCurrent = f === `prompts-${version}.json`;
   for (const p of doc.prompts || []) {
     if (!p.id) continue;
@@ -104,7 +114,12 @@ const split = file => {
   const raw = fs.readFileSync(file, 'utf8');
   const m = /^<!--\n([\s\S]*?)\n-->\n?/.exec(raw);
   return m
-    ? { head: m[1], body: raw.slice(m[0].length), full: raw, headEnd: m[0].length }
+    ? {
+        head: m[1],
+        body: raw.slice(m[0].length),
+        full: raw,
+        headEnd: m[0].length,
+      }
     : { head: '', body: raw, full: raw, headEnd: 0 };
 };
 
@@ -126,8 +141,8 @@ if (active) {
       if (!fs.existsSync(f)) continue;
       const { head, body } = split(f);
       const b = body.trim();
-      if (b === activeBody) continue;        // already in step
-      if (cur.has(b)) continue;              // matches a CURRENT pristine site — fine
+      if (b === activeBody) continue; // already in step
+      if (cur.has(b)) continue; // matches a CURRENT pristine site — fine
       const cc = (/^ccVersion:\s*(.+)$/m.exec(head) || [])[1] || '?';
       // Mirroring is only MECHANICAL when the active body is itself a current
       // pristine stub — then the parallel set was tracking pristine and simply
@@ -135,26 +150,49 @@ if (active) {
       // body = deliberate suppression), copying it across is a CONTENT decision
       // and belongs to the propagation pass, not to an automatic fix.
       const activeIsStub = cur.has(activeBody);
-      if (past.has(b)) (activeIsStub ? stale : propagate).push({ id, set: other.name, cc, file: f, was: b.length, now: activeBody.length, empty: activeBody === '' });
+      if (past.has(b))
+        (activeIsStub ? stale : propagate).push({
+          id,
+          set: other.name,
+          cc,
+          file: f,
+          was: b.length,
+          now: activeBody.length,
+          empty: activeBody === '',
+        });
       else divergent.push({ id, set: other.name, cc });
     }
   }
 }
 
 if (stale.length) {
-  console.log(`stale pristine stubs (tracking an OLDER pristine while the active set moved): ${stale.length}`);
-  for (const s of stale) console.log(`  ${s.set.replace('system-prompts-', '').padEnd(9)} ${s.id}  ccVersion=${s.cc}  ${s.was} -> ${s.now}`);
+  console.log(
+    `stale pristine stubs (tracking an OLDER pristine while the active set moved): ${stale.length}`
+  );
+  for (const s of stale)
+    console.log(
+      `  ${s.set.replace('system-prompts-', '').padEnd(9)} ${s.id}  ccVersion=${s.cc}  ${s.was} -> ${s.now}`
+    );
 } else console.log('stale pristine stubs: 0');
 
 if (propagate.length) {
-  console.log(`\nstale AND the active set now carries a curated body — content propagation, decide each: ${propagate.length}`);
-  for (const p of propagate) console.log(`  ${p.set.replace('system-prompts-', '').padEnd(9)} ${p.id}  ccVersion=${p.cc}  ${p.was} -> ${p.now}${p.empty ? '  (active is SUPPRESSED — mirroring wipes it here too)' : ''}`);
+  console.log(
+    `\nstale AND the active set now carries a curated body — content propagation, decide each: ${propagate.length}`
+  );
+  for (const p of propagate)
+    console.log(
+      `  ${p.set.replace('system-prompts-', '').padEnd(9)} ${p.id}  ccVersion=${p.cc}  ${p.was} -> ${p.now}${p.empty ? '  (active is SUPPRESSED — mirroring wipes it here too)' : ''}`
+    );
 }
 
 if (divergent.length) {
-  console.log(`\ndivergent bodies (deliberate per-model trims — NOT auto-mirrored, decide each): ${divergent.length}`);
-  for (const d of divergent) console.log(`  ${d.set.replace('system-prompts-', '').padEnd(9)} ${d.id}  ccVersion=${d.cc}`);
-
+  console.log(
+    `\ndivergent bodies (deliberate per-model trims — NOT auto-mirrored, decide each): ${divergent.length}`
+  );
+  for (const d of divergent)
+    console.log(
+      `  ${d.set.replace('system-prompts-', '').padEnd(9)} ${d.id}  ccVersion=${d.cc}`
+    );
 }
 
 // `--apply` conflict-checks the ACTIVE set only, so a parallel override whose
@@ -167,20 +205,30 @@ for (const other of others) {
   for (const [id, vers] of currentVersions) {
     const f = path.join(other.dir, `${id}.md`);
     if (!fs.existsSync(f)) continue;
-    const cc = (/^ccVersion:\s*(.+)$/m.exec(split(f).head) || [])[1]?.trim() || '?';
-    if (!vers.has(cc) && !stale.some(s => s.file === f)) versionLag.push({ id, set: other.name, cc, want: [...vers].join('|') });
+    const cc =
+      (/^ccVersion:\s*(.+)$/m.exec(split(f).head) || [])[1]?.trim() || '?';
+    if (!vers.has(cc) && !stale.some(s => s.file === f))
+      versionLag.push({ id, set: other.name, cc, want: [...vers].join('|') });
   }
 }
 if (versionLag.length) {
-  console.log(`\nparallel-set ccVersion lag (a conflict --apply never reports; realign each): ${versionLag.length}`);
-  for (const v of versionLag) console.log(`  ${v.set.replace('system-prompts-', '').padEnd(9)} ${v.id}  ccVersion=${v.cc} -> ${v.want}`);
+  console.log(
+    `\nparallel-set ccVersion lag (a conflict --apply never reports; realign each): ${versionLag.length}`
+  );
+  for (const v of versionLag)
+    console.log(
+      `  ${v.set.replace('system-prompts-', '').padEnd(9)} ${v.id}  ccVersion=${v.cc} -> ${v.want}`
+    );
 } else console.log('parallel-set ccVersion lag: 0');
 
 if (FIX && stale.length && active) {
   for (const s of stale) {
     const activeSplit = split(path.join(active.dir, `${s.id}.md`));
     const target = split(s.file);
-    const head = target.head.replace(/^ccVersion:.*$/m, `ccVersion: ${(/^ccVersion:\s*(.+)$/m.exec(activeSplit.head) || [, version])[1]}`);
+    const head = target.head.replace(
+      /^ccVersion:.*$/m,
+      `ccVersion: ${(/^ccVersion:\s*(.+)$/m.exec(activeSplit.head) || [, version])[1]}`
+    );
     fs.writeFileSync(s.file, `<!--\n${head}\n-->\n${activeSplit.body}`);
   }
   console.log(`\nmirrored ${stale.length} stale stub(s) from ${active.name}`);

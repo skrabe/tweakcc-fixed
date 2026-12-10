@@ -40,8 +40,11 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) {
 printAuditedSets(sets);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const ALLOW = path.join(REPO, 'data/stale-reinjection-allowlist.json');
-const allow = fs.existsSync(ALLOW) ? JSON.parse(fs.readFileSync(ALLOW, 'utf8')) : {};
-const sha1 = s => crypto.createHash('sha1').update(s).digest('hex').slice(0, 12);
+const allow = fs.existsSync(ALLOW)
+  ? JSON.parse(fs.readFileSync(ALLOW, 'utf8'))
+  : {};
+const sha1 = s =>
+  crypto.createHash('sha1').update(s).digest('hex').slice(0, 12);
 
 // Reconstruct a prompt body. TWO invariants, both easy to get wrong and both
 // wrong in the first cut of this file:
@@ -65,24 +68,28 @@ const reconstruct = p => {
   return out;
 };
 
-const vkey = f => (f.match(/prompts-(\d+)\.(\d+)\.(\d+)\.json/) || []).slice(1).map(Number);
+const vkey = f =>
+  (f.match(/prompts-(\d+)\.(\d+)\.(\d+)\.json/) || []).slice(1).map(Number);
 const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
-const files = fs.readdirSync(path.join(REPO, 'data/prompts'))
+const files = fs
+  .readdirSync(path.join(REPO, 'data/prompts'))
   .filter(f => /^prompts-\d+\.\d+\.\d+\.json$/.test(f))
   .sort((a, b) => cmp(vkey(a), vkey(b)));
 
-// id -> { current: Set<body>, past: Map<body, lastVersionSeen> }
-const cur = new Map(), past = new Map();
-for (const f of files) {
-  const v = f.replace(/^prompts-|\.json$/g, '');
-  let doc;
-  try { doc = JSON.parse(fs.readFileSync(path.join(REPO, 'data/prompts', f), 'utf8')); } catch { continue; }
-  for (const p of doc.prompts || []) {
-    if (!p.id) continue;
-    const b = reconstruct(p);
-    if (v === version) { if (!cur.has(p.id)) cur.set(p.id, new Set()); cur.get(p.id).add(b); }
-    if (!past.has(p.id)) past.set(p.id, new Map());
-    past.get(p.id).set(b, v);
+const cur = new Map();
+const curFile = `prompts-${version}.json`;
+if (files.includes(curFile)) {
+  try {
+    const doc = JSON.parse(
+      fs.readFileSync(path.join(REPO, 'data/prompts', curFile), 'utf8')
+    );
+    for (const p of doc.prompts || []) {
+      if (!p.id) continue;
+      if (!cur.has(p.id)) cur.set(p.id, new Set());
+      cur.get(p.id).add(reconstruct(p));
+    }
+  } catch {
+    void 0;
   }
 }
 
@@ -95,9 +102,28 @@ for (const f of files) {
 // the driver uses shingles rather than lines.
 const W = 10;
 const tokens = t =>
-  t.toLowerCase().replace(/[^a-z0-9$_]+/g, ' ').split(' ').filter(Boolean);
+  t
+    .toLowerCase()
+    .replace(/[^a-z0-9$_]+/g, ' ')
+    .split(' ')
+    .filter(Boolean);
 // A window is worth reporting only if it reads as instruction rather than code.
-const CODEY = new Set(['const','let','var','function','return','await','typeof','null','true','false','map','push','json','stringify']);
+const CODEY = new Set([
+  'const',
+  'let',
+  'var',
+  'function',
+  'return',
+  'await',
+  'typeof',
+  'null',
+  'true',
+  'false',
+  'map',
+  'push',
+  'json',
+  'stringify',
+]);
 // `pos` is the window's absolute stream position (blocks are spaced apart) so a
 // run can be rebuilt from real neighbours even where filtered windows left gaps.
 const windows = t => {
@@ -138,21 +164,6 @@ const norm = s =>
     .replace(/\$\{\s*(?:""|'')\s*\}/g, '')
     .replace(/[ \t]+/g, ' ');
 
-// Index every historical body's shingles ONCE per id. Scanning each window
-// against each past body with .includes() is quadratic and hangs on a 3,500-file
-// corpus with 60 releases of history.
-const pastIdx = new Map();
-for (const [id, bodies] of past) {
-  const m = new Map();
-  for (const [b, v] of bodies) for (const w of windows(norm(b))) m.set(w.s, v);
-  pastIdx.set(id, m);
-}
-
-// A shadowed id is never iterated by applySystemPrompts — the reminder registry
-// or another override already spliced that cli.js region — so its `.md` cannot
-// re-inject anything and flagging it is a false positive. Most shadows are
-// declared in the SHARED `system-reminders` folder's front-matter, not in the
-// per-model prompt sets, so both sources are scanned.
 const shadowed = new Set();
 try {
   const src = fs.readFileSync(
@@ -168,39 +179,92 @@ for (const dir of [...sets.map(s => s.dir), ...remindersDirsFor(sets)]) {
   if (!fs.existsSync(dir)) continue;
   for (const f of fs.readdirSync(dir)) {
     if (!f.endsWith('.md')) continue;
-    const head = fs.readFileSync(path.join(dir, f), 'utf8').split('-->')[0];
+    const raw = fs.readFileSync(path.join(dir, f), 'utf8');
+    if (!raw.includes('shadows:')) continue;
+    const head = raw.split('-->')[0];
     const m = head.match(/^shadows:\s*\n((?:\s*-\s*\S+\n)+)/m);
     if (m) for (const q of m[1].matchAll(/-\s*(\S+)/g)) shadowed.add(q[1]);
   }
 }
 
-let findings = 0, allowed = 0;
-const rows = [];
+const modifiedEntries = [];
+const modifiedIds = new Set();
 const curTokById = new Map();
+const curNormById = new Map();
 for (const set of sets) {
   const label = set.name.replace('system-prompts-', '');
   for (const f of fs.readdirSync(set.dir)) {
     if (!f.endsWith('.md')) continue;
     const id = f.slice(0, -3);
-    if (!cur.has(id) || !past.has(id) || shadowed.has(id)) continue;
+    if (!cur.has(id) || shadowed.has(id)) continue;
     const body = norm(split(path.join(set.dir, f)).trim());
     if (!body) continue;
-    const currentText = norm([...cur.get(id)].join('\n'));
+    let currentText = curNormById.get(id);
+    if (currentText === undefined) {
+      currentText = norm([...cur.get(id)].join('\n'));
+      curNormById.set(id, currentText);
+    }
+    if (currentText.includes(body)) continue;
     const curTok = tokens(currentText).join(' ');
     curTokById.set(`${label}::${id}`, curTok);
-    if (currentText.includes(body)) continue;   // pristine stub
-    const seen = new Set();
-    let i = -1;
-    for (const { s, pos } of windows(body)) {
-      i++;
-      if (seen.has(s)) continue;
-      if (curTok.includes(s)) continue;         // still in current pristine
-      seen.add(s);
-      let lastSeen = pastIdx.get(id)?.get(s) ?? null;
-      if (!lastSeen || lastSeen === version) continue;
-      const key = `${id}::${sha1(s)}`;
-      rows.push({ label, id, lastSeen, key, s, i, pos, allowed: Boolean(allow[key]) });
+    modifiedIds.add(id);
+    modifiedEntries.push({ label, id, body, curTok });
+  }
+}
+
+const past = new Map();
+if (modifiedIds.size > 0) {
+  for (const f of files) {
+    const v = f.replace(/^prompts-|\.json$/g, '');
+    let doc;
+    try {
+      doc = JSON.parse(
+        fs.readFileSync(path.join(REPO, 'data/prompts', f), 'utf8')
+      );
+    } catch {
+      continue;
     }
+    for (const p of doc.prompts || []) {
+      if (!p.id || !modifiedIds.has(p.id)) continue;
+      const b = reconstruct(p);
+      if (!past.has(p.id)) past.set(p.id, new Map());
+      past.get(p.id).set(b, v);
+    }
+  }
+}
+
+const pastIdx = new Map();
+for (const [id, bodies] of past) {
+  const m = new Map();
+  for (const [b, v] of bodies) for (const w of windows(norm(b))) m.set(w.s, v);
+  pastIdx.set(id, m);
+}
+
+let findings = 0,
+  allowed = 0;
+const rows = [];
+for (const { label, id, body, curTok } of modifiedEntries) {
+  if (!past.has(id)) continue;
+  const seen = new Set();
+  let i = -1;
+  for (const { s, pos } of windows(body)) {
+    i++;
+    if (seen.has(s)) continue;
+    if (curTok.includes(s)) continue;
+    seen.add(s);
+    const lastSeen = pastIdx.get(id)?.get(s) ?? null;
+    if (!lastSeen || lastSeen === version) continue;
+    const key = `${id}::${sha1(s)}`;
+    rows.push({
+      label,
+      id,
+      lastSeen,
+      key,
+      s,
+      i,
+      pos,
+      allowed: Boolean(allow[key]),
+    });
   }
 }
 
@@ -216,9 +280,17 @@ const BASE = path.join(REPO, 'data/stale-reinjection-baseline.json');
 // windows of the same id into a single run so the reported count is the number of
 // re-injected PASSAGES, which is what a human can act on.
 const runs = [];
-for (const r of rows.sort((a, b) => a.id.localeCompare(b.id) || a.label.localeCompare(b.label) || a.i - b.i)) {
+for (const r of rows.sort(
+  (a, b) =>
+    a.id.localeCompare(b.id) || a.label.localeCompare(b.label) || a.i - b.i
+)) {
   const last = runs[runs.length - 1];
-  if (last && last.id === r.id && last.label === r.label && r.i - last.iEnd <= 1) {
+  if (
+    last &&
+    last.id === r.id &&
+    last.label === r.label &&
+    r.i - last.iEnd <= 1
+  ) {
     last.iEnd = r.i;
     const gap = Math.min(r.pos - last.pos, W);
     last.s += ' ' + r.s.split(' ').slice(-gap).join(' ');
@@ -241,18 +313,26 @@ for (let k = runs.length - 1; k >= 0; k--) {
   }
 }
 for (let k = runs.length - 1; k >= 0; k--) {
-  if (runs[k].allowed) { allowed++; runs.splice(k, 1); }
+  if (runs[k].allowed) {
+    allowed++;
+    runs.splice(k, 1);
+  }
 }
 findings = runs.length;
 const keys = [...new Set(runs.map(r => r.key))].sort();
 if (adjacency.length) {
-  console.log('adjacency (both halves live in current pristine — a cut, not a re-injection):');
-  for (const r of adjacency) console.log(`  ${r.label.padEnd(9)} ${r.id}  ${r.key}`);
+  console.log(
+    'adjacency (both halves live in current pristine — a cut, not a re-injection):'
+  );
+  for (const r of adjacency)
+    console.log(`  ${r.label.padEnd(9)} ${r.id}  ${r.key}`);
 }
 const adjNote = adjacency.length ? `; ${adjacency.length} adjacency` : '';
 if (!fs.existsSync(BASE)) {
   fs.writeFileSync(BASE, JSON.stringify(keys, null, 1));
-  console.log(`stale re-injection: baseline recorded — ${keys.length} standing retention(s), 0 new`);
+  console.log(
+    `stale re-injection: baseline recorded — ${keys.length} standing retention(s), 0 new`
+  );
   process.exit(0);
 }
 const baseline = new Set(JSON.parse(fs.readFileSync(BASE, 'utf8')));
@@ -261,18 +341,28 @@ const freshKeys = new Set(fresh.map(r => r.key));
 
 for (const r of fresh) {
   console.log(`${r.label.padEnd(9)} ${r.id}`);
-  console.log(`    Anthropic last shipped this at ${r.lastSeen}; the override still injects it`);
+  console.log(
+    `    Anthropic last shipped this at ${r.lastSeen}; the override still injects it`
+  );
   console.log(`    ${JSON.stringify(r.s.slice(0, 160))}`);
   console.log(`    allowlist key: ${r.key}`);
 }
 if (keys.length > baseline.size) {
-  console.log(`stale re-injection: standing set GREW ${baseline.size} -> ${keys.length}`);
+  console.log(
+    `stale re-injection: standing set GREW ${baseline.size} -> ${keys.length}`
+  );
   process.exit(1);
 }
 if (freshKeys.size) {
-  console.log(`stale re-injection: ${freshKeys.size} NEW sentence(s) Anthropic deleted that overrides put back`);
-  console.log('Realign the override, or record the retention in data/stale-reinjection-allowlist.json with a reason.');
+  console.log(
+    `stale re-injection: ${freshKeys.size} NEW sentence(s) Anthropic deleted that overrides put back`
+  );
+  console.log(
+    'Realign the override, or record the retention in data/stale-reinjection-allowlist.json with a reason.'
+  );
   process.exit(1);
 }
-console.log(`stale re-injection: 0 new (standing ${keys.length}, was ${baseline.size}; ${allowed} allowlisted)${adjNote}`);
+console.log(
+  `stale re-injection: 0 new (standing ${keys.length}, was ${baseline.size}; ${allowed} allowlisted)${adjNote}`
+);
 process.exit(0);

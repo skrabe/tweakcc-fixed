@@ -239,11 +239,25 @@ async function main() {
   let bundleSha = null;
   let code = '';
   let aotByCid = null;
+  let aotByText = null;
+  let aotAssetByText = null;
   if (isAot) {
     const raw = fs.readFileSync(opt.cli);
     bundleSha = crypto.createHash('sha256').update(raw).digest('hex');
     const inv = loadAotInventory(opt.cli);
     aotByCid = new Map(inv.entries.map(e => [e.cid, e]));
+    aotByText = new Map();
+    for (const e of inv.entries) {
+      if (!aotByText.has(e.text)) aotByText.set(e.text, e);
+      const tr = e.text.trim();
+      if (tr && !aotByText.has(tr)) aotByText.set(tr, e);
+    }
+    aotAssetByText = new Map();
+    for (const a of inv.assets) {
+      if (!aotAssetByText.has(a.text)) aotAssetByText.set(a.text, a);
+      const tr = a.text.trim();
+      if (tr && !aotAssetByText.has(tr)) aotAssetByText.set(tr, a);
+    }
     console.log(
       `  AOT inventory mode (${inv.entries.length} strings, ${inv.assets.length} assets) — skipping JS AST route tracing`
     );
@@ -358,8 +372,18 @@ async function main() {
     if (isAot) {
       const cidMatch = /\[AOT cid=(\d+)\]/.exec(c.lead || '');
       const assetMatch = /\[AOT asset=([^\]]+)\]/.exec(c.lead || '');
-      if (cidMatch) {
-        const cid = Number(cidMatch[1]);
+      let cid = cidMatch ? Number(cidMatch[1]) : null;
+      let assetName = assetMatch ? assetMatch[1] : null;
+      if (cid === null && !assetName && aotAssetByText) {
+        const assetHit =
+          aotAssetByText.get(c.body) || aotAssetByText.get(c.body.trim());
+        if (assetHit) assetName = assetHit.name;
+      }
+      if (cid === null && !assetName && aotByText) {
+        const entryHit = aotByText.get(c.body) || aotByText.get(c.body.trim());
+        if (entryHit) cid = entryHit.cid;
+      }
+      if (cid !== null) {
         const bucket = Math.floor(cid / 64);
         fam = {
           key: `aot-cid:${bucket}`,
@@ -380,6 +404,7 @@ async function main() {
           {
             start: cid,
             end: cid,
+            cid,
             kind: 'aot-string',
             ...(neighbors.length
               ? {
@@ -389,10 +414,13 @@ async function main() {
               : {}),
           },
         ];
-      } else if (assetMatch) {
-        fam = { key: 'aot-assets', head: 'AOT embedded .zst assets' };
+      } else if (assetName) {
+        fam = {
+          key: `aot-asset:${assetName}`,
+          head: `AOT embedded asset ${assetName}`,
+        };
         famOrder = [1, 0];
-        sites = [{ start: 0, end: 0, kind: 'aot-asset' }];
+        sites = [{ start: 0, end: 0, kind: 'aot-asset', asset: assetName }];
       }
     } else {
       const r = routesByHash.get(c.hash);
@@ -848,7 +876,11 @@ async function main() {
     verdictsPath: path.join(outDir, `verdicts-${nn}.json`),
     commands: {
       check: `node ${path.join(tools, 'checkClassifyVerdicts.mjs')} ${outDir} ${nn}`,
-      trace: `node ${path.join(tools, 'traceEmissionRoute.mjs')} --cache ${cachePath} --offset <N>`,
+      ...(isAot
+        ? {}
+        : {
+            trace: `node ${path.join(tools, 'traceEmissionRoute.mjs')} --cache ${cachePath} --offset <N>`,
+          }),
       write: `node ${path.join(tools, 'writeClassifyVerdicts.mjs')} ${outDir} ${nn}`,
       query: queryCmd,
     },
@@ -918,6 +950,7 @@ async function main() {
       promptsJson,
       existingIdsPath: h.existingIdsPath,
       previousJson: h.previousJson,
+      isAot,
     });
     const md = [head, ...parts].join('\n\n') + '\n';
     const mdParts = writeMarkdownParts(

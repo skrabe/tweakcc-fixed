@@ -1,6 +1,6 @@
 # tweakcc-fixed
 
-Patch Claude Code's prompts, UI and tools. A fork of [Piebald's tweakcc](https://github.com/Piebald-AI/tweakcc) with fff filename search, effort routing, Fable planning and editable runtime reminders.
+Patch Claude Code's prompts, UI and tools. A fork of [Piebald's tweakcc](https://github.com/Piebald-AI/tweakcc) with Bun AOT binary patching, fff filename search, rewind fixes and editable runtime reminders.
 
 [![npm](https://img.shields.io/npm/v/tweakcc-fixed?color=cb3837&label=npm&style=flat-square)](https://www.npmjs.com/package/tweakcc-fixed)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-2.1.336-d97757?style=flat-square)](https://github.com/anthropics/claude-code)
@@ -30,12 +30,9 @@ Defaults below are for a new config. Existing settings are kept.
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
 | [fff search](docs/fff-search.md)                                  | Fuzzy filename discovery through `fff files`, fuzzy `@` completion, and optional learning from file reads. Grep and Glob keep native behavior. | Off; experimental       |
 | [Everything Glob](src/patches/everythingGlob.ts)                  | Windows only. Glob lists files from [Everything](https://www.voidtools.com/) (needs `es.exe`). Files in excluded folders silently go missing.  | Off                     |
-| [Effort Router](docs/effort-router.md)                            | Select `opusrouter` or `fablerouter` to choose reasoning effort per message. Haiku or Jev decisions; Jev sends selected context to TypeSafe.   | Off; experimental       |
-| [Fable Plan](src/patches/fablePlan.ts)                            | Select `fableplan` to plan with Fable and execute with Opus, using each model's native effort setting.                                         | Off                     |
-| [Model + effort](src/patches/modelAtEffort.ts)                    | `/model opus@high` switches the model, then sets effort.                                                                                       | On                      |
 | [Dynamic reminders](src/patches/systemReminderOverrides.ts)       | Edit per-turn messages and individual MCP servers' instruction blocks in Markdown.                                                             | Stock text until edited |
 | [Browser bridge](https://github.com/skrabe/claude-browser-bridge) | Install, repair or remove the bridge from the **Better Claude in Chrome** menu. Extension setup is a separate step.                            | Manual install          |
-| [Memory controls](src/patches/leanMemoryTypes.ts)                 | Expose bundled dream mode and compact memory-type instructions. Native settings still control automatic dreaming.                              | Off                     |
+| [Dream mode](src/patches/dreamMode.ts)                            | Expose bundled dream mode (`/dream` and auto-dream). Native settings still control automatic dreaming.                                         | Off                     |
 | [Responsive mode](src/patches/responsiveMode.ts)                  | Expose the bundled responsive-mode plugin; enable it separately in `/plugin`.                                                                  | Off                     |
 | [Output-style reminders](src/patches/outputStyleTurnReminder.ts)  | Set custom reminder text with `turn-reminder:` in an output style's frontmatter.                                                               | Off                     |
 | [Rewind fixes](src/patches/fixSummarizeFromHere.ts)               | Summarize from the selected rewind point and label deliberate rewinds correctly.                                                               | On                      |
@@ -51,13 +48,13 @@ Upstream provides the themes, spinners, thinking text, toolsets, subagent model 
 | ------------------------- | :-----------: | :------: |
 | Prompt sites (CC 2.1.336) |    22,097     |  1,406   |
 | Unique prompt IDs         |    20,643     |  1,406   |
-| Patches                   |      85       |    63    |
+| Patches                   |      64       |    63    |
 
-Same Claude Code 2.1.336 catalogue, compared with [upstream efdad780](https://github.com/Piebald-AI/tweakcc/tree/efdad7805c40d7ac31c8aa519337d5ad660adb63). Counts describe source inventory; active prompts depend on model, tools and settings.
+Same Claude Code 2.1.336 catalogue, compared with [upstream bfb37d91](https://github.com/Piebald-AI/tweakcc/tree/bfb37d913fd0568d2d7073f7cc452c83a92691d6). Counts describe source inventory; active prompts depend on model, tools and settings.
 
 <!-- coverage:end -->
 
-Refresh this table from a checkout with `git fetch upstream main`, then `node tools/readmeStats.mjs 2.1.336 --write`. When upstream has no catalogue for that version yet, it compares the newest one both sides have.
+Refresh this table from a checkout with `git fetch upstream main`, then `node tools/readmeStats.mjs 2.1.340 --write`. When upstream has no catalogue for that version yet, it compares the newest one both sides have.
 
 ## Prompt editing
 

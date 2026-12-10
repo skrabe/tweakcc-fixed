@@ -18,8 +18,38 @@ const escapeTemplateRaw = s =>
     .replace(/`/g, '\\`')
     .replace(/\$\{/g, '\\${');
 
+const MINIFIED_JS_SIGNALS = [
+  /function\s*\(/,
+  /=>/,
+  /\bvar\s+[A-Za-z_$]/,
+  /\bconst\s+[A-Za-z_$]/,
+  /\btypeof\s+[A-Za-z_$]/,
+  /===/,
+  /\bmodule\.exports\b/,
+  /\.prototype\./,
+  /\bObject\.defineProperty\b/,
+];
+
 const looksLikeEmbeddedCode = text => {
   if (/<script\b|<\/div>|<\/style>/i.test(text)) return true;
+  if (/^\s*\(function\s*\(/.test(text)) return true;
+  if (/^#\s*Changelog\b/im.test(text)) return true;
+  if ((text.match(/^##\s+\[?\d+\.\d+\.\d+/gm) || []).length >= 3) return true;
+  if (text.length >= 2000) {
+    const lineCount = text.split('\n').length;
+    if (text.length / lineCount > 500) {
+      let spaces = 0;
+      for (let i = 0; i < text.length; i++) {
+        if (text.charCodeAt(i) === 32) spaces++;
+      }
+      if (spaces / text.length < 0.08 && /[;{]/.test(text)) {
+        let hits = 0;
+        for (const re of MINIFIED_JS_SIGNALS) {
+          if (re.test(text) && ++hits >= 3) return true;
+        }
+      }
+    }
+  }
   if (/^\s*(?:const|let|var|function|import|export)\s+[A-Za-z_$]/m.test(text)) {
     const codeLines = text
       .split('\n')
@@ -32,6 +62,12 @@ const looksLikeEmbeddedCode = text => {
   }
   return false;
 };
+const isNonPromptAsset = asset =>
+  /\.(?:py|d\.ts|ts|tsx|js|jsx|mjs|cjs|sh|css|svg)(?:\.zst)?$/i.test(
+    asset.name
+  ) ||
+  /(?:^|\/)changelog\.md(?:\.zst)?$/i.test(asset.name) ||
+  looksLikeEmbeddedCode(asset.text);
 const SUBSTR_SLICE = 16;
 const SUBSTR_MAX_SLICES = 512;
 const SUBSTR_MAX_BUCKET = 32;
@@ -51,14 +87,20 @@ const commonPrefixLen = (a, b) => {
 
 const buildSubstringIndex = entries => {
   const map = new Map();
+  const longEntries = [];
+  const saturatedKeys = new Set();
+  const overflowEntries = new Set();
   const addSlice = (key, e) => {
     let bucket = map.get(key);
     if (!bucket) {
       bucket = [];
       map.set(key, bucket);
     }
-    if (bucket.length < SUBSTR_MAX_BUCKET && bucket[bucket.length - 1] !== e) {
-      bucket.push(e);
+    if (bucket.length < SUBSTR_MAX_BUCKET) {
+      if (bucket[bucket.length - 1] !== e) bucket.push(e);
+    } else if (bucket[bucket.length - 1] !== e) {
+      saturatedKeys.add(key);
+      overflowEntries.add(e);
     }
   };
   for (const e of entries) {
@@ -73,8 +115,13 @@ const buildSubstringIndex = entries => {
     }
     if (t.length > SUBSTR_SLICE * SUBSTR_MAX_SLICES + SUBSTR_SLICE) {
       addSlice(t.slice(t.length - SUBSTR_SLICE), e);
+      longEntries.push(e);
     }
   }
+  map.allEntries = entries;
+  map.longEntries = longEntries;
+  map.saturatedKeys = saturatedKeys;
+  map.overflowEntries = overflowEntries;
   return map;
 };
 
@@ -82,21 +129,75 @@ const findSuperstrings = (needle, substrIndex) => {
   if (!needle || needle.length < SUBSTR_SLICE) return [];
   const seen = new Set();
   const out = [];
-  const maxOffset = Math.min(SUBSTR_SLICE - 1, needle.length - SUBSTR_SLICE);
+  const testEntry = e => {
+    const id = e.cid ?? e;
+    if (seen.has(id)) return;
+    seen.add(id);
+    if (e.text.includes(needle)) out.push(e);
+  };
+  if (needle.length < 2 * SUBSTR_SLICE - 1 && substrIndex.allEntries) {
+    for (const e of substrIndex.allEntries) {
+      if (e.text.length >= needle.length) testEntry(e);
+    }
+    return out;
+  }
+  const span = 2 * SUBSTR_SLICE - 1;
+  let bestBase = 0;
+  if (needle.length >= span && substrIndex.saturatedKeys) {
+    const bases = [0];
+    if (needle.length > span) {
+      bases.push(needle.length - span);
+      const mid = Math.floor((needle.length - span) / 2);
+      if (mid > 0 && mid < needle.length - span) bases.push(mid);
+    }
+    let bestScore = Infinity;
+    for (const b of bases) {
+      let sat = 0;
+      let load = 0;
+      for (let off = 0; off < SUBSTR_SLICE; off++) {
+        const key = needle.slice(b + off, b + off + SUBSTR_SLICE);
+        if (substrIndex.saturatedKeys.has(key)) sat++;
+        const bucket = substrIndex.get(key);
+        if (bucket) load += bucket.length;
+      }
+      const score = sat * 1e6 + load;
+      if (score < bestScore) {
+        bestScore = score;
+        bestBase = b;
+      }
+    }
+  }
+  const maxOffset = Math.min(
+    SUBSTR_SLICE - 1,
+    needle.length - bestBase - SUBSTR_SLICE
+  );
+  let hitSaturated = false;
   for (let off = 0; off <= maxOffset; off++) {
-    const key = needle.slice(off, off + SUBSTR_SLICE);
+    const key = needle.slice(bestBase + off, bestBase + off + SUBSTR_SLICE);
+    if (substrIndex.saturatedKeys && substrIndex.saturatedKeys.has(key)) {
+      hitSaturated = true;
+    }
     const bucket = substrIndex.get(key);
     if (!bucket) continue;
-    for (const e of bucket) {
-      if (seen.has(e.cid)) continue;
-      seen.add(e.cid);
-      if (e.text.includes(needle)) out.push(e);
+    for (const e of bucket) testEntry(e);
+  }
+  if (hitSaturated && substrIndex.overflowEntries) {
+    for (const e of substrIndex.overflowEntries) {
+      if (e.text.length >= needle.length) testEntry(e);
+    }
+  }
+  if (substrIndex.longEntries) {
+    for (const e of substrIndex.longEntries) {
+      if (e.text.length >= needle.length) testEntry(e);
     }
   }
   return out;
 };
 
+const wordShinglesCache = new Map();
 const wordShingles = text => {
+  const cached = wordShinglesCache.get(text);
+  if (cached) return cached;
   const words = text
     .toLowerCase()
     .replace(/[^a-z0-9_]+/g, ' ')
@@ -106,11 +207,13 @@ const wordShingles = text => {
   const set = new Set();
   if (words.length < 3) {
     for (const w of words) set.add(w);
-    return set;
+  } else {
+    for (let i = 0; i <= words.length - 3; i++) {
+      set.add(`${words[i]} ${words[i + 1]} ${words[i + 2]}`);
+    }
   }
-  for (let i = 0; i <= words.length - 3; i++) {
-    set.add(`${words[i]} ${words[i + 1]} ${words[i + 2]}`);
-  }
+  if (wordShinglesCache.size >= 50000) wordShinglesCache.clear();
+  wordShinglesCache.set(text, set);
   return set;
 };
 
@@ -168,18 +271,12 @@ const probesForText = text => {
 const buildPrevStringIndex = prevBundlePath => {
   if (!prevBundlePath || !fs.existsSync(prevBundlePath)) return null;
   const exact = new Set();
-  const anchors = new Set();
   const add = s => {
     if (!s) return;
     exact.add(s);
     const tr = s.trim();
     if (tr.length >= 24) {
       exact.add(tr);
-      anchors.add(tr.slice(0, 32));
-      if (tr.length >= 64) {
-        const mid = Math.floor(tr.length / 2);
-        anchors.add(tr.slice(mid, mid + 32));
-      }
     }
   };
   if (isAotSourceFile(prevBundlePath)) {
@@ -199,7 +296,7 @@ const buildPrevStringIndex = prevBundlePath => {
       }
     }
   }
-  return { exact, anchors };
+  return { exact };
 };
 
 const inPrevIndex = (text, prevIdx) => {
@@ -207,11 +304,6 @@ const inPrevIndex = (text, prevIdx) => {
   if (prevIdx.exact.has(text)) return true;
   const tr = text.trim();
   if (prevIdx.exact.has(tr)) return true;
-  if (tr.length >= 24 && prevIdx.anchors.has(tr.slice(0, 32))) return true;
-  if (tr.length >= 64) {
-    const mid = Math.floor(tr.length / 2);
-    if (prevIdx.anchors.has(tr.slice(mid, mid + 32))) return true;
-  }
   return false;
 };
 
@@ -1405,6 +1497,7 @@ const extractStringsFromAot = (
       helpers.classifyByCache(escapeTemplateRaw(a.normText));
     if (cls && cls.facing !== 'model') continue;
     if (cls && cls.id && emittedIds.has(cls.id)) continue;
+    if (!cls && isNonPromptAsset(a)) continue;
     if (!cls) recordGate(a.text, `[AOT asset=${a.name}]`);
     emitFresh(a.text, { asset: a.name });
     if (cls && cls.id) emittedIds.add(cls.id);
@@ -1417,9 +1510,10 @@ const extractStringsFromAot = (
     if (!text || text.length < 8) continue;
     if (helpers.isHardExcluded(text)) continue;
 
+    const needsEsc = /[\\`]|\$\{/.test(text);
     const cls =
       helpers.classifyByCache(text) ||
-      helpers.classifyByCache(escapeTemplateRaw(text));
+      (needsEsc ? helpers.classifyByCache(escapeTemplateRaw(text)) : null);
     if (cls) {
       if (cls.facing !== 'model') continue;
       if (cls.id && emittedIds.has(cls.id)) continue;

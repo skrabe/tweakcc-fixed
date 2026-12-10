@@ -332974,6 +332974,28 @@
         "darwin"
       ],
       "version": "2.1.330"
+    },
+    {
+      "name": "Artifact Check Tool Prompt",
+      "id": "tool-description-artifact-check",
+      "description": "Opens the artifact check tool prompt, telling the model when to check a page relative to publishing.",
+      "pieces": [
+        "Check a page after publishing it with the `"
+      ],
+      "identifiers": [],
+      "identifierMap": {},
+      "version": "2.1.340"
+    },
+    {
+      "name": "Tool Result: Built-in gh Release view by tag example",
+      "id": "tool-result-bash-builtin-gh-release-view-example",
+      "description": "Instead-of line in the built-in gh refusal for `gh release view` / `gh release download`: gh api repos/{owner}/{repo}/releases/tags/<tag>",
+      "pieces": [
+        "gh api repos/{owner}/{repo}/releases/tags/<tag>"
+      ],
+      "identifiers": [],
+      "identifierMap": {},
+      "version": "2.1.340"
     }
   ]
 }

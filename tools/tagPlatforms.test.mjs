@@ -191,4 +191,57 @@ describe('tagPlatforms', () => {
     expect(tag('--jobs=0', 'darwin=/dev/null').status).toBe(2);
     expect(fs.readFileSync(json, 'utf8')).toBe(before);
   });
+
+  it('derives platform from AOT inventory with auto=, rejects platform mismatch, and reports unmatched entries', () => {
+    write([
+      { id: 'mac-only', pieces: ['macOS specific instruction text'] },
+      { id: 'shared', pieces: ['Cross platform instruction text'] },
+      { id: 'missing-everywhere', pieces: ['Absent from every single build'] },
+    ]);
+    const writeInv = (name, platform, strings) => {
+      const p = path.join(dir, name);
+      fs.writeFileSync(
+        p,
+        JSON.stringify({
+          format: 'bunaot01-inventory-v1',
+          version: '9.9.9',
+          platform,
+          arch: 'arm64',
+          patched: false,
+          header: {
+            formatVersion: 5,
+            architecture: 0,
+            imageForm: 1,
+            functionCount: 1,
+          },
+          strings: strings.map((s, i) => [i, s, 0]),
+          assets: [],
+        })
+      );
+      return p;
+    };
+    const darwinInv = writeInv('darwin.json', 'darwin', [
+      'macOS specific instruction text',
+      'Cross platform instruction text',
+    ]);
+    const linuxInv = writeInv('linux.json', 'linux', [
+      'Cross platform instruction text',
+    ]);
+
+    const mismatch = tag(`linux=${darwinInv}`, `linux=${linuxInv}`);
+    expect(mismatch.status).toBe(2);
+    expect(mismatch.stderr).toContain('declared linux but binary is darwin');
+
+    const ok = tag(`auto=${darwinInv}`, `auto=${linuxInv}`);
+    expect(ok.status).toBe(0);
+    expect(ok.stdout).toContain(
+      'unmatched on all builds (kept existing tag): 1'
+    );
+    expect(ok.stdout).toContain('missing-everywhere');
+    expect(prompts().map(p => p.platforms)).toEqual([
+      ['darwin'],
+      undefined,
+      undefined,
+    ]);
+  });
 });

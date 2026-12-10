@@ -311,7 +311,11 @@ export const couldNotFindBlock = log => {
   ];
 };
 
-const stageTweakccConfig = (tmpHome, overrideSet) => {
+const stageTweakccConfig = (
+  tmpHome,
+  overrideSet,
+  { symlinkPrompts = false } = {}
+) => {
   // Isolated ~/.tweakcc with a copy of the real override set + config.
   const realTweakcc = resolveConfigDir();
   const tc = path.join(tmpHome, '.tweakcc');
@@ -323,9 +327,14 @@ const stageTweakccConfig = (tmpHome, overrideSet) => {
     const src =
       name === 'system-prompts' ? overrideSet : path.join(realTweakcc, name);
     if (fs.existsSync(src)) {
-      fs.cpSync(fs.realpathSync(src), path.join(tc, name), {
-        recursive: true,
-      });
+      const target = path.join(tc, name);
+      if (symlinkPrompts) {
+        fs.symlinkSync(fs.realpathSync(src), target);
+      } else {
+        fs.cpSync(fs.realpathSync(src), target, {
+          recursive: true,
+        });
+      }
     }
   }
   // systemPromptOriginalHashes.json is the baseline index syncPrompt reads to tell
@@ -386,16 +395,23 @@ export const runAotSafetyHarness = (
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'applysafe-aot-'));
   if (onTmpHome) onTmpHome(tmpHome);
   try {
-    const tc = stageConfig(tmpHome, overrideSet);
+    const tc = stageConfig(tmpHome, overrideSet, { symlinkPrompts: true });
     const binCopy = path.join(tmpHome, 'claude');
-    fs.copyFileSync(pristine, binCopy);
+    try {
+      fs.copyFileSync(pristine, binCopy, fs.constants.COPYFILE_FICLONE);
+    } catch {
+      fs.copyFileSync(pristine, binCopy);
+    }
     fs.chmodSync(binCopy, 0o755);
 
-    const extraEnv =
-      process.env.TWEAKCC_TARGET_PLATFORM &&
+    const extraEnv = {
+      TWEAKCC_SKIP_SYNC: '1',
+      TWEAKCC_PRISTINE_SOURCE: pristine,
+      ...(process.env.TWEAKCC_TARGET_PLATFORM &&
       process.env.TWEAKCC_TARGET_PLATFORM !== process.platform
         ? { TWEAKCC_ALLOW_CROSS_PLATFORM: '1' }
-        : {};
+        : {}),
+    };
     const { log, applyExit } = runApply(tmpHome, tc, binCopy, extraEnv);
     const applyOk =
       applyExit === 0 && /Customizations applied successfully!/.test(log);
@@ -415,8 +431,8 @@ export const runAotSafetyHarness = (
     console.log(`apply ran:         ${applyOk} (exit ${applyExit})`);
     for (const line of cnfBlock) console.log(line);
     console.log(`cannot apply safely: ${cannotApply}`);
-    console.log(`introduced minified \${var}: 0`);
-    console.log(`introduced raw non-ASCII: 0`);
+    console.log(`introduced minified \${var}: skipped (AOT)`);
+    console.log(`introduced raw non-ASCII: skipped (AOT)`);
     console.log(`patched parses:    ${parses}`);
     const ok =
       applyOk &&

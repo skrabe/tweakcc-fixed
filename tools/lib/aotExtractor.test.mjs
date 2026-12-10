@@ -490,4 +490,105 @@ describe('extractStringsFromAot', () => {
     expect(splitOut.pieces.join('')).toContain('The prefix \\`${');
     expect(splitOut.pieces.join('')).toContain('decides which one is used.');
   });
+
+  it('finds exact matches past offset 8192, across saturated buckets, and for needles under 31 chars', () => {
+    const needle = 'UNIQUE_MARKER_PAST_OFFSET_NINE_THOUSAND_XYZ_1234';
+    const longText = `${'a'.repeat(9000)}${needle}${'b'.repeat(200)}`;
+    const repeatedPrefix = '                ';
+    const saturated = Array.from({ length: 45 }, (_, i) => ({
+      cid: i + 10,
+      text: `${repeatedPrefix}bucket item ${i} ${i === 42 ? 'TARGET_OVERFLOW_ENTRY_42_EXACT_MATCH' : 'other'}`,
+    }));
+    const entries = [
+      { cid: 1, text: longText },
+      { cid: 2, text: 'prefix 1234567short_twenty_char_hit suffix' },
+      ...saturated,
+    ];
+    const idx = aotEx.buildSubstringIndex(entries);
+
+    expect(aotEx.findSuperstrings(needle, idx).map(e => e.cid)).toEqual([1]);
+    expect(
+      aotEx
+        .findSuperstrings(
+          `${repeatedPrefix}bucket item 42 TARGET_OVERFLOW_ENTRY_42_EXACT_MATCH`,
+          idx
+        )
+        .map(e => e.cid)
+    ).toEqual([52]);
+    expect(
+      aotEx.findSuperstrings('short_twenty_char_hit', idx).map(e => e.cid)
+    ).toEqual([2]);
+  });
+
+  it('does not suppress modified new prose sharing a 32-char prefix with a previous string and skips non-prompt assets', () => {
+    const dir = mkTmpDir();
+    const prevInvPath = path.join(dir, 'aot-2.1.339.json');
+    const curInvPath = path.join(dir, 'aot-2.1.340.json');
+
+    const sharedPrefix =
+      'When handling tool output in this mode, always preserve verbatim errors';
+    const oldProse = `${sharedPrefix} and stop immediately without retrying the command.`;
+    const newProse =
+      `${sharedPrefix} and summarize the root cause clearly for the user. `.repeat(
+        6
+      );
+    const umdBundle = `(function(root,factory){if(typeof module==="object"){module.exports=factory()}})(this,function(){return ${'"x"'.repeat(800)}});`;
+    const longSingleLineProse = `${'Always inspect the host environment and return an accurate explanation before taking irreversible actions on user repositories. '.repeat(20)}`;
+
+    fs.writeFileSync(
+      prevInvPath,
+      JSON.stringify(
+        makeInventory({
+          version: '2.1.339',
+          strings: [oldProse],
+        })
+      )
+    );
+    fs.writeFileSync(
+      curInvPath,
+      JSON.stringify(
+        makeInventory({
+          version: '2.1.340',
+          strings: [newProse, umdBundle, longSingleLineProse],
+          assets: [
+            {
+              name: '/$bunfs/root/profile_check-deadbeef.py.zst',
+              isZst: true,
+              text: 'import sys\nprint("helper script")\n',
+            },
+            {
+              name: '/$bunfs/root/CHANGELOG-deadbeef.md.zst',
+              isZst: true,
+              text: '# Changelog\n\n## 2.1.340\n- fixed\n\n## 2.1.339\n- added\n\n## 2.1.338\n- changed\n',
+            },
+            {
+              name: '/$bunfs/root/SKILL-deadbeef.md.zst',
+              isZst: true,
+              text: '# New Skill\n\nAlways verify outputs before reporting completion.\n',
+            },
+          ],
+        })
+      )
+    );
+
+    const res = promptExtractor(curInvPath, 500, {
+      existingData: { version: '2.1.339', prompts: [] },
+      version: '2.1.340',
+      prevBundlePath: prevInvPath,
+    });
+    expect(res.prompts.some(p => p.pieces[0] === newProse)).toBe(true);
+    expect(res.prompts.some(p => p.pieces[0] === longSingleLineProse)).toBe(
+      true
+    );
+    expect(res.prompts.some(p => p.pieces[0] === umdBundle)).toBe(false);
+    expect(
+      res.prompts.some(p => p.asset?.includes('profile_check-deadbeef.py.zst'))
+    ).toBe(false);
+    expect(
+      res.prompts.some(p => p.asset?.includes('CHANGELOG-deadbeef.md.zst'))
+    ).toBe(false);
+    expect(
+      res.prompts.some(p => p.asset?.includes('SKILL-deadbeef.md.zst'))
+    ).toBe(true);
+  });
 });
