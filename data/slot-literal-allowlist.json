@@ -10,14 +10,11 @@
     "verdict": "catalogue"
   },
   "03df275183cc74d7": {
-    "desc": "Documents the id field returned by TaskList and the tools that consume it, TaskGet and TaskUpdate.",
-    "id": "tool-description-task-list-id-field",
     "label": "TOOL_DESCRIPTION_TASK_LIST_VAR_1",
-    "name": "Tool Description: TaskList — the id field",
     "promptId": "tool-description-task-list",
-    "reason": "documents the id field and the tools that consume it",
+    "reason": "folded directly into tool-description-task-list by Bun AOT in CC 2.1.340; no longer a standalone slot literal",
     "text": "- **id**: Task identifier (use with TaskGet, TaskUpdate)",
-    "verdict": "catalogue"
+    "verdict": "not-a-slot"
   },
   "0407a4d61382b4b3": {
     "verdict": "catalogue",
@@ -1288,10 +1285,8 @@
     "promptId": "tool-result-artifact-publish-source-replacement-char",
     "label": "TOOL_RESULT_ARTIFACT_PUBLISH_SOURCE_REPLACEMENT_CHAR_VAR_1",
     "text": "then preview again.",
-    "verdict": "catalogue",
-    "desc": "Preview arm of Ul(): closes the undecodable / replacement-char source results with the next step when previewing; its publish twin is tool-result-artifact-publish-then-publish-again.",
-    "id": "tool-result-artifact-preview-then-preview-again",
-    "name": "Tool Result: Artifact preview - then preview again"
+    "verdict": "not-a-slot",
+    "reason": "removed from CC 2.1.340 binary"
   },
   "a1921102f24b6b95": {
     "desc": "Labels how much of the first line survived in the partial-load note (`everything after the first N characters of line 1 was cut off`); the constraint is the surrounding sentence.",
@@ -1825,11 +1820,8 @@
     "promptId": "system-reminder-started-new-instead-of-resuming-inactive",
     "label": "SYSTEM_REMINDER_STARTED_NEW_INSTEAD_OF_RESUMING_INACTIVE_VAR_0",
     "text": "by searching or reading that file",
-    "id": "system-reminder-started-new-instead-of-resuming-search-or-read-hint",
-    "name": "System Reminder: Started new instead of resuming search-or-read hint",
-    "desc": "Tells the agent it can recover the inactive session context by searching or reading its transcript file.",
-    "reason": "instruction: how to recover the prior context",
-    "verdict": "catalogue"
+    "reason": "folded directly into system-reminder-started-new-instead-of-resuming-inactive by Bun AOT in CC 2.1.340; no longer a standalone slot literal",
+    "verdict": "not-a-slot"
   },
   "644c5099974d5233": {
     "promptId": "tool-result-artifact-db-batch-committed",
@@ -2018,21 +2010,15 @@
     "promptId": "tool-result-bash-builtin-gh-release-download-no-form",
     "label": "TOOL_RESULT_BASH_BUILTIN_GH_RELEASE_DOWNLOAD_NO_FORM_VAR_0",
     "text": "which are served from another host that this gh does not follow a redirect to",
-    "verdict": "catalogue",
-    "id": "tool-result-bash-builtin-gh-no-form-other-host-reason",
-    "name": "Tool Result: built-in gh — files served from another host",
-    "desc": "Shared reason clause in the built-in gh no-form answers for run and release downloads: the files are served from another host that this gh does not follow a redirect to.",
-    "reason": "states the constraint behind the no-form answer (ce @19271441, used by run download and release download)"
+    "verdict": "not-a-slot",
+    "reason": "folded directly into tool-result-bash-builtin-gh-release-download-no-form by Bun AOT in CC 2.1.340; no longer a standalone slot literal"
   },
   "06a734b892ae4639": {
     "promptId": "tool-result-bash-builtin-gh-search-code-clone-instead",
     "label": "TOOL_RESULT_BASH_BUILTIN_GH_SEARCH_CODE_CLONE_INSTEAD_VAR_0",
     "text": "where this session's GitHub proxy refuses search/",
-    "verdict": "catalogue",
-    "id": "tool-result-bash-builtin-gh-proxy-refuses-search-clause",
-    "name": "Tool Result: built-in gh — proxy refuses search",
-    "desc": "Shared clause in the built-in gh search answers saying this session's GitHub proxy refuses search/ endpoints, so filter a list or search a clone instead.",
-    "reason": "states the constraint behind the search fallbacks (Q @19271718, used by search issues, search prs and search code)"
+    "verdict": "not-a-slot",
+    "reason": "folded directly into tool-result-bash-builtin-gh-search-code-clone-instead by Bun AOT in CC 2.1.340; no longer a standalone slot literal"
   },
   "ca2043798ab05fe2": {
     "promptId": "tool-result-bash-builtin-gh-only-api-command-refusal",
@@ -5480,17 +5466,14 @@
   },
   "9e652c2665ea8e17": {
     "text": "Re-reading pushes out others and re-sends everything, so don't re-read them all.]",
-    "verdict": "catalogue",
+    "verdict": "not-a-slot",
     "promptId": "system-reminder-media-removed-already-seen",
     "promptIds": [
       "system-reminder-media-removed-not-seen",
       "system-reminder-media-removed-maybe-seen"
     ],
     "label": "SYSTEM_REMINDER_MEDIA_REMOVED_ALREADY_SEEN_VAR_1",
-    "id": "system-reminder-media-removed-re-read-warning",
-    "name": "System Reminder: media removed re-read warning",
-    "desc": "Closing line of the [media removed: request limit.] placeholder: re-reading pushes out other images and documents and re-sends everything, so the model should not re-read them all.",
-    "reason": "se @6353580 closes the three media-removed placeholders; tells the model not to re-read all the removed images/documents because re-reading pushes out others and re-sends everything. Trace: text-block [model] sinks"
+    "reason": "folded directly into the three system-reminder-media-removed-* prompts by Bun AOT in CC 2.1.340; no longer a standalone slot literal"
   },
   "dace6840008fe9f1": {
     "text": "CRITICAL: Respond with TEXT ONLY",
@@ -6097,12 +6080,9 @@
   "8d78fff561d1ba72": {
     "promptId": "tool-description-taskcreate",
     "label": "DESCRIPTION_FIELD_GUIDANCE",
-    "verdict": "catalogue",
-    "id": "tool-description-taskcreate-description-field",
-    "name": "Tool Description: TaskCreate description field",
-    "desc": "Field note saying the description states what needs to be done.",
+    "verdict": "not-a-slot",
     "text": "**description**: What needs to be done",
-    "reason": "default arm of r in Js @20793792 documenting a tool parameter; its other arm is catalogued as tool-description-taskcreate-description-optional-field"
+    "reason": "folded directly into tool-description-taskcreate by Bun AOT in CC 2.1.340; no longer a standalone slot literal"
   },
   "95c0643d1e7a1246": {
     "promptId": "skill-code-review-applying-fixes",

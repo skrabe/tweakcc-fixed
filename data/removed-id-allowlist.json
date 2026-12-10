@@ -11495,5 +11495,2810 @@
     "verdict": "archived",
     "version": "2.1.336",
     "why": "Text removed from the 2.1.336 bundle. Override was a copy of 2.1.334 pristine, so nothing unique is lost. Archived to ~/.tweakcc/orphans-removed-for-2.1.336/."
+  },
+  "agent-prompt-askuserquestion-clarify-reformulate": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "agent-prompt-you-should-know-attribution-we-if-ambiguous-tail": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "agent-prompt-you-should-know-calibrate-knowledge-guidance-part-2": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "agent-prompt-you-should-know-calibrate-knowledge-guidance-part-4": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "agent-prompt-you-should-know-do-not-overassume-balance-mid": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "agent-prompt-you-should-know-example-experiment-hard-to-grok-critique-second-piece": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "agent-prompt-you-should-know-example-experiment-hard-to-grok-critique-third-piece": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "agent-prompt-you-should-know-example-heads-up-lead": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "agent-prompt-you-should-know-formatting-no-topic-reply-part-2": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "agent-prompt-you-should-know-offer-learn-more-to-busy-human": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "agent-prompt-you-should-know-rewrite-critique-doesnt-make-sense-tail": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "agent-prompt-you-should-know-rewrite-example-confidence-critique-mid": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "agent-prompt-you-should-know-tag-choice-guidance-part-2": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "agent-prompt-you-should-know-we-pronoun-main-agent-direct": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "agent-prompt-you-should-know-weight-consequence-fundamental-tail": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "agent-prompt-you-should-know-weight-consequence-unengaged-decision": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-api-error-gateway-idp-sign-in-not-accepted": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-api-error-gateway-refused-request": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-api-error-gateway-sign-in-not-accepted": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-api-error-gateway-sign-in-reason-requests-routed-elsewhere": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-appifact-repl-no-artifact-bound": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-appifact-repl-no-artifact-bound-short": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-appifact-sdk-js": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-artifact-broadcast-live-event-to-everyone-currently": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-artifact-listed": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-artifact-new-private-artifact-from-artifact-type": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-artifact-publish-edits-auto-classifier-clause": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-artifact-publish-edits-unreadable-auto-classifier-clause": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-artifact-publish-room-join-auto-classifier-clause": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-artifact-room-presence-treat-as-data": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-artifact-room-send-auto-classifier-input": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-artifact-sources-under": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-auto-mode-classifier-only-host-reasks": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-cloud-session-bundle-notice-connector-downloads-clause": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-memory-sync-store-full": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-organization-sign-in-ended-startup-refused": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-remote-control-restart-with-code-mode-off": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-session-owner-hold-keychain-unreadable-notice": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-settings-model-picker-options-behaves-as-description-part-3": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-settings-model-pricing-description-part-2": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-settings-model-pricing-description-part-9": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-settings-save-refused-connector-downloads-folder": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-settings-values-from-are-ignored": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-steward-gitlab-note-body": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-task-notification-artifact-room-approvals-forgotten-summary": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-task-notification-artifact-room-left-summary": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "data-task-notification-artifact-room-rejoin-will-ask": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "local-command-output-mcp-json-connector-downloads-refused": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "mcp-server-error-plugin-unsafe-reason-other-registry": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "skill-artifact-design-tool-spelling-check": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "skill-claude-api-description": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "skill-keybindings-alt-modifier": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "skill-keybindings-meta-modifier": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "skill-keybindings-shift-modifier": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "skill-keybindings-user-bindings-additive": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "skill-ship-checkout-path-unwritable-character": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "skill-steward-not-put-up-ended-message": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "skill-steward-not-put-up-review-meanwhile": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-add-dir-connector-downloads-not-loaded": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-autofix-pr-pr-number-not-found": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-code-review-prompt-assembly": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-arguments": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-consent-revoke-row": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-default-row-lead": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-dispatch-intro": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-dispatch-table-header": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-export-row-lead": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-export-row-part1": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-export-row-part2": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-hub-description": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-import-row": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-import-row-get-project": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-import-row-lead": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-load-operations": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-load-operations-lead": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-no-arguments": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-none-row": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-operation-argument-prefix": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-prompt-intro": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-status-row": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-status-row-lead": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-sync-login-row": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-design-tools-unavailable": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-effort-level-not-settable-remote": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-loop-runs-until-close-italic-line": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-low-lower-priority-mode-isn-t-available": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-low-priority-budget-exhausted": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-low-priority-off": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-low-priority-taking-break": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-pause-memory-paused-account-memory-not-loaded": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-plan-turned-on-description-not-sent": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-plan-view-needs-newer-runtime": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-plugin-install-commit-unverifiable": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-plugin-install-folder-held-ask-administrator": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-plugin-marketplace-added-meanwhile-retry": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-plugin-tag-pushed-to-origin": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-plugin-update-stays-at-version-newer-may-exist": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-plugin-validate-hooks-module-no-export-named": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-plugin-validate-may-open-pane-dialog-note": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-plugin-validate-owner-repo-filled-in": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-plugin-validate-replace-owner-repo": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-plugin-validate-shader-import-only-from-module": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-plugin-validate-shader-loop-with-for": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-rate-limit-options-low-priority-enabled": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-review-md-why-not-followed-folders": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-steward-git-sha256-repository": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-steward-host-request-lookup-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-steward-top-folder-mismatch": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-steward-watch-blocked-windows": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-terminal-setup-alacritty-backup-failed-output": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-terminal-setup-alacritty-keybinding-already-configured": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-terminal-setup-alacritty-keybinding-installed": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-terminal-setup-gpu-already-off-output": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-terminal-setup-ide-keybinding-backup-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-terminal-setup-ide-keybinding-installed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-terminal-setup-iterm2-clipboard-already-on": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-terminal-setup-iterm2-clipboard-enabled": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-terminal-setup-iterm2-clipboard-update-failed": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-terminal-setup-scroll-sensitivity-already-set": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-terminal-setup-settings-update-warning-output": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-terminal-setup-zed-keymap-backup-failed": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-terminal-setup-zed-keymap-not-a-list": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-terminal-setup-zed-keymap-unreadable": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "slash-command-terminal-setup-zed-keymap-update-failed": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-prompt-artifact-repl-how-to-design-system-printed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-prompt-auto-mode-critique": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-prompt-claude-md-trust-specific-authorization-fragment": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-prompt-commit-body-length-guidance": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-prompt-commit-body-opening-guidance": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-prompt-memory-save-step1": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-prompt-permission-classifier-claude-tag-connector-writes": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-prompt-pr-artifacts-guidance": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-prompt-pr-summary-placeholder": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-prompt-pr-template-guidance": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-prompt-pr-test-plan-guidance": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-prompt-pr-test-plan-placeholder": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-prompt-repl-mode-chrome-exit-new-session-hint": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-prompt-writing-commit-messages-and-pr-descriptions": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-prompt-you-should-know-dismiss-option-goal-fragment": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-appifactrepl-design-canvas-workflow": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-appifactrepl-slides-deck-workflow": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-auto-mode-consent-ask-format": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-connected-apps-load-tools": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-new-design-canvas-parallel-appifactrepl-workflow": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-new-design-canvas-two-step-appifactrepl-workflow": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-new-slides-deck-parallel-appifactrepl-workflow": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-new-slides-deck-two-step-appifactrepl-workflow": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-prefetched-artifact-type-two-steps-url-read": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-prefix-ledger-changed-since-sent": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-prefix-ledger-instructions-updated": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-prefix-ledger-tool-updated": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-prefix-ledger-tool-updated-mcp": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-repl-off-use-other-tools": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-send-to-project-memory-brief-description-cloud": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-staged-files-path-list": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "system-reminder-usage-limit-grace-checkpoint-next-steps-2": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-appifactrepl": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-artifact-cdn-allowlist": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-artifact-check": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-artifact-live-room-guidance": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-artifact-live-room-guidance-app-wording": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-artifact-preview": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-artifact-preview-dynamic": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-artifact-preview-emulator": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-artifact-preview-paragraph": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-artifact-room-no-session-list-tool": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-artifact-room-send": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-artifact-room-send-section": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-artifact-room-status-lists-rooms": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-artifact-separate-preview-verification-tools": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-bash-git-only-commit-prefer-named-files": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-claudedesign": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-claudedesign-capabilities": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-claudedesign-standalone": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-computer-app-key-windows-background-keys": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-computer-app-menu-ellipsis-matching": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-list-apps": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-read-image-safety-setting": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-taskcreate-active-form-leave-out": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-taskcreate-description-for-other-agent": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-taskcreate-description-optional-field": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-taskcreate-keep-subject-short": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-description-taskcreate-subject-short-title": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-app-coordinate-unscaled-ax-space": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-appifactrepl-artifact": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-appifactrepl-code": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-appifactrepl-skill": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-artifact-action-preview": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-artifact-action-preview-clause": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-artifact-file-path-preview": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-artifact-file-path-preview-viewer": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-artifact-preview-file-path": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-artifact-preview-file-path-emulator": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-artifact-preview-themes": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-artifact-preview-widths": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-artifact-room-send-data": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-artifact-room-send-data-2": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-artifact-topic": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-artifact-topic-2": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-bash-image-output-paths": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-design-action-arguments": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-design-action-operation": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-display-attach-image-formats": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-selfhosted-runner-log-path": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-taskcreate-active-form-leave-out": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-taskcreate-description-optional": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-parameter-taskcreate-subject-short": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-permission-artifact-preview-emulator-consent-ask": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-admin-settings-denied-not-auto-mode": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-admin-settings-main-conversation-only": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-admin-settings-not-sent-needs-typed-message": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-admin-settings-not-sent-remote-control": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-artifact-must-be-url-or-id": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-asset-verbs-off": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-caller-went-away": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-duplicate-id": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-line-not-json": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-publish-page-must-be-in-folder": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-publish-sources-must-be-in-folder": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-read-did-not-say-saved-path": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-calls-summary": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-emoji-joiner-or-variation-selector": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-exited-with-code": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-interrupted": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-invisible-character": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-no-pipe": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-non-ascii-space": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-output-dropped": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-plan-mode-ask": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-raw-tab": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-remote-caller-refused": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-script-output-wrapper": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-see-group": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-see-left-out-because-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-see-pictures-are-data": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-skill-from-project": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-skill-no-directory": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-time-limit": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-repl-was-ended-by": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-request-exceeds-line-limit": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-result-exceeds-line-limit": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-skill-ambiguous": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-skill-not-loaded": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-appifact-upload-must-be-in-folder": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-browser": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-capabilities-dual-spelling-fragment": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-captures-in-order": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-console": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-design-system-files-not-on-disk-list-them": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-end-preview-report": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-how-to-use-repl-efficiently": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-html-escaped-copy-not-exact-bytes-clause": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-live-subscription-no-credential": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-looked-at-in-artifact-viewer": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-no-inline-content-steer": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-not-captured": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-note": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-blob-refs-not-loaded": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-browser-did-not-start": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-browser-ignored-host-rules": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-browser-message-too-large": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-capture-caption": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-capture-top-crop": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-checks-could-not-run": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-checks-found-nothing": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-chrome-closed-pipe": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-chrome-did-not-start": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-chrome-not-found": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-chrome-not-found-install-hint": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-chrome-pipe-broke": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-chrome-writable-path": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-consent-ask": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-csp-blocked": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-download-on-load": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-empty-file": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-empty-or-over-size": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-emulator-extra-params": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-file-missing": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-file-path-changed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-file-path-required": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-frame-not-loaded": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-gave-up-before-browser": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-hard-link": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-hard-link-2": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-horizontal-scroll": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-html-only": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-interrupted-waiting-browser": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-js-dialog-on-load": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-js-dialog-on-load-cdp": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-markdown-not-previewable": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-measurement-no-data": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-measurement-too-much-data": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-needs-file-path": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-network-share": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-no-capture": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-no-identity": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-no-identity-validate": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-no-page-loaded": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-no-runtime-capability-unavailable": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-not-compiled": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-not-html": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-not-regular-html": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-origin-stylesheets-fonts-only": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-outside-publish-policy": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-outside-sandbox": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-page-navigated-away": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-page-never-started": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-page-over-publish-limit": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-page-reloaded-during-checks": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-page-script-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-picture-label": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-pictures-not-attached": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-popup-on-load": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-popup-target-outside-directory": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-popup-target-same-artifact": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-read-denied": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-record-unreadable": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-record-unreadable-look": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-referenced-files-not-loaded": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-report-begin-fence": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-report-summary": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-server-start-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-sidecars-not-loaded": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-stopped-waiting-browser": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-svg-label-clipped": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-symlink-needs-ask": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-tab-closed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-takes-only-file-path-widths": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-tell-person-could-not-check": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-theme-only-color": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-theme-renders-identical": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-theme-top-identical": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-then-preview-again": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-title-too-late": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-unexpected-skeleton": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-via-link": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-viewer-files-unexpected": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-preview-wrapper-load-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-publish-mcp-declares-no-servers": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-publish-not-previewed-this-session": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-publish-room-disclosure-permission-check-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-publish-room-join-consent-clause": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-quickstart-design-system-none-saved": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-quickstart-design-system-none-saved-bare": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-quickstart-design-system-saving-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-quickstart-files-permission-rule": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-quickstart-files-read-would-ask": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-quickstart-next-read-then-build": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-quickstart-start-kit-not-served": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-quickstart-start-kit-notice-pending": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-quickstart-start-kit-probe-timeout": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-quickstart-start-kit-read-would-ask": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-quickstart-start-kit-sharing-unchecked": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-quickstart-turn-1-read": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-quickstart-turn-2-check-work": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-quickstart-turn-2-repl-sequence": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-quickstart-two-turns-necessary": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-read-file-path-looks-like-asset-id": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-open-tabs": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-consent-surface-gone": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-cowork-no-consent-surface": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-data-must-be-object": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-data-too-large": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-delivered": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-invalid-topic": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-no-consent-surface": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-not-connected": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-not-delivered-no-reason": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-permission-check-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-plan-mode-denied": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-record-unreadable": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-refused-after-rewrites": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-requires-url": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-target-changed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-topic-required": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-room-send-user-approval-required": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-rooms-joined-as-agent": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-rooms-not-compiled": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-root-relocated-since-approval-2": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-stopped": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-viewer-marks": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-watches-list-rooms-no-row-readable": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-watches-list-rooms-unreadable": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-artifact-what-can-be-clicked-in-it": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-builtin-gh-label-list-example": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-builtin-gh-pr-view-example": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-builtin-gh-release-list-example": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-builtin-gh-release-view-example": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-builtin-gh-repo-view-example": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-linux-sandbox-args-file-unavailable": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-linux-sandbox-args-file-would-still-exceed-limit": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-linux-sandbox-bwrap-arguments-breakdown": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-linux-sandbox-command-too-long-for-shell-arg": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-linux-sandbox-no-unnamed-file": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-linux-sandbox-nul-byte-in-profile-path": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-linux-sandbox-profile-too-long-for-cli": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-linux-sandbox-too-many-bwrap-arguments": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-allow-local-binding-loopback-fixed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-bridge-sockets-create-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-http-bridge-start-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-mxc-cannot-block-clipboard": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-mxc-cannot-block-input-injection": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-mxc-cannot-confine-egress": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-mxc-cannot-enforce-denied-paths": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-mxc-needs-dacl-augmentation": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-mxc-no-host-loopback-allow": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-mxc-option-missing-probe-spawn": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-mxc-policy-compile-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-mxc-probe-result-error": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-mxc-probe-threw": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-mxc-setting-unsupported": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-mxc-tier-not-base-container": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-mxc-tls-terminate-unsupported": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-mxc-use-spawn-sandboxed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-path-unresolved-reason": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-profile-exclusion-may-contain-clause": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-profile-exclusion-read-grant-lead": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-profile-exclusion-read-grant-tail": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-profile-exclusion-ungranted-clause": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-profile-exclusion-write-grant-kept-clause": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-profile-exclusion-write-grant-kept-clause-tail": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-profile-grant-outdated": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-runtime-no-spawn-sandboxed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-socks-bridge-start-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-srt-win-acl-stamp-exited-lead": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-srt-win-acl-stamp-failed": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-srt-win-acl-stamp-partial": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-srt-win-outdated": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-srt-win-path-missing": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-wfp-fence-direct-outbound-unanswered": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-wfp-fence-inactive": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-wfp-fence-inactive-uac-tail": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-wfp-fence-not-blocked-detail": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-wfp-loopback-mismatch-default-hint": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-wfp-loopback-mismatch-lead": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-wfp-loopback-mismatch-package-command": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-wfp-verify-bind-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-wfp-verify-exit-status": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-wfp-verify-inconclusive": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-wfp-verify-inconclusive-detail": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-wfp-verify-lead": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-wfp-verify-plain-attempt-not-blocked": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-wfp-verify-unparseable": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-wfp-verify-unparseable-output": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-windows-per-exec-fs-allow-unsupported": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-windows-per-exec-set-at-session-level": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-windows-srt-win-exec-denies-only": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-sandbox-windows-user-sid-missing": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-view-images-background-command-note": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-view-images-list-too-long-note": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-view-images-not-shown-note": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-view-images-only-first-viewed-note": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-bash-view-images-permission-check-failed-note": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-claude-design-catalog-unchanged-note": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-claude-design-truncated": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-claudedesign-enum-validation": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-claudedesign-needs-login-non-interactive": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-claudedesign-needs-scopes": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-claudedesign-needs-scopes-non-interactive": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-claudedesign-no-credential-run-login": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-claudedesign-project-identity-unverified-deny": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-claudedesign-project-scope-no-writes": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-claudedesign-token-refresh-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-cloud-sessions-browser-sign-in-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-cloud-sessions-browser-sign-in-timed-out": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-cloud-sessions-credential-save-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-cloud-sessions-scope-not-granted": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-cloud-sessions-sign-in-cancelled": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-cloud-sessions-sign-in-missing-refresh-token": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-cloud-sessions-sign-in-no-account": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-cloud-sessions-sign-in-no-organization": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-cloud-sessions-sign-in-wrong-account": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-cloud-sessions-sign-in-wrong-organization": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-computer-use-save-panel-name-is-path": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-computer-use-save-panel-protected-name-what-lead": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-deferred-tool-unavailable-call-dropped-join": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-arg-not-scalar": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-arg-unrecognized": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-array-item-not-object": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-auth-401-ccr-host": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-auth-401-login-expired": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-auth-401-no-refresh": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-auth-401-oauth-env": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-auth-401-remote-session": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-auth-401-retried": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-backstop-safety-trip": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-base-url-not-first-party": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-batch-too-large-for-approval": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-copy-files-tokenless-backstop": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-copy-files-tokenless-denied": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-credential-expired-login-hint": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-credential-expired-noninteractive": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-disabled-traffic": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-discovery-http-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-excess-whitespace-around-value": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-field-not-string": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-field-too-long": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-finalize-plan-project-id-required": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-finalize-plan-scope-project-unsupported": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-grant-check-unavailable": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-grant-mint-bearer-refused": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-grant-mint-refused-404": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-grant-not-shown-permission-mode": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-grant-not-shown-plan-mode": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-grant-record-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-grant-unavailable-noninteractive": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-grant-unavailable-subagent-hook": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-http-failed": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-initialize-http-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-missing-required-field": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-must-be-array": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-must-be-boolean": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-must-be-nonnegative-integer": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-must-be-string": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-must-be-uuid": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-no-target-paths": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-op-unrecognized": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-op-write-unvalidatable": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-policy-unavailable": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-project-grant-ineligible": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-project-grant-ineligible-op": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-project-grant-no-prompt": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-project-grant-non-interactive": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-project-grant-not-shown": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-project-write-grant-approval": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-reserved-paths-per-batch-approval": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-shared-handshake-cancelled": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-sse-unsupported": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-too-long-bytes-capped-at": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-too-long-bytes-capped-at-4096": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-design-wrong-provider": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-gateway-sign-in-not-signed-in": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-gateway-sign-in-renew-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-hook-or-read": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-image-decoding-off-safety-note": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-mcp-connector-upload-session-cannot-send": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-mcp-screenshot-save-dir-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-operation-catalog-unchanged": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-permission-ask-symlink-landing": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-permission-block-reads-outside-sandbox-not-yet-fenced": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-permission-block-reads-outside-settings-save-failed": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-permission-outside-read-declined": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-permission-outside-read-declined-with-feedback": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-plugin-api-refused-until-session-starts": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-plugin-socketpath-refused-no-unix-socket-transport-build": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-plugin-ui-invalidate-event-list-tail-offer": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-plugin-ui-invalidate-event-list-tail-title-verbs": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-read-image-invalid-magic-bytes-you-can": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-remote-host-sandbox-it-hides-clause": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-remote-tool-attached-files-still-copying": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-render-preview-image-omitted": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-repl-script-lost-before-start": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-send-message-local-session-identity-notes": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-send-message-remote-session-identity-notes": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-send-to-project-closing-instruction": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-sendfile-send-files-approval-prompt": {
+    "verdict": "archived",
+    "bucket": "no-probe-surface",
+    "why": "Removed or folded in CC 2.1.340 Bun AOT binary; archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-served-directory-not-real-path": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-taskcreate-blank-subject": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-turn-end-button-label-code-or-link-start": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-unknown-claude-design-operation": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
+  },
+  "tool-result-websearch-results-left-out-by-domain-filter": {
+    "verdict": "archived",
+    "bucket": "gone",
+    "why": "Removed from CC 2.1.340 Bun AOT binary (absent from StringConstants and .zst assets); archived to ~/.tweakcc/orphans-removed-for-2.1.340/."
   }
 }

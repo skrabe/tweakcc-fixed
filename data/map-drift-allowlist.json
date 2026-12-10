@@ -80,5 +80,8 @@
     "data-artifact-ask-first-intake-form-instructions": "Same slots and variables; the generic slot names are replaced by the descriptive names from the upstream map, each checked against the binary. Overrides were renamed to match.",
     "tool-description-readfile": "Same slots and variables; the generic slot names are replaced by the descriptive names from the upstream map, each checked against the binary. Overrides were renamed to match.",
     "agent-prompt-claude-code-guide": "Same slots and variables; the generic slot names are replaced by the descriptive names from the upstream map, each checked against the binary. Overrides were renamed to match."
+  },
+  "2.1.336->2.1.340": {
+    "system-reminder-steward-unreadable-gitattributes-merge-refusal": "Upstream 2.1.337 map renamed slot 1 from DISABLE_GIT_HOOKS_ARGUMENT to DISABLE_GIT_HOOKS_ARGUMENT_FN on an unchanged shape, matching the existing LCC override."
   }
 }
