@@ -42,7 +42,10 @@ import {
   isGraphPatchedByTweakcc,
   parseAotGraphFromSection,
 } from './bunGraph';
-import { buildAnthropicProxyRedirectPatch } from './codePatches';
+import {
+  buildAnthropicProxyRedirectPatch,
+  buildSummarizeFromHerePatch,
+} from './codePatches';
 import {
   findSafeLiteralStringConstant,
   hasStringConstantContaining,
@@ -59,6 +62,7 @@ import {
   type DataTablePatchResult,
 } from './dataTable';
 import {
+  AOT_ARCHITECTURE,
   AOT_IMAGE_FLAG,
   AOT_IMAGE_FORM,
   AotImageView,
@@ -579,6 +583,59 @@ export const applyAotCustomization = async (
     }
   }
 
+  if (want('fix-summarize-from-here', misc?.fixSummarizeFromHere !== false)) {
+    const arch = view.header.architecture;
+    if (arch !== AOT_ARCHITECTURE.ARM64 && arch !== AOT_ARCHITECTURE.X86_64) {
+      recordPatch(
+        'fix-summarize-from-here',
+        true,
+        'unsupported',
+        `unsupported AOT architecture (${arch})`
+      );
+    } else {
+      try {
+        const patch = buildSummarizeFromHerePatch(view);
+        for (const cp of patch.codePatches) codePatches.push(cp);
+        recordPatch(
+          'fix-summarize-from-here',
+          true,
+          'applied',
+          `AOT branch patch (func#${patch.functionIndex})`
+        );
+      } catch (err) {
+        recordPatch(
+          'fix-summarize-from-here',
+          true,
+          'failed',
+          err instanceof Error ? err.message : String(err)
+        );
+      }
+    }
+  }
+
+  const fixRewindSummaryHeaderWanted = want(
+    'fix-rewind-summary-header',
+    misc?.fixSummarizeFromHere !== false
+  );
+  let fixRewindSummaryHeaderEnabled = false;
+  if (fixRewindSummaryHeaderWanted) {
+    if (
+      hasStringConstantContaining(
+        view,
+        'This session is being continued from a previous conversation that ran out of context'
+      )
+    ) {
+      fixRewindSummaryHeaderEnabled = true;
+    } else {
+      recordPatch(
+        'fix-rewind-summary-header',
+        true,
+        'failed',
+        'compaction header phrase not found in AOT image'
+      );
+    }
+  }
+
   const apiTransformRequested = {
     noGlobalCacheScope: want(
       'no-global-cache-scope',
@@ -604,6 +661,7 @@ export const applyAotCustomization = async (
       'compaction-high-effort',
       !!misc?.compactionHighEffort
     ),
+    fixRewindSummaryHeader: fixRewindSummaryHeaderEnabled,
     maxEffortDefault: maxEffortRequested && !maxEffortAppliedInDataTable,
     disableAgentSummaries: want(
       'disable-agent-summaries',
@@ -735,6 +793,11 @@ export const applyAotCustomization = async (
     'high effort on compaction'
   );
   recordProxyPatch(
+    'fix-rewind-summary-header',
+    apiTransformRequested.fixRewindSummaryHeader,
+    'direction-aware rewind summary note'
+  );
+  recordProxyPatch(
     'max-effort-default',
     apiTransformRequested.maxEffortDefault,
     'default effort max'
@@ -851,9 +914,6 @@ export const applyAotCustomization = async (
       case 'clear-screen':
       case 'plan-exit-command':
         return true;
-      case 'fix-summarize-from-here':
-      case 'fix-rewind-summary-header':
-        return misc?.fixSummarizeFromHere !== false;
       case 'model-customizations':
       case 'show-more-items-in-select-menus':
         return misc?.enableModelCustomizations ?? true;
@@ -1018,17 +1078,41 @@ export const applyAotCustomization = async (
     );
   }
 
-  const compactionNeedles = apiTransformRequested.compactionHighEffort
-    ? (
-        await Promise.all([
+  const [
+    convSummaryNeedle,
+    recentSummaryNeedle,
+    partialCompactNeedle,
+    convSummarizerNeedle,
+  ] =
+    apiTransformRequested.compactionHighEffort ||
+    apiTransformRequested.fixRewindSummaryHeader
+      ? await Promise.all([
           readPromptFirstLineNeedle('agent-prompt-conversation-summarization'),
           readPromptFirstLineNeedle(
             'agent-prompt-recent-message-summarization'
           ),
+          readPromptFirstLineNeedle(
+            'system-prompt-partial-compaction-instructions'
+          ),
           readPromptFirstLineNeedle('system-prompt-conversation-summarizer'),
         ])
-      ).filter((n): n is string => n !== null)
+      : [null, null, null, null];
+
+  const compactionNeedles = apiTransformRequested.compactionHighEffort
+    ? [
+        convSummaryNeedle,
+        recentSummaryNeedle,
+        partialCompactNeedle,
+        convSummarizerNeedle,
+      ].filter((n): n is string => n !== null)
     : [];
+
+  const fixRewindSummaryHeaderConfig = {
+    enabled: apiTransformRequested.fixRewindSummaryHeader,
+    fromNeedles: recentSummaryNeedle ? [recentSummaryNeedle] : [],
+    upToNeedles: partialCompactNeedle ? [partialCompactNeedle] : [],
+    fullCompactionNeedles: convSummaryNeedle ? [convSummaryNeedle] : [],
+  };
 
   let subagentNeedles: {
     planNeedles?: string[];
@@ -1066,6 +1150,7 @@ export const applyAotCustomization = async (
       outputStyleTurnReminder: apiTransformRequested.outputStyleTurnReminder,
       compactionHighEffort: apiTransformRequested.compactionHighEffort,
       compactionNeedles,
+      fixRewindSummaryHeader: fixRewindSummaryHeaderConfig,
       maxEffortDefault: apiTransformRequested.maxEffortDefault,
       disableAgentSummaries: apiTransformRequested.disableAgentSummaries,
       autoModeClassifierModel: apiTransformRequested.autoModeClassifierModel,

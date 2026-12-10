@@ -31,12 +31,34 @@ export interface ProxyRedirectPatch {
   movkOffset: number;
 }
 
+export interface SummarizeFromHerePatch {
+  codePatches: Array<{ offset: number; data: Buffer }>;
+  branchOffsets: [number, number];
+  functionIndex: number;
+}
+
+const ARM64_NOP = Buffer.from([0x1f, 0x20, 0x03, 0xd5]);
+const UP_TO_QWORD = Buffer.from('up_to\0\0\0', 'latin1');
+
 const findUniqueStringConstantCid = (
   view: AotImageView,
   target: string
 ): number | null => {
   const hits = view.getStringConstantsByText().get(target);
   return hits && hits.length === 1 ? hits[0] : null;
+};
+
+const findIdentifierSid = (
+  view: AotImageView,
+  target: string
+): number | null => {
+  const limit = view.header.numbers.endOfIdentifiers;
+  for (let sid = 1; sid < limit; sid++) {
+    if (view.decodeStringHeader(sid) === target) {
+      return sid;
+    }
+  }
+  return null;
 };
 
 const scanArm64MovzMovkInRange = (
@@ -376,5 +398,897 @@ export const buildAnthropicProxyRedirectPatch = (
     webhookCid,
     proxyEnvKey,
     proxyEnvCid
+  );
+};
+
+interface Arm64StackAccess {
+  kind: 'load' | 'store';
+  baseReg: number;
+  offset: number;
+  rt: number;
+  byteWidth: 1 | 4;
+}
+
+const decodeArm64StackAccess = (ins: number): Arm64StackAccess | null => {
+  const unscaledOp = (ins & 0xffe00c00) >>> 0;
+  if (
+    unscaledOp === 0xb8000000 ||
+    unscaledOp === 0xb8400000 ||
+    unscaledOp === 0x38000000 ||
+    unscaledOp === 0x38400000
+  ) {
+    const baseReg = (ins >>> 5) & 31;
+    if (baseReg !== 31 && baseReg !== 29) return null;
+    const imm9 = (ins >>> 12) & 0x1ff;
+    const offset = imm9 >= 256 ? imm9 - 512 : imm9;
+    return {
+      kind: (unscaledOp & 0x00400000) !== 0 ? 'load' : 'store',
+      baseReg,
+      offset,
+      rt: ins & 31,
+      byteWidth: (unscaledOp & 0x80000000) !== 0 ? 4 : 1,
+    };
+  }
+
+  const scaledOp = (ins & 0xffc00000) >>> 0;
+  if (
+    scaledOp === 0xb9000000 ||
+    scaledOp === 0xb9400000 ||
+    scaledOp === 0x39000000 ||
+    scaledOp === 0x39400000
+  ) {
+    const baseReg = (ins >>> 5) & 31;
+    if (baseReg !== 31 && baseReg !== 29) return null;
+    const byteWidth: 1 | 4 = (scaledOp & 0x80000000) !== 0 ? 4 : 1;
+    const uimm12 = (ins >>> 10) & 0xfff;
+    return {
+      kind: (scaledOp & 0x00400000) !== 0 ? 'load' : 'store',
+      baseReg,
+      offset: uimm12 * byteWidth,
+      rt: ins & 31,
+      byteWidth,
+    };
+  }
+
+  return null;
+};
+
+const isArm64UnconditionalForwardBranch = (ins: number): boolean => {
+  if ((ins & 0xfc000000) >>> 0 !== 0x14000000) return false;
+  const imm26 = ins & 0x03ffffff;
+  const simm26 = imm26 >= 0x02000000 ? imm26 - 0x04000000 : imm26;
+  return simm26 > 0;
+};
+
+const scanArm64Uint32LoadOffsets = (
+  code: Buffer,
+  startOff: number,
+  endOff: number,
+  wantedValue: number
+): number[] => {
+  const offsets = new Set<number>();
+  for (const site of scanArm64MovzMovkInRange(
+    code,
+    startOff,
+    endOff,
+    new Set([wantedValue])
+  )) {
+    offsets.add(site.movzByteOffset);
+  }
+  if (wantedValue <= 0xffff) {
+    for (let pc = startOff; pc + 4 <= endOff; pc += 4) {
+      const ins = code.readUInt32LE(pc);
+      if ((ins & 0x7fe00000) >>> 0 !== 0x52800000) continue;
+      if (((ins >>> 5) & 0xffff) !== wantedValue) continue;
+      const rd = ins & 31;
+      const is64Bit = (ins & 0x80000000) !== 0;
+      let hasMovk = false;
+      for (
+        let next = pc + 4;
+        next + 4 <= Math.min(endOff, pc + 20);
+        next += 4
+      ) {
+        const nextIns = code.readUInt32LE(next);
+        if (
+          (nextIns & 0x7f800000) >>> 0 === 0x72800000 &&
+          (nextIns & 31) === rd &&
+          ((nextIns & 0x80000000) !== 0) === is64Bit
+        ) {
+          hasMovk = true;
+          break;
+        }
+      }
+      if (!hasMovk) offsets.add(pc);
+    }
+  }
+  return Array.from(offsets).sort((a, b) => a - b);
+};
+
+const findArm64InlineUpToSites = (
+  code: Buffer
+): Array<{ startPc: number; endPc: number }> => {
+  const sites: Array<{ startPc: number; endPc: number }> = [];
+  for (let pc = 0; pc + 12 <= code.length; pc += 4) {
+    const i0 = code.readUInt32LE(pc);
+    if ((i0 & 0xffe00000) >>> 0 !== 0xd2800000) continue;
+    if (((i0 >>> 5) & 0xffff) !== 0x7075) continue;
+    const rd = i0 & 31;
+    let foundMid = false;
+    const limit = Math.min(code.length, pc + 24);
+    for (let next = pc + 4; next + 4 <= limit; next += 4) {
+      const ins = code.readUInt32LE(next);
+      if ((ins & 31) !== rd) continue;
+      if (
+        !foundMid &&
+        (ins & 0xffe00000) >>> 0 === 0xf2a00000 &&
+        ((ins >>> 5) & 0xffff) === 0x745f
+      ) {
+        foundMid = true;
+      } else if (
+        foundMid &&
+        (ins & 0xffe00000) >>> 0 === 0xf2c00000 &&
+        ((ins >>> 5) & 0xffff) === 0x006f
+      ) {
+        sites.push({ startPc: pc, endPc: next + 4 });
+        break;
+      }
+    }
+  }
+  return sites;
+};
+
+const isArm64BoolImmAssign = (ins: number): number | null => {
+  if ((ins & 0xffe00000) >>> 0 === 0x52800000 && ((ins >>> 5) & 0xffff) <= 1) {
+    return ins & 31;
+  }
+  if ((ins & 0xffffffe0) >>> 0 === 0x320003e0) {
+    return ins & 31;
+  }
+  return null;
+};
+
+const findArm64UpToSpillSlot = (
+  code: Buffer,
+  upEndPc: number,
+  compactStartPc: number
+): Arm64StackAccess | null => {
+  const blLimit = Math.min(compactStartPc, upEndPc + 24);
+  let blPc = -1;
+  for (let pc = upEndPc; pc + 4 <= blLimit; pc += 4) {
+    if ((code.readUInt32LE(pc) & 0xfc000000) >>> 0 === 0x94000000) {
+      blPc = pc;
+      break;
+    }
+  }
+  if (blPc < 0) return null;
+
+  const searchLimit = Math.min(compactStartPc, blPc + 64);
+  let boolReg = -1;
+  let afterBoolPc = -1;
+
+  for (let pc = blPc + 4; pc + 4 <= searchLimit; pc += 4) {
+    const ins = code.readUInt32LE(pc);
+    if ((ins & 0xffe0fc00) >>> 0 === 0x1a9f07e0) {
+      boolReg = ins & 31;
+      afterBoolPc = pc + 4;
+      break;
+    }
+    if ((ins & 0xff00001e) >>> 0 === 0x54000000) {
+      const diamondEnd = Math.min(searchLimit, pc + 28);
+      for (let q = pc + 4; q + 4 <= diamondEnd; q += 4) {
+        const assigned = isArm64BoolImmAssign(code.readUInt32LE(q));
+        if (assigned !== null) {
+          if (boolReg === -1 || boolReg === assigned) {
+            boolReg = assigned;
+            afterBoolPc = q + 4;
+          }
+        }
+      }
+      if (boolReg !== -1) break;
+    }
+  }
+
+  if (boolReg < 0 || afterBoolPc < 0) return null;
+
+  const storeLimit = Math.min(compactStartPc, afterBoolPc + 16);
+  for (let pc = afterBoolPc; pc + 4 <= storeLimit; pc += 4) {
+    const acc = decodeArm64StackAccess(code.readUInt32LE(pc));
+    if (acc && acc.kind === 'store' && acc.rt === boolReg) {
+      return acc;
+    }
+  }
+  return null;
+};
+
+const buildArm64SummarizeFromHere = (
+  view: AotImageView,
+  compactStartCid: number,
+  failedCid: number,
+  noSummaryCid: number,
+  forkSid: number
+): SummarizeFromHerePatch => {
+  const code = view.codeBytes();
+  const upSites = findArm64InlineUpToSites(code);
+
+  const candidates: Array<{
+    upStartPc: number;
+    upEndPc: number;
+    compactStartPc: number;
+    failedPc: number;
+    noSummaryPc: number;
+  }> = [];
+
+  for (const site of upSites) {
+    const winEnd = Math.min(code.length, site.startPc + 12288);
+    const startHits = scanArm64Uint32LoadOffsets(
+      code,
+      site.endPc,
+      winEnd,
+      compactStartCid
+    );
+    if (startHits.length === 0) continue;
+    const compactStartPc = startHits[0];
+
+    const failedHits = scanArm64Uint32LoadOffsets(
+      code,
+      compactStartPc + 4,
+      winEnd,
+      failedCid
+    );
+    if (failedHits.length === 0) continue;
+    const failedPc = failedHits[0];
+
+    const noSumHits = scanArm64Uint32LoadOffsets(
+      code,
+      failedPc + 4,
+      winEnd,
+      noSummaryCid
+    );
+    if (noSumHits.length === 0) continue;
+
+    candidates.push({
+      upStartPc: site.startPc,
+      upEndPc: site.endPc,
+      compactStartPc,
+      failedPc,
+      noSummaryPc: noSumHits[0],
+    });
+  }
+
+  if (candidates.length !== 1) {
+    throw new Error(
+      `Expected exactly 1 ARM64 partialCompactConversation site, found ${candidates.length}`
+    );
+  }
+
+  const target = candidates[0];
+  const spillSlot = findArm64UpToSpillSlot(
+    code,
+    target.upEndPc,
+    target.compactStartPc
+  );
+  if (!spillSlot) {
+    throw new Error(
+      'Could not trace ARM64 "up_to" comparison result to an isUpTo stack spill'
+    );
+  }
+
+  const branches: Array<{ cbzPc: number; targetPc: number }> = [];
+  for (let pc = target.compactStartPc; pc + 8 <= target.failedPc; pc += 4) {
+    const acc = decodeArm64StackAccess(code.readUInt32LE(pc));
+    if (
+      !acc ||
+      acc.kind !== 'load' ||
+      acc.baseReg !== spillSlot.baseReg ||
+      acc.offset !== spillSlot.offset ||
+      acc.byteWidth !== spillSlot.byteWidth
+    ) {
+      continue;
+    }
+    const cbzPc = pc + 4;
+    const cbzIns = code.readUInt32LE(cbzPc);
+    const cbzOp = (cbzIns & 0x7f000000) >>> 0;
+    if (cbzOp !== 0x34000000 || (cbzIns & 31) !== acc.rt) continue;
+    const imm19 = (cbzIns >>> 5) & 0x7ffff;
+    const simm19 = imm19 >= 0x40000 ? imm19 - 0x80000 : imm19;
+    const targetPc = cbzPc + simm19 * 4;
+    if (targetPc > cbzPc + 4 && targetPc <= target.failedPc) {
+      branches.push({ cbzPc, targetPc });
+    }
+  }
+
+  if (branches.length !== 2) {
+    throw new Error(
+      `Expected exactly 2 ARM64 isUpTo cbz branches between compact_start and tengu_partial_compact_failed, found ${branches.length}`
+    );
+  }
+
+  const [b1, b2] = branches;
+  const upFn = view.findFunctionContaining(target.upStartPc);
+  const startFn = view.findFunctionContaining(target.compactStartPc);
+  const b1Fn = view.findFunctionContaining(b1.cbzPc);
+  const b2Fn = view.findFunctionContaining(b2.cbzPc);
+  const failedFn = view.findFunctionContaining(target.failedPc);
+  const noSumFn = view.findFunctionContaining(target.noSummaryPc);
+  if (
+    b1Fn !== b2Fn ||
+    upFn > startFn ||
+    startFn > b1Fn ||
+    b2Fn > failedFn ||
+    failedFn > noSumFn ||
+    noSumFn - upFn > 6
+  ) {
+    throw new Error(
+      `ARM64 summarize-from-here anchors span unexpected functions (${upFn},${startFn},${b1Fn},${b2Fn},${failedFn},${noSumFn})`
+    );
+  }
+
+  const b1Span = b1.targetPc - b1.cbzPc;
+  if (
+    b1Span < 8 ||
+    b1Span > 48 ||
+    !isArm64UnconditionalForwardBranch(code.readUInt32LE(b1.targetPc - 4))
+  ) {
+    throw new Error(
+      `Unexpected ARM64 first summarize-from-here branch shape (span=${b1Span})`
+    );
+  }
+
+  if (
+    !isArm64UnconditionalForwardBranch(code.readUInt32LE(b2.targetPc - 4)) ||
+    scanArm64Uint32LoadOffsets(code, b2.cbzPc + 4, b2.targetPc, forkSid)
+      .length === 0
+  ) {
+    throw new Error(
+      'ARM64 second summarize-from-here branch did not reference forkContextMessages'
+    );
+  }
+
+  return {
+    codePatches: [
+      { offset: b1.cbzPc, data: Buffer.from(ARM64_NOP) },
+      { offset: b2.cbzPc, data: Buffer.from(ARM64_NOP) },
+    ],
+    branchOffsets: [b1.cbzPc, b2.cbzPc],
+    functionIndex: b1Fn,
+  };
+};
+
+interface X86StackSlot {
+  base: 'rbp' | 'rsp';
+  disp: number;
+}
+
+type X86StackMovResult =
+  | { kind: 'match'; slot: X86StackSlot; reg: number; endPc: number }
+  | { kind: 'rex-other'; endPc: number };
+
+const decodeX86StackMov = (
+  code: Buffer,
+  pc: number,
+  end: number,
+  expectedOpcode: 0x89 | 0x8b
+): X86StackMovResult | null => {
+  if (pc + 3 > end) return null;
+  let opPc = pc;
+  let regHi = 0;
+  let nonStackRex = false;
+  const maybeRex = code[pc];
+  if (maybeRex >= 0x40 && maybeRex <= 0x4f) {
+    const isPrevRspDisp8 =
+      pc >= 3 && code[pc - 1] === 0x24 && (code[pc - 2] & 0xc7) === 0x44;
+    if (!isPrevRspDisp8) {
+      nonStackRex = (maybeRex & 0x0b) !== 0;
+      regHi = (maybeRex & 0x04) !== 0 ? 8 : 0;
+      opPc = pc + 1;
+    }
+  }
+  if (opPc + 3 > end || code[opPc] !== expectedOpcode) return null;
+  const modrm = code[opPc + 1];
+  const mod = (modrm >>> 6) & 3;
+  const rm = modrm & 7;
+  const reg = ((modrm >>> 3) & 7) | regHi;
+
+  if (rm === 5 && mod === 1) {
+    const endPc = opPc + 3;
+    if (nonStackRex) return { kind: 'rex-other', endPc };
+    return {
+      kind: 'match',
+      slot: { base: 'rbp', disp: code.readInt8(opPc + 2) },
+      reg,
+      endPc,
+    };
+  }
+  if (rm === 5 && mod === 2 && opPc + 6 <= end) {
+    const endPc = opPc + 6;
+    if (nonStackRex) return { kind: 'rex-other', endPc };
+    return {
+      kind: 'match',
+      slot: { base: 'rbp', disp: code.readInt32LE(opPc + 2) },
+      reg,
+      endPc,
+    };
+  }
+  if (rm === 4 && opPc + 4 <= end && code[opPc + 2] === 0x24) {
+    if (mod === 1) {
+      const endPc = opPc + 4;
+      if (nonStackRex) return { kind: 'rex-other', endPc };
+      return {
+        kind: 'match',
+        slot: { base: 'rsp', disp: code.readInt8(opPc + 3) },
+        reg,
+        endPc,
+      };
+    }
+    if (mod === 2 && opPc + 7 <= end) {
+      const endPc = opPc + 7;
+      if (nonStackRex) return { kind: 'rex-other', endPc };
+      return {
+        kind: 'match',
+        slot: { base: 'rsp', disp: code.readInt32LE(opPc + 3) },
+        reg,
+        endPc,
+      };
+    }
+  }
+  return null;
+};
+
+const hasX86MovImm32 = (
+  code: Buffer,
+  startOff: number,
+  endOff: number,
+  wantedValue: number
+): boolean => {
+  const needle = Buffer.allocUnsafe(4);
+  needle.writeUInt32LE(wantedValue >>> 0, 0);
+  let pos = code.indexOf(needle, Math.max(startOff + 1, 1));
+  while (pos >= 0 && pos + 4 <= endOff) {
+    const op = code[pos - 1];
+    if (op >= 0xb8 && op <= 0xbf) {
+      const prev = pos >= 2 ? code[pos - 2] : 0;
+      const isRexW = prev >= 0x48 && prev <= 0x4f;
+      if (!isRexW) return true;
+    }
+    pos = code.indexOf(needle, pos + 1);
+  }
+  return false;
+};
+
+const findX86UpToSpillSlot = (
+  code: Buffer,
+  upEndPc: number,
+  compactStartPc: number,
+  stubLimit: number
+): X86StackSlot | null => {
+  const callLimit = Math.min(compactStartPc - 5, upEndPc + 16);
+  let afterCall = -1;
+  for (let pc = upEndPc; pc <= callLimit; pc++) {
+    if (code[pc] !== 0xe8) continue;
+    const target = pc + 5 + code.readInt32LE(pc + 1);
+    if (target >= 0 && target < stubLimit) {
+      afterCall = pc + 5;
+      break;
+    }
+  }
+  if (afterCall < 0) return null;
+
+  const condLimit = Math.min(compactStartPc, afterCall + 8);
+  let condEnd = -1;
+  const boolRegs = new Set<number>();
+  for (let pc = afterCall; pc + 2 <= condLimit; pc++) {
+    const b0 = code[pc];
+    const b1 = code[pc + 1];
+    if (b0 === 0x74 || b0 === 0x75) {
+      condEnd = pc + 2;
+      break;
+    }
+    if (b0 === 0x0f && (b1 === 0x84 || b1 === 0x85) && pc + 6 <= condLimit) {
+      condEnd = pc + 6;
+      break;
+    }
+    if (b0 === 0x0f && (b1 === 0x94 || b1 === 0x95) && pc + 3 <= condLimit) {
+      boolRegs.add(code[pc + 2] & 7);
+      condEnd = pc + 3;
+      break;
+    }
+  }
+  if (condEnd < 0) return null;
+
+  const spillLimit = Math.min(compactStartPc, condEnd + 48);
+  for (let pc = condEnd; pc < spillLimit; pc++) {
+    const mov = decodeX86StackMov(code, pc, spillLimit, 0x89);
+    if (mov) {
+      if (mov.kind === 'match' && boolRegs.has(mov.reg)) {
+        return mov.slot;
+      }
+      pc = mov.endPc - 1;
+      continue;
+    }
+    if (
+      pc + 2 <= spillLimit &&
+      code[pc] === 0x31 &&
+      (code[pc + 1] & 0xc0) === 0xc0 &&
+      ((code[pc + 1] >>> 3) & 7) === (code[pc + 1] & 7)
+    ) {
+      boolRegs.add(code[pc + 1] & 7);
+      pc += 1;
+      continue;
+    }
+    if (
+      pc + 3 <= spillLimit &&
+      code[pc] === 0x45 &&
+      code[pc + 1] === 0x31 &&
+      (code[pc + 2] & 0xc0) === 0xc0 &&
+      ((code[pc + 2] >>> 3) & 7) === (code[pc + 2] & 7)
+    ) {
+      boolRegs.add((code[pc + 2] & 7) + 8);
+      pc += 2;
+      continue;
+    }
+    if (
+      pc + 5 <= spillLimit &&
+      code[pc] >= 0xb8 &&
+      code[pc] <= 0xbf &&
+      code.readUInt32LE(pc + 1) <= 1
+    ) {
+      boolRegs.add(code[pc] - 0xb8);
+      pc += 4;
+      continue;
+    }
+    if (
+      pc + 6 <= spillLimit &&
+      code[pc] === 0x41 &&
+      code[pc + 1] >= 0xb8 &&
+      code[pc + 1] <= 0xbf &&
+      code.readUInt32LE(pc + 2) <= 1
+    ) {
+      boolRegs.add(code[pc + 1] - 0xb8 + 8);
+      pc += 5;
+      continue;
+    }
+    if (
+      pc + 4 <= spillLimit &&
+      (code[pc] === 0x41 || code[pc] === 0x45) &&
+      code[pc + 1] === 0x8d &&
+      (code[pc + 2] & 0xc0) === 0x40 &&
+      code[pc + 3] === 1
+    ) {
+      boolRegs.add(((code[pc + 2] >>> 3) & 7) | (code[pc] === 0x45 ? 8 : 0));
+      pc += 3;
+      continue;
+    }
+  }
+  return null;
+};
+
+const matchX86TestSelfAndJe = (
+  code: Buffer,
+  pc: number,
+  end: number,
+  reg: number
+): { jePc: number; jeLen: number; targetPc: number } | null => {
+  let afterTest: number;
+  if (reg < 8) {
+    if (pc + 2 > end) return null;
+    const expectedModrm = 0xc0 | (reg << 3) | reg;
+    if (code[pc] !== 0x85 || code[pc + 1] !== expectedModrm) return null;
+    afterTest = pc + 2;
+  } else {
+    if (pc + 3 > end) return null;
+    const r = reg - 8;
+    const expectedModrm = 0xc0 | (r << 3) | r;
+    if (
+      code[pc] !== 0x45 ||
+      code[pc + 1] !== 0x85 ||
+      code[pc + 2] !== expectedModrm
+    ) {
+      return null;
+    }
+    afterTest = pc + 3;
+  }
+
+  if (afterTest + 2 <= end && code[afterTest] === 0x74) {
+    const rel8 = code.readInt8(afterTest + 1);
+    if (rel8 > 0) {
+      return { jePc: afterTest, jeLen: 2, targetPc: afterTest + 2 + rel8 };
+    }
+  }
+  if (
+    afterTest + 6 <= end &&
+    code[afterTest] === 0x0f &&
+    code[afterTest + 1] === 0x84
+  ) {
+    const rel32 = code.readInt32LE(afterTest + 2);
+    if (rel32 > 0) {
+      return { jePc: afterTest, jeLen: 6, targetPc: afterTest + 6 + rel32 };
+    }
+  }
+  return null;
+};
+
+const isX86ForwardJmpBefore = (
+  code: Buffer,
+  regionStart: number,
+  targetPc: number
+): boolean => {
+  if (
+    targetPc - 2 >= regionStart &&
+    code[targetPc - 2] === 0xeb &&
+    code[targetPc - 1] > 0 &&
+    code[targetPc - 1] < 0x80
+  ) {
+    return true;
+  }
+  if (
+    targetPc - 5 >= regionStart &&
+    code[targetPc - 5] === 0xe9 &&
+    code.readInt32LE(targetPc - 4) > 0
+  ) {
+    return true;
+  }
+  return false;
+};
+
+const findX86UpToLoadEnd = (
+  view: AotImageView,
+  code: Buffer,
+  startOff: number,
+  endOff: number
+): number | null => {
+  const codeOffset = Number(view.header.codeOffset);
+  const hits: number[] = [];
+  for (let pc = startOff; pc + 7 <= endOff; pc++) {
+    const b0 = code[pc];
+    if (
+      (b0 === 0x48 || b0 === 0x4c) &&
+      code[pc + 1] === 0x8b &&
+      (code[pc + 2] & 0xc7) === 0x05
+    ) {
+      const disp32 = code.readInt32LE(pc + 3);
+      const rawTarget = codeOffset + pc + 7 + disp32;
+      if (
+        rawTarget >= 0 &&
+        rawTarget + 8 <= view.raw.length &&
+        view.raw.subarray(rawTarget, rawTarget + 8).equals(UP_TO_QWORD)
+      ) {
+        hits.push(pc + 7);
+      }
+      continue;
+    }
+    if (
+      pc + 10 <= endOff &&
+      (b0 === 0x48 || b0 === 0x49) &&
+      code[pc + 1] >= 0xb8 &&
+      code[pc + 1] <= 0xbf &&
+      code.subarray(pc + 2, pc + 10).equals(UP_TO_QWORD)
+    ) {
+      hits.push(pc + 10);
+    }
+  }
+  return hits.length === 1 ? hits[0] : null;
+};
+
+const buildX86SummarizeFromHere = (
+  view: AotImageView,
+  compactStartCid: number,
+  failedCid: number,
+  noSummaryCid: number,
+  forkSid: number
+): SummarizeFromHerePatch => {
+  const code = view.codeBytes();
+  const fn0Start = view.header.functionCount > 0 ? view.getFunctionStart(0) : 0;
+  const stubLimit = fn0Start > 0 ? fn0Start : code.length;
+  const scanStart = fn0Start > 0 ? fn0Start : 0;
+
+  const noSumSites = scanX86MovImmCallInRange(
+    code,
+    scanStart,
+    code.length,
+    noSummaryCid,
+    stubLimit
+  );
+
+  const candidates: Array<{
+    upEndPc: number;
+    compactStartPc: number;
+    failedPc: number;
+    noSummaryPc: number;
+  }> = [];
+
+  for (const noSumSite of noSumSites) {
+    const winStart = Math.max(scanStart, noSumSite.immByteOffset - 12288);
+    const startSites = scanX86MovImmCallInRange(
+      code,
+      winStart,
+      noSumSite.immByteOffset,
+      compactStartCid,
+      stubLimit
+    );
+    if (startSites.length === 0) continue;
+
+    const failedSites = scanX86MovImmCallInRange(
+      code,
+      startSites[0].immByteOffset + 4,
+      noSumSite.immByteOffset,
+      failedCid,
+      stubLimit
+    );
+    if (failedSites.length === 0) continue;
+
+    const compactStartPc = startSites[0].immByteOffset;
+    const failedPc = failedSites[0].immByteOffset;
+    const upEndPc = findX86UpToLoadEnd(
+      view,
+      code,
+      Math.max(scanStart, compactStartPc - 4096),
+      compactStartPc
+    );
+    if (upEndPc === null) continue;
+
+    candidates.push({
+      upEndPc,
+      compactStartPc,
+      failedPc,
+      noSummaryPc: noSumSite.immByteOffset,
+    });
+  }
+
+  if (candidates.length !== 1) {
+    throw new Error(
+      `Expected exactly 1 x86_64 partialCompactConversation site, found ${candidates.length}`
+    );
+  }
+
+  const target = candidates[0];
+  const spillSlot = findX86UpToSpillSlot(
+    code,
+    target.upEndPc,
+    target.compactStartPc,
+    stubLimit
+  );
+  if (!spillSlot) {
+    throw new Error(
+      'Could not trace x86_64 "up_to" comparison result to an isUpTo stack spill'
+    );
+  }
+
+  const branches: Array<{ jePc: number; jeLen: number; targetPc: number }> = [];
+  for (let pc = target.compactStartPc; pc < target.failedPc; pc++) {
+    const load = decodeX86StackMov(code, pc, target.failedPc, 0x8b);
+    if (!load) continue;
+    if (load.kind === 'rex-other') {
+      pc = load.endPc - 1;
+      continue;
+    }
+    if (
+      load.slot.base !== spillSlot.base ||
+      load.slot.disp !== spillSlot.disp
+    ) {
+      continue;
+    }
+    const branch = matchX86TestSelfAndJe(
+      code,
+      load.endPc,
+      target.failedPc,
+      load.reg
+    );
+    if (branch && branch.targetPc <= target.failedPc) {
+      branches.push(branch);
+      pc = branch.jePc + branch.jeLen - 1;
+    }
+  }
+
+  if (branches.length !== 2) {
+    throw new Error(
+      `Expected exactly 2 x86_64 isUpTo je branches between compact_start and tengu_partial_compact_failed, found ${branches.length}`
+    );
+  }
+
+  const [b1, b2] = branches;
+  const upFn = view.findFunctionContaining(target.upEndPc);
+  const startFn = view.findFunctionContaining(target.compactStartPc);
+  const b1Fn = view.findFunctionContaining(b1.jePc);
+  const b2Fn = view.findFunctionContaining(b2.jePc);
+  const failedFn = view.findFunctionContaining(target.failedPc);
+  const noSumFn = view.findFunctionContaining(target.noSummaryPc);
+  if (
+    b1Fn !== b2Fn ||
+    upFn > startFn ||
+    startFn > b1Fn ||
+    b2Fn > failedFn ||
+    failedFn > noSumFn ||
+    noSumFn - upFn > 6
+  ) {
+    throw new Error(
+      `x86_64 summarize-from-here anchors span unexpected functions (${upFn},${startFn},${b1Fn},${b2Fn},${failedFn},${noSumFn})`
+    );
+  }
+
+  const b1JeEnd = b1.jePc + b1.jeLen;
+  const b1Span = b1.targetPc - b1JeEnd;
+  if (
+    b1Span < 4 ||
+    b1Span > 40 ||
+    !isX86ForwardJmpBefore(code, b1JeEnd, b1.targetPc)
+  ) {
+    throw new Error(
+      `Unexpected x86_64 first summarize-from-here branch shape (span=${b1Span})`
+    );
+  }
+
+  const b2JeEnd = b2.jePc + b2.jeLen;
+  if (
+    !isX86ForwardJmpBefore(code, b2JeEnd, b2.targetPc) ||
+    !hasX86MovImm32(code, b2JeEnd, b2.targetPc, forkSid)
+  ) {
+    throw new Error(
+      'x86_64 second summarize-from-here branch did not reference forkContextMessages'
+    );
+  }
+
+  return {
+    codePatches: [
+      { offset: b1.jePc, data: Buffer.alloc(b1.jeLen, 0x90) },
+      { offset: b2.jePc, data: Buffer.alloc(b2.jeLen, 0x90) },
+    ],
+    branchOffsets: [b1.jePc, b2.jePc],
+    functionIndex: b1Fn,
+  };
+};
+
+export const buildSummarizeFromHerePatch = (
+  view: AotImageView
+): SummarizeFromHerePatch => {
+  const arch = view.header.architecture;
+  if (arch !== AOT_ARCHITECTURE.ARM64 && arch !== AOT_ARCHITECTURE.X86_64) {
+    throw new Error(
+      `AOT fix-summarize-from-here supports ARM64 and x86_64 only (found arch=${arch})`
+    );
+  }
+  if (view.header.referenceWidth !== 1) {
+    throw new Error(
+      `AOT fix-summarize-from-here expects wide references (found refWidth=${view.header.referenceWidth})`
+    );
+  }
+
+  const compactStartCid = findUniqueStringConstantCid(view, 'compact_start');
+  const failedCid = findUniqueStringConstantCid(
+    view,
+    'tengu_partial_compact_failed'
+  );
+  const noSummaryCid = findUniqueStringConstantCid(
+    view,
+    'compact_partial_no_summary'
+  );
+  const forkSid = findIdentifierSid(view, 'forkContextMessages');
+
+  if (
+    compactStartCid === null ||
+    failedCid === null ||
+    noSummaryCid === null ||
+    forkSid === null
+  ) {
+    throw new Error(
+      `Missing partialCompactConversation anchors in AOT image (compact_start=${compactStartCid}, failed=${failedCid}, no_summary=${noSummaryCid}, forkContextMessages=${forkSid})`
+    );
+  }
+
+  if (arch === AOT_ARCHITECTURE.ARM64) {
+    return buildArm64SummarizeFromHere(
+      view,
+      compactStartCid,
+      failedCid,
+      noSummaryCid,
+      forkSid
+    );
+  }
+
+  return buildX86SummarizeFromHere(
+    view,
+    compactStartCid,
+    failedCid,
+    noSummaryCid,
+    forkSid
   );
 };

@@ -7,7 +7,10 @@ import { promisify } from 'node:util';
 import { transformSync } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
-import { buildAnthropicProxyRedirectPatch } from './codePatches';
+import {
+  buildAnthropicProxyRedirectPatch,
+  buildSummarizeFromHerePatch,
+} from './codePatches';
 import {
   AOT_ARCHITECTURE,
   AOT_IMAGE_FORM,
@@ -43,6 +46,7 @@ import {
 const buildSyntheticCodePatchImage = (opts: {
   architecture: number;
   strings: string[];
+  identifiers?: string[];
   code: Buffer;
   fn0Start: number;
   fn0End: number;
@@ -81,6 +85,31 @@ const buildSyntheticCodePatchImage = (opts: {
     scBuf.writeUInt32LE(word, i * 4);
   }
 
+  const identifiers = opts.identifiers ?? [];
+  const endOfIdentifiers = 1 + identifiers.length;
+  const shBuf = Buffer.alloc(endOfIdentifiers * 8);
+  for (let i = 0; i < identifiers.length; i++) {
+    const sid = i + 1;
+    const enc = encodeAotStringBytes(identifiers[i]);
+    if (enc.is16Bit && textLen % 2 !== 0) {
+      textChunks.push(Buffer.from([0]));
+      textLen += 1;
+    }
+    const off = textLen;
+    textChunks.push(enc.bytes);
+    textLen += enc.bytes.length;
+    const hash = computeWtfRapidHash24FromBytes(enc.bytes);
+    shBuf.writeUInt32LE(((off << 8) | enc.length) >>> 0, sid * 8);
+    shBuf.writeUInt32LE(
+      (hash |
+        AOT_STRING_FLAG.HAS_TEXT |
+        AOT_STRING_FLAG.IS_ATOM |
+        (enc.is16Bit ? AOT_STRING_FLAG.IS_16BIT : 0)) >>>
+        0,
+      sid * 8 + 4
+    );
+  }
+
   const lsBuf = Buffer.alloc(longWords.length * 4);
   for (let i = 0; i < longWords.length; i++) {
     lsBuf.writeUInt32LE(longWords[i], i * 4);
@@ -98,6 +127,7 @@ const buildSyntheticCodePatchImage = (opts: {
   secData[AOT_IMAGE_SECTION.LongStrings] = lsBuf;
   secData[AOT_IMAGE_SECTION.Text] = textBuf;
   secData[AOT_IMAGE_SECTION.StringConstants] = scBuf;
+  secData[AOT_IMAGE_SECTION.StringHeaders] = shBuf;
   if (opts.programTables) {
     secData[AOT_IMAGE_SECTION.ProgramTables] = opts.programTables;
   }
@@ -126,7 +156,10 @@ const buildSyntheticCodePatchImage = (opts: {
   out[93] = AOT_IMAGE_FORM.PositionIndependent;
 
   const countsOffset = 112 + 27 * 8;
+  const numbersOffset = countsOffset + 220;
   out.writeUInt32LE(2, countsOffset);
+  out.writeUInt32LE(endOfIdentifiers, numbersOffset + 8);
+  out.writeUInt32LE(endOfIdentifiers, numbersOffset + 12);
   for (let i = 0; i < 27; i++) {
     out.writeUInt32LE(ranges[i].offset, 112 + i * 8);
     out.writeUInt32LE(ranges[i].size, 112 + i * 8 + 4);
@@ -303,6 +336,11 @@ describe('AOT preload runtime generation & safety invariants', () => {
       outputStyleTurnReminder: true,
       compactionHighEffort: true,
       compactionNeedles: ['Custom overridden compaction lead-in'],
+      fixRewindSummaryHeader: {
+        enabled: true,
+        fromNeedles: ['Custom rewind from needle'],
+        upToNeedles: ['Custom rewind up-to needle'],
+      },
       maxEffortDefault: false,
       disableAgentSummaries: true,
       autoModeClassifierModel: null,
@@ -440,6 +478,172 @@ describe('AOT preload runtime generation & safety invariants', () => {
           );
           res.write('event: message_stop\ndata: {"type": "message_stop"}\n\n');
           res.end();
+          return;
+        }
+        if (
+          body.stream === true &&
+          body.metadata?.sseMode === 'rewind-split-summary'
+        ) {
+          res.writeHead(200, { 'content-type': 'text/event-stream' });
+          res.write(
+            'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n'
+          );
+          for (const part of [
+            '<analysis>Plan <summary>inner</summary></analysis>\n\n<summary>Captured later work.',
+            '</sum',
+            'mary',
+            '>',
+          ]) {
+            res.write(
+              'event: content_block_delta\ndata: ' +
+                JSON.stringify({
+                  type: 'content_block_delta',
+                  index: 0,
+                  delta: { type: 'text_delta', text: part },
+                }) +
+                '\n\n'
+            );
+          }
+          res.write(
+            'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n'
+          );
+          res.write('event: message_stop\ndata: {"type":"message_stop"}\n\n');
+          res.end();
+          return;
+        }
+        if (
+          body.stream === true &&
+          body.metadata?.sseMode === 'rewind-already-noted'
+        ) {
+          res.writeHead(200, { 'content-type': 'text/event-stream' });
+          res.write(
+            'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n'
+          );
+          res.write(
+            'event: content_block_delta\ndata: ' +
+              JSON.stringify({
+                type: 'content_block_delta',
+                index: 0,
+                delta: {
+                  type: 'text_delta',
+                  text: '<summary>Body\n\nThis summary comes from a rewind already.</summary>',
+                },
+              }) +
+              '\n\n'
+          );
+          res.write(
+            'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n'
+          );
+          res.write('event: message_stop\ndata: {"type":"message_stop"}\n\n');
+          res.end();
+          return;
+        }
+        if (
+          body.stream === true &&
+          body.metadata?.sseMode === 'rewind-trailing-partial'
+        ) {
+          res.writeHead(200, { 'content-type': 'text/event-stream' });
+          res.write(
+            'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n'
+          );
+          res.write(
+            'event: content_block_delta\ndata: ' +
+              JSON.stringify({
+                type: 'content_block_delta',
+                index: 0,
+                delta: { type: 'text_delta', text: 'ended-with</sum' },
+              }) +
+              '\n\n'
+          );
+          res.write(
+            'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n'
+          );
+          res.write('event: message_stop\ndata: {"type":"message_stop"}\n\n');
+          res.end();
+          return;
+        }
+        if (
+          body.stream === true &&
+          body.metadata?.sseMode === 'rewind-refusal-then-summary'
+        ) {
+          res.writeHead(200, { 'content-type': 'text/event-stream' });
+          if (body.model === 'claude-opus-5-5') {
+            res.write(
+              'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"refusal"}}\n\n'
+            );
+            res.write('event: message_stop\ndata: {"type":"message_stop"}\n\n');
+            res.end();
+            return;
+          }
+          res.write(
+            'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n'
+          );
+          for (const part of ['<summary>Fallback summary', '</su', 'mmary>']) {
+            res.write(
+              'event: content_block_delta\ndata: ' +
+                JSON.stringify({
+                  type: 'content_block_delta',
+                  index: 0,
+                  delta: { type: 'text_delta', text: part },
+                }) +
+                '\n\n'
+            );
+          }
+          res.write(
+            'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n'
+          );
+          res.write('event: message_stop\ndata: {"type":"message_stop"}\n\n');
+          res.end();
+          return;
+        }
+        if (
+          body.stream === true &&
+          body.metadata?.sseMode === 'rewind-start-split-and-analysis-marker'
+        ) {
+          res.writeHead(200, { 'content-type': 'text/event-stream' });
+          res.write(
+            'event: content_block_start\ndata: ' +
+              JSON.stringify({
+                type: 'content_block_start',
+                index: 0,
+                content_block: {
+                  type: 'text',
+                  text: '<analysis>Quoted: This summary comes from a rewind.</analysis>\n<summary>Start text</sum',
+                },
+              }) +
+              '\n\n'
+          );
+          res.write(
+            'event: content_block_delta\ndata: ' +
+              JSON.stringify({
+                type: 'content_block_delta',
+                index: 0,
+                delta: { type: 'text_delta', text: 'mary>' },
+              }) +
+              '\n\n'
+          );
+          res.write(
+            'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n'
+          );
+          res.write('event: message_stop\ndata: {"type":"message_stop"}\n\n');
+          res.end();
+          return;
+        }
+        if (body.metadata?.jsonMode === 'rewind-up-to') {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              id: 'msg_rw_up_to',
+              type: 'message',
+              role: 'assistant',
+              content: [
+                {
+                  type: 'text',
+                  text: '<analysis>Note: This summary comes from a rewind</analysis>\n<summary>Earlier work.</summary> trailing example: </summary>',
+                },
+              ],
+            })
+          );
           return;
         }
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -736,6 +940,135 @@ if (!ssePartialText.includes('PARTIAL_OK') || ssePartialText.includes('FALLBACK_
   throw new Error('SSE refusal after visible delta unexpectedly triggered fallback: ' + ssePartialText);
 }
 
+const collectSseText = (raw) => {
+  let out = '';
+  for (const frame of raw.split(/\\r?\\n\\r?\\n/)) {
+    for (const line of frame.split(/\\r?\\n/)) {
+      if (!line.startsWith('data:')) continue;
+      try {
+        const ev = JSON.parse(line.slice(5).trim());
+        if (ev.type === 'content_block_start' && ev.content_block && ev.content_block.type === 'text' && ev.content_block.text) {
+          out += ev.content_block.text;
+        } else if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') {
+          out += ev.delta.text;
+        }
+      } catch {}
+    }
+  }
+  return out;
+};
+
+const rwFromResp = await fetch(proxyUrl + '/v1/messages', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({
+    model: 'claude-sonnet-4-6',
+    stream: true,
+    metadata: { sseMode: 'rewind-split-summary' },
+    messages: [{ role: 'user', content: 'Your task is to create a detailed summary of the RECENT portion of the conversation inside <summary></summary>.' }],
+  }),
+});
+const rwFromText = collectSseText(await rwFromResp.text());
+if (
+  !rwFromText.includes('<analysis>Plan <summary>inner</summary></analysis>') ||
+  !rwFromText.includes('Captured later work.\\n\\nThis summary comes from a rewind at your request, not a context overflow: it captures the later work you chose to carry forward, and the messages above are intact.</summary>')
+) {
+  throw new Error('rewind from SSE split-chunk injection failed: ' + rwFromText);
+}
+
+const rwUpToResp = await fetch(proxyUrl + '/v1/messages', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({
+    model: 'claude-sonnet-4-6',
+    metadata: { jsonMode: 'rewind-up-to' },
+    messages: [{ role: 'user', content: 'Your task is to create a detailed summary of this conversation. This summary will be placed at the start of a continuing session. Use <summary></summary>.' }],
+  }),
+});
+const rwUpToJson = await rwUpToResp.json();
+if (
+  !rwUpToJson.content[0].text.includes('Earlier work.\\n\\nThis summary comes from a rewind at your request, not a context overflow: it covers the earlier portion up to your selected point, and the recent messages are kept intact.</summary> trailing example: </summary>')
+) {
+  throw new Error('rewind up_to JSON injection failed: ' + JSON.stringify(rwUpToJson));
+}
+
+const fullCompactSseResp = await fetch(proxyUrl + '/v1/messages', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({
+    model: 'claude-sonnet-4-6',
+    stream: true,
+    metadata: { sseMode: 'rewind-split-summary' },
+    messages: [{ role: 'user', content: 'This conversation is being compacted. Your summary replaces everything above: format inside <summary></summary>.\\n\\nAdditional Instructions:\\nDiscuss "You are summarizing after a deliberate rewind, not a context overflow:"' }],
+  }),
+});
+const fullCompactSseText = collectSseText(await fullCompactSseResp.text());
+if (fullCompactSseText.includes('This summary comes from a rewind')) {
+  throw new Error('full compaction unexpectedly received rewind note: ' + fullCompactSseText);
+}
+
+const rwStartSplitResp = await fetch(proxyUrl + '/v1/messages', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({
+    model: 'claude-sonnet-4-6',
+    stream: true,
+    metadata: { sseMode: 'rewind-start-split-and-analysis-marker' },
+    messages: [{ role: 'user', content: 'You are summarizing after a deliberate rewind, not a context overflow: use <summary></summary>.' }],
+  }),
+});
+const rwStartSplitText = collectSseText(await rwStartSplitResp.text());
+if (
+  !rwStartSplitText.includes('<summary>Start text\\n\\nThis summary comes from a rewind at your request, not a context overflow: it captures the later work you chose to carry forward, and the messages above are intact.</summary>')
+) {
+  throw new Error('content_block_start split tag or analysis-marker scoping failed: ' + rwStartSplitText);
+}
+
+const rwAlreadyResp = await fetch(proxyUrl + '/v1/messages', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({
+    model: 'claude-sonnet-4-6',
+    stream: true,
+    metadata: { sseMode: 'rewind-already-noted' },
+    messages: [{ role: 'user', content: 'Custom rewind from needle with <summary></summary>.' }],
+  }),
+});
+const rwAlreadyText = collectSseText(await rwAlreadyResp.text());
+if (rwAlreadyText.split('This summary comes from a rewind').length !== 2) {
+  throw new Error('rewind note was duplicated: ' + rwAlreadyText);
+}
+
+const rwPartialTailResp = await fetch(proxyUrl + '/v1/messages', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({
+    model: 'claude-sonnet-4-6',
+    stream: true,
+    metadata: { sseMode: 'rewind-trailing-partial' },
+    messages: [{ role: 'user', content: 'Custom rewind from needle with <summary></summary>.' }],
+  }),
+});
+const rwPartialTailText = collectSseText(await rwPartialTailResp.text());
+if (rwPartialTailText !== 'ended-with</sum') {
+  throw new Error('trailing partial tag was dropped on stream end: ' + rwPartialTailText);
+}
+
+const rwRefusalRetryResp = await fetch(proxyUrl + '/v1/messages', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({
+    model: 'claude-opus-5-5',
+    stream: true,
+    metadata: { sseMode: 'rewind-refusal-then-summary' },
+    messages: [{ role: 'user', content: 'You are summarizing after a deliberate rewind, not a context overflow: use <summary></summary>.' }],
+  }),
+});
+const rwRefusalRetryText = collectSseText(await rwRefusalRetryResp.text());
+if (!rwRefusalRetryText.includes('Fallback summary\\n\\nThis summary comes from a rewind at your request, not a context overflow: it captures the later work you chose to carry forward, and the messages above are intact.</summary>')) {
+  throw new Error('rewind note missing after refusal fallback retry: ' + rwRefusalRetryText);
+}
+
 console.log('LIVE_PRELOAD_TEST_OK');
 `,
         'utf8'
@@ -757,7 +1090,7 @@ console.log('LIVE_PRELOAD_TEST_OK');
         }
       );
       expect(out).toContain('LIVE_PRELOAD_TEST_OK');
-      expect(upstreamRequests).toHaveLength(10);
+      expect(upstreamRequests).toHaveLength(18);
     } finally {
       mockUpstream.close();
       await fs.rm(tmpDir, { recursive: true, force: true });
@@ -1092,5 +1425,207 @@ describe('buildAnthropicProxyRedirectPatch', () => {
     expect(() => buildAnthropicProxyRedirectPatch(view)).toThrow(
       /ARM64 and x86_64 only/
     );
+  });
+});
+
+describe('buildSummarizeFromHerePatch', () => {
+  const buildArm64Fixture = (opts?: {
+    extraBranch?: boolean;
+    omitForkSid?: boolean;
+    omitCompare?: boolean;
+  }) => {
+    const code = Buffer.alloc(512);
+    let pc = 0x40;
+    const emit = (ins: number) => {
+      code.writeUInt32LE(ins >>> 0, pc);
+      pc += 4;
+    };
+
+    emit(0xd28e0ea9);
+    emit(0xf2ae8be9);
+    emit(0xf2c00de9);
+    if (!opts?.omitCompare) {
+      emit(0x94000010);
+      emit(0x54000060);
+      emit(0x52800001);
+      emit(0x14000002);
+      emit(0x320003e1);
+    }
+    emit(0xb80dc3e1);
+    emit(0x34000041);
+    emit(0xd503201f);
+
+    emit(0x52800000 | (10 << 5) | 0);
+    emit(0xd503201f);
+
+    emit(0xb84dc3e0);
+    const cbz1Pc = pc;
+    emit(0x34000060);
+    emit(0xd503201f);
+    emit(0x14000002);
+    emit(0xd503201f);
+
+    if (opts?.extraBranch) {
+      emit(0xb84dc3e0);
+      emit(0x34000040);
+      emit(0xd503201f);
+    }
+
+    emit(0xb84dc3e0);
+    const cbz2Pc = pc;
+    emit(0x34000080);
+    emit(opts?.omitForkSid ? 0xd503201f : 0xd2800029);
+    emit(0xd503201f);
+    emit(0x14000002);
+    emit(0xd503201f);
+
+    emit(0x52800000 | (11 << 5) | 0);
+    emit(0x52800000 | (12 << 5) | 0);
+
+    const raw = buildSyntheticCodePatchImage({
+      architecture: AOT_ARCHITECTURE.ARM64,
+      strings: [
+        's0',
+        's1',
+        's2',
+        's3',
+        's4',
+        's5',
+        's6',
+        's7',
+        's8',
+        's9',
+        'compact_start',
+        'tengu_partial_compact_failed',
+        'compact_partial_no_summary',
+      ],
+      identifiers: ['forkContextMessages'],
+      code,
+      fn0Start: 0x40,
+      fn0End: pc,
+    });
+    return { view: new AotImageView(raw), cbz1Pc, cbz2Pc };
+  };
+
+  it('patches exactly both ARM64 isUpTo cbz branches to NOP', () => {
+    const { view, cbz1Pc, cbz2Pc } = buildArm64Fixture();
+    const res = buildSummarizeFromHerePatch(view);
+    expect(res.branchOffsets).toEqual([cbz1Pc, cbz2Pc]);
+    expect(res.codePatches).toHaveLength(2);
+    for (const cp of res.codePatches) {
+      expect(cp.data.toString('hex')).toBe('1f2003d5');
+    }
+  });
+
+  it('refuses ARM64 images with missing compare, unexpected branch count, or missing forkContextMessages', () => {
+    expect(() =>
+      buildSummarizeFromHerePatch(buildArm64Fixture({ omitCompare: true }).view)
+    ).toThrow(/Could not trace ARM64 "up_to" comparison/);
+    expect(() =>
+      buildSummarizeFromHerePatch(buildArm64Fixture({ extraBranch: true }).view)
+    ).toThrow(/Expected exactly 2 ARM64 isUpTo cbz branches/);
+    expect(() =>
+      buildSummarizeFromHerePatch(buildArm64Fixture({ omitForkSid: true }).view)
+    ).toThrow(/did not reference forkContextMessages/);
+  });
+
+  const buildX86Fixture = (opts?: {
+    omitForkSid?: boolean;
+    forkSidAsDispOnly?: boolean;
+    omitCompare?: boolean;
+  }) => {
+    const code = Buffer.alloc(512);
+    const stubOff = 0x20;
+    const upToPoolOff = 0x1e0;
+    Buffer.from('up_to\0\0\0', 'latin1').copy(code, upToPoolOff);
+
+    let pc = 0x80;
+    const emitBytes = (bytes: number[]) => {
+      for (const b of bytes) code[pc++] = b;
+    };
+    const emitMovEdiCall = (cid: number) => {
+      code[pc++] = 0xbf;
+      code.writeUInt32LE(cid >>> 0, pc);
+      pc += 4;
+      code[pc++] = 0xe8;
+      code.writeInt32LE(stubOff - (pc + 4), pc);
+      pc += 4;
+    };
+
+    emitBytes([0x4c, 0x8b, 0x15]);
+    code.writeInt32LE(upToPoolOff - (pc + 4), pc);
+    pc += 4;
+    if (!opts?.omitCompare) {
+      code[pc++] = 0xe8;
+      code.writeInt32LE(stubOff - (pc + 4), pc);
+      pc += 4;
+      emitBytes([0x74, 0x04, 0x31, 0xc9, 0xeb, 0x04, 0x41, 0x8d, 0x4e, 0x01]);
+    }
+    emitBytes([0x89, 0x4d, 0xc4]);
+
+    emitMovEdiCall(0);
+
+    emitBytes([0x41, 0x8b, 0x4d, 0xc4, 0x85, 0xc9, 0x74, 0x02, 0x90, 0x90]);
+
+    emitBytes([0x8b, 0x45, 0xc4, 0x85, 0xc0]);
+    const je1Pc = pc;
+    emitBytes([0x74, 0x06, 0x90, 0x90, 0x90, 0x90, 0xeb, 0x02, 0x90, 0x90]);
+
+    emitBytes([0x8b, 0x4d, 0xc4, 0x85, 0xc9]);
+    const je2Pc = pc;
+    if (opts?.forkSidAsDispOnly) {
+      emitBytes([0x74, 0x09, 0x48, 0x8b, 0x80]);
+      code.writeUInt32LE(1, pc);
+      pc += 4;
+    } else if (opts?.omitForkSid) {
+      emitBytes([0x74, 0x07, 0x90, 0x90, 0x90, 0x90, 0x90]);
+    } else {
+      emitBytes([0x74, 0x07]);
+      code[pc++] = 0xb8;
+      code.writeUInt32LE(1, pc);
+      pc += 4;
+    }
+    emitBytes([0xeb, 0x02, 0x90, 0x90]);
+
+    emitMovEdiCall(1);
+    emitMovEdiCall(2);
+
+    const raw = buildSyntheticCodePatchImage({
+      architecture: AOT_ARCHITECTURE.X86_64,
+      strings: [
+        'compact_start',
+        'tengu_partial_compact_failed',
+        'compact_partial_no_summary',
+      ],
+      identifiers: ['forkContextMessages'],
+      code,
+      fn0Start: 0x80,
+      fn0End: pc,
+    });
+    return { view: new AotImageView(raw), je1Pc, je2Pc };
+  };
+
+  it('patches exactly both x86_64 isUpTo je branches to NOPs while ignoring REX.B r13 loads', () => {
+    const { view, je1Pc, je2Pc } = buildX86Fixture();
+    const res = buildSummarizeFromHerePatch(view);
+    expect(res.branchOffsets).toEqual([je1Pc, je2Pc]);
+    expect(res.codePatches).toHaveLength(2);
+    for (const cp of res.codePatches) {
+      expect(cp.data.toString('hex')).toBe('9090');
+    }
+  });
+
+  it('refuses x86_64 images missing compare or forkContextMessages mov imm32', () => {
+    expect(() =>
+      buildSummarizeFromHerePatch(buildX86Fixture({ omitCompare: true }).view)
+    ).toThrow(/Could not trace x86_64 "up_to" comparison/);
+    expect(() =>
+      buildSummarizeFromHerePatch(buildX86Fixture({ omitForkSid: true }).view)
+    ).toThrow(/did not reference forkContextMessages/);
+    expect(() =>
+      buildSummarizeFromHerePatch(
+        buildX86Fixture({ forkSidAsDispOnly: true }).view
+      )
+    ).toThrow(/did not reference forkContextMessages/);
   });
 });

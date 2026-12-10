@@ -32,6 +32,12 @@ export interface AotPreloadRuntimeConfig {
     outputStyleTurnReminder: boolean;
     compactionHighEffort: boolean;
     compactionNeedles: string[];
+    fixRewindSummaryHeader?: {
+      enabled: boolean;
+      fromNeedles: string[];
+      upToNeedles: string[];
+      fullCompactionNeedles?: string[];
+    };
     maxEffortDefault: boolean;
     disableAgentSummaries: boolean;
     autoModeClassifierModel: string | null;
@@ -662,14 +668,34 @@ const transformRoleSystemText = (text) => {
 };
 
 const BUILT_IN_COMPACTION_NEEDLES = [
-  'Your task is to create a detailed summary of the conversation',
-  'Your task is to create a detailed summary of the recent portion',
-  'The conversation is provided inside <conversation> tags',
-  'helpful AI assistant tasked with summarizing conversations',
-  'This conversation is being compacted. Your summary replaces everything above:',
-  'You are summarizing after a deliberate rewind, not a context overflow:',
-  'Your summary must be formatted using <analysis> and <summary> XML tags',
-  'For this reply only: write what the instructions above ask for, with the summary inside <summary>',
+  'your task is to create a detailed summary of the conversation',
+  'your task is to create a detailed summary of the recent portion',
+  'this summary will be placed at the start of a continuing session',
+  'summarize the earlier part of this conversation.',
+  'the conversation is provided inside <conversation> tags',
+  'helpful ai assistant tasked with summarizing conversations',
+  'this conversation is being compacted. your summary replaces everything above:',
+  'you are summarizing after a deliberate rewind, not a context overflow:',
+  'your summary must be formatted using <analysis> and <summary> xml tags',
+  'for this reply only: write what the instructions above ask for, with the summary inside <summary>',
+];
+
+const REWIND_NOTE_MARKER = 'This summary comes from a rewind';
+const REWIND_FROM_NOTE =
+  'This summary comes from a rewind at your request, not a context overflow: it captures the later work you chose to carry forward, and the messages above are intact.';
+const REWIND_UP_TO_NOTE =
+  'This summary comes from a rewind at your request, not a context overflow: it covers the earlier portion up to your selected point, and the recent messages are kept intact.';
+const BUILT_IN_FULL_COMPACTION_NEEDLES = [
+  'your task is to create a detailed summary of the conversation so far',
+  'this conversation is being compacted. your summary replaces everything above:',
+];
+const BUILT_IN_REWIND_FROM_NEEDLES = [
+  'your task is to create a detailed summary of the recent portion of the conversation',
+  'you are summarizing after a deliberate rewind, not a context overflow:',
+];
+const BUILT_IN_REWIND_UP_TO_NEEDLES = [
+  'this summary will be placed at the start of a continuing session',
+  'summarize the earlier part of this conversation. your summary replaces it at the start of a continuing session',
 ];
 
 const stripReadToolLineNumbers = (text) => {
@@ -678,7 +704,9 @@ const stripReadToolLineNumbers = (text) => {
 };
 
 const transformApiRequestPayload = (body) => {
-  if (!body || typeof body !== 'object') return { body, shortCircuit: null };
+  if (!body || typeof body !== 'object') {
+    return { body, shortCircuit: null, shortCircuitStream: false, rewindDirection: null };
+  }
   const t = CFG.apiTransforms;
 
   if (t.noGlobalCacheScope && Array.isArray(body.system)) {
@@ -856,11 +884,13 @@ const transformApiRequestPayload = (body) => {
     return '';
   };
 
+  let lastUserMsg = null;
   let lastUserText = '';
   if (Array.isArray(body.messages)) {
     for (let i = body.messages.length - 1; i >= 0; i--) {
       if (body.messages[i] && body.messages[i].role === 'user') {
-        lastUserText = extractMsgText(body.messages[i]);
+        lastUserMsg = body.messages[i];
+        lastUserText = extractMsgText(lastUserMsg);
         break;
       }
     }
@@ -888,14 +918,82 @@ const transformApiRequestPayload = (body) => {
         usage: { input_tokens: 0, output_tokens: 0 },
       },
       shortCircuitStream: body.stream === true,
+      rewindDirection: null,
     };
   }
 
+  const lastUserLower = lastUserText.toLowerCase();
+  const sysLower = sysText.toLowerCase();
   const isCompactionCall =
     t.compactionHighEffort &&
-    [...BUILT_IN_COMPACTION_NEEDLES, ...(t.compactionNeedles || [])].some(
-      (needle) => needle && (lastUserText.includes(needle) || sysText.includes(needle))
-    );
+    (BUILT_IN_COMPACTION_NEEDLES.some(
+      (needle) => needle && (lastUserLower.includes(needle) || sysLower.includes(needle))
+    ) ||
+      (t.compactionNeedles || []).some(
+        (needle) => needle && (lastUserText.includes(needle) || sysText.includes(needle))
+      ));
+
+  const extractRewindInstructionCandidates = () => {
+    const out = [];
+    const stripTail = (raw) => {
+      const trimmed = raw.trim();
+      const extraIdx = trimmed.search(/\\n\\s*(?:additional instructions|user instructions)\\s*:/i);
+      const active = extraIdx >= 0 ? trimmed.slice(0, extraIdx) : trimmed;
+      return active.slice(0, 1200);
+    };
+    if (lastUserMsg) {
+      if (typeof lastUserMsg.content === 'string') {
+        if (!isStandaloneSystemReminderBlock(lastUserMsg.content)) {
+          out.push(lastUserMsg.content);
+        }
+      } else if (Array.isArray(lastUserMsg.content)) {
+        for (let i = lastUserMsg.content.length - 1; i >= 0; i--) {
+          const item = lastUserMsg.content[i];
+          if (
+            item &&
+            item.type === 'text' &&
+            typeof item.text === 'string' &&
+            !isStandaloneSystemReminderBlock(item.text)
+          ) {
+            out.push(item.text);
+            break;
+          }
+        }
+      }
+    }
+    if (sysText.includes('<summary>')) {
+      out.push(sysText);
+    }
+    return out
+      .filter((raw) => raw.includes('<summary>'))
+      .map((raw) => {
+        const lead = stripTail(raw);
+        return { lead, lower: lead.toLowerCase() };
+      });
+  };
+
+  let rewindDirection = null;
+  const rwCfg = t.fixRewindSummaryHeader;
+  if (rwCfg && rwCfg.enabled) {
+    const candidates = extractRewindInstructionCandidates();
+    const matchesNeedles = (cand, customNeedles, builtInNeedles) =>
+      (Array.isArray(customNeedles) && customNeedles.some((n) => n && cand.lead.includes(n))) ||
+      builtInNeedles.some((n) => n && cand.lower.includes(n));
+    for (const cand of candidates) {
+      if (matchesNeedles(cand, rwCfg.fullCompactionNeedles, BUILT_IN_FULL_COMPACTION_NEEDLES)) {
+        rewindDirection = null;
+        break;
+      }
+      if (matchesNeedles(cand, rwCfg.fromNeedles, BUILT_IN_REWIND_FROM_NEEDLES)) {
+        rewindDirection = 'from';
+        break;
+      }
+      if (matchesNeedles(cand, rwCfg.upToNeedles, BUILT_IN_REWIND_UP_TO_NEEDLES)) {
+        rewindDirection = 'up_to';
+        break;
+      }
+    }
+  }
 
   if (isCompactionCall) {
     if (!body.output_config || typeof body.output_config !== 'object') {
@@ -937,7 +1035,219 @@ const transformApiRequestPayload = (body) => {
     }
   }
 
-  return { body, shortCircuit: null, shortCircuitStream: false };
+  return { body, shortCircuit: null, shortCircuitStream: false, rewindDirection };
+};
+
+const findActiveSummaryOpen = (prefix) => {
+  const lastOpenAnalysis = prefix.lastIndexOf('<analysis>');
+  const lastCloseAnalysis = prefix.lastIndexOf('</analysis>');
+  if (lastOpenAnalysis > lastCloseAnalysis) return -1;
+  const summarySearchStart = lastCloseAnalysis >= 0 ? lastCloseAnalysis : 0;
+  const lastOpenSummary = prefix.lastIndexOf('<summary>');
+  if (lastOpenSummary < summarySearchStart) return -1;
+  const lastCloseSummary = prefix.lastIndexOf('</summary>');
+  if (lastCloseSummary > lastOpenSummary) return -1;
+  return lastOpenSummary;
+};
+
+const applyRewindNoteToJsonBody = (jsonText, note) => {
+  try {
+    const data = JSON.parse(jsonText);
+    if (!data || !Array.isArray(data.content)) return jsonText;
+    for (let i = 0; i < data.content.length; i++) {
+      const block = data.content[i];
+      if (!block || block.type !== 'text' || typeof block.text !== 'string') continue;
+      let searchFrom = 0;
+      while (true) {
+        const pos = block.text.indexOf('</summary>', searchFrom);
+        if (pos < 0) break;
+        const openPos = findActiveSummaryOpen(block.text.slice(0, pos));
+        if (openPos >= 0) {
+          if (block.text.slice(openPos, pos).includes(REWIND_NOTE_MARKER)) {
+            return jsonText;
+          }
+          block.text = block.text.slice(0, pos) + '\\n\\n' + note + block.text.slice(pos);
+          return JSON.stringify(data);
+        }
+        searchFrom = pos + '</summary>'.length;
+      }
+    }
+    return jsonText;
+  } catch {
+    return jsonText;
+  }
+};
+
+const trailingPrefixLen = (str, target) => {
+  const max = Math.min(str.length, target.length - 1);
+  for (let len = max; len >= 1; len--) {
+    if (str.endsWith(target.slice(0, len))) return len;
+  }
+  return 0;
+};
+
+const wrapSseStreamWithRewindNote = (sourceStream, note) => {
+  const CLOSE_TAG = '</summary>';
+  const reader = sourceStream.getReader();
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let sseBuf = '';
+  let injected = false;
+  let activeTextIndex = -1;
+  let fullBlockText = '';
+  let pending = '';
+
+  const formatSseEvent = (eventName, evObj, sep) =>
+    'event: ' + eventName + '\\ndata: ' + JSON.stringify(evObj) + sep;
+
+  const flushPending = (controller, sep) => {
+    if (!pending) return;
+    const idx = activeTextIndex >= 0 ? activeTextIndex : 0;
+    const ev = {
+      type: 'content_block_delta',
+      index: idx,
+      delta: { type: 'text_delta', text: pending },
+    };
+    pending = '';
+    controller.enqueue(encoder.encode(formatSseEvent('content_block_delta', ev, sep)));
+  };
+
+  const handleFrame = (frame, sep, controller) => {
+    const ev = inspectSseFrame(frame);
+    if (!ev || typeof ev !== 'object') {
+      controller.enqueue(encoder.encode(frame + sep));
+      return;
+    }
+    if (ev.type === 'content_block_start' && ev.content_block && ev.content_block.type === 'text') {
+      flushPending(controller, sep);
+      activeTextIndex = typeof ev.index === 'number' ? ev.index : 0;
+      fullBlockText = typeof ev.content_block.text === 'string' ? ev.content_block.text : '';
+      if (!injected && fullBlockText.length > 0) {
+        let searchFrom = 0;
+        while (true) {
+          const idx = fullBlockText.indexOf(CLOSE_TAG, searchFrom);
+          if (idx < 0) break;
+          const openPos = findActiveSummaryOpen(fullBlockText.slice(0, idx));
+          if (openPos >= 0) {
+            injected = true;
+            if (!fullBlockText.slice(openPos, idx).includes(REWIND_NOTE_MARKER)) {
+              const updated = fullBlockText.slice(0, idx) + '\\n\\n' + note + fullBlockText.slice(idx);
+              fullBlockText = updated;
+              const nextEv = { ...ev, content_block: { ...ev.content_block, text: updated } };
+              controller.enqueue(encoder.encode(formatSseEvent('content_block_start', nextEv, sep)));
+              return;
+            }
+            break;
+          }
+          searchFrom = idx + CLOSE_TAG.length;
+        }
+        if (!injected) {
+          const hold = trailingPrefixLen(fullBlockText, CLOSE_TAG);
+          if (hold > 0) {
+            pending = fullBlockText.slice(fullBlockText.length - hold);
+            const emitText = fullBlockText.slice(0, fullBlockText.length - hold);
+            const nextEv = { ...ev, content_block: { ...ev.content_block, text: emitText } };
+            controller.enqueue(encoder.encode(formatSseEvent('content_block_start', nextEv, sep)));
+            return;
+          }
+        }
+      }
+      controller.enqueue(encoder.encode(frame + sep));
+      return;
+    }
+    if (
+      !injected &&
+      ev.type === 'content_block_delta' &&
+      ev.delta &&
+      ev.delta.type === 'text_delta' &&
+      typeof ev.delta.text === 'string' &&
+      (activeTextIndex === -1 || ev.index === activeTextIndex)
+    ) {
+      if (activeTextIndex === -1 && typeof ev.index === 'number') {
+        activeTextIndex = ev.index;
+      }
+      const chunkStartInFull = fullBlockText.length - pending.length;
+      fullBlockText += ev.delta.text;
+      const combined = pending + ev.delta.text;
+      let searchFrom = 0;
+      while (true) {
+        const idx = combined.indexOf(CLOSE_TAG, searchFrom);
+        if (idx < 0) break;
+        const absPos = chunkStartInFull + idx;
+        const openPos = findActiveSummaryOpen(fullBlockText.slice(0, absPos));
+        if (openPos >= 0) {
+          const alreadyNoted = fullBlockText.slice(openPos, absPos).includes(REWIND_NOTE_MARKER);
+          const emitText = alreadyNoted
+            ? combined
+            : combined.slice(0, idx) + '\\n\\n' + note + combined.slice(idx);
+          injected = true;
+          pending = '';
+          const nextEv = { ...ev, delta: { ...ev.delta, text: emitText } };
+          controller.enqueue(encoder.encode(formatSseEvent('content_block_delta', nextEv, sep)));
+          return;
+        }
+        searchFrom = idx + CLOSE_TAG.length;
+      }
+      const hold = trailingPrefixLen(combined, CLOSE_TAG);
+      pending = hold > 0 ? combined.slice(combined.length - hold) : '';
+      const emitText = hold > 0 ? combined.slice(0, combined.length - hold) : combined;
+      if (emitText.length === 0) return;
+      if (emitText === ev.delta.text) {
+        controller.enqueue(encoder.encode(frame + sep));
+      } else {
+        const nextEv = { ...ev, delta: { ...ev.delta, text: emitText } };
+        controller.enqueue(encoder.encode(formatSseEvent('content_block_delta', nextEv, sep)));
+      }
+      return;
+    }
+    if (
+      (ev.type === 'content_block_stop' && (activeTextIndex === -1 || ev.index === activeTextIndex)) ||
+      ev.type === 'message_stop'
+    ) {
+      flushPending(controller, sep);
+      activeTextIndex = -1;
+      fullBlockText = '';
+      controller.enqueue(encoder.encode(frame + sep));
+      return;
+    }
+    controller.enqueue(encoder.encode(frame + sep));
+  };
+
+  return new ReadableStream({
+    async start(controller) {
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            sseBuf += decoder.decode();
+            if (sseBuf.length > 0) {
+              handleFrame(sseBuf, '\\n\\n', controller);
+              sseBuf = '';
+            }
+            flushPending(controller, '\\n\\n');
+            break;
+          }
+          sseBuf += decoder.decode(value, { stream: true });
+          while (true) {
+            const sepMatch = sseBuf.match(/\\r?\\n\\r?\\n/);
+            if (!sepMatch || sepMatch.index === undefined) break;
+            const frame = sseBuf.slice(0, sepMatch.index);
+            const sep = sepMatch[0];
+            sseBuf = sseBuf.slice(sepMatch.index + sep.length);
+            handleFrame(frame, sep, controller);
+          }
+        }
+        controller.close();
+      } catch (err) {
+        try {
+          controller.error(err);
+        } catch {}
+      }
+    },
+    cancel() {
+      return reader.cancel();
+    },
+  });
 };
 
 const pickRefusalFallbackModel = (currentModel) => {
@@ -1013,6 +1323,7 @@ const startAuthenticatedLoopbackProxy = () => {
 
       let reqBodyBuf = null;
       let parsedBody = null;
+      let rewindNote = null;
       const isMessages =
         req.method === 'POST' &&
         (upstreamPath.startsWith('/v1/messages') || upstreamPath.startsWith('/v1/complete'));
@@ -1046,6 +1357,11 @@ const startAuthenticatedLoopbackProxy = () => {
                 headers: { 'content-type': 'application/json' },
               });
             }
+            if (transformed.rewindDirection === 'from') {
+              rewindNote = REWIND_FROM_NOTE;
+            } else if (transformed.rewindDirection === 'up_to') {
+              rewindNote = REWIND_UP_TO_NOTE;
+            }
             parsedBody = transformed.body;
             reqBodyBuf = Buffer.from(JSON.stringify(parsedBody), 'utf8');
           } catch {}
@@ -1060,10 +1376,28 @@ const startAuthenticatedLoopbackProxy = () => {
           signal: req.signal,
         });
 
-      const forwardResponse = (resp, body = resp.body) => {
+      const forwardResponse = async (resp, body = resp.body) => {
         const headers = new Headers(resp.headers);
         headers.delete('content-encoding');
         headers.delete('content-length');
+        if (rewindNote && resp.status >= 200 && resp.status < 300) {
+          const ct = headers.get('content-type') || '';
+          if (ct.includes('text/event-stream') && body) {
+            return new Response(wrapSseStreamWithRewindNote(body, rewindNote), {
+              status: resp.status,
+              statusText: resp.statusText,
+              headers,
+            });
+          }
+          if (ct.includes('application/json')) {
+            const rawText = await resp.text();
+            return new Response(applyRewindNoteToJsonBody(rawText, rewindNote), {
+              status: resp.status,
+              statusText: resp.statusText,
+              headers,
+            });
+          }
+        }
         return new Response(body, {
           status: resp.status,
           statusText: resp.statusText,
