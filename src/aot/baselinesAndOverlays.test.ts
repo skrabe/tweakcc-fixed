@@ -590,10 +590,12 @@ describe('baselines.json and AOT prompt layering', () => {
     expect(await hasUnappliedSystemPromptChanges(baseDir, [ovDir])).toBe(false);
   });
 
-  it('classifies constant-folded template chunks and slot literals as warnings while flagging genuine drift as errors', async () => {
+  it('patches unique unowned constant-folded chunks/slots in place, warns on ambiguous folds, and errors on genuine drift', async () => {
     const chunkHead = 'Introductory section that remains standalone in AOT.';
     const foldedChunk =
       'Second template chunk verbatim folded into a larger Bun AOT string constant.';
+    const ambiguousFoldedChunk =
+      'Ambiguous folded template chunk appearing inside two distinct AOT strings.';
     const driftedChunk =
       'Second template chunk whose wording drifted in upstream Claude Code.';
     const foldedSlotLit =
@@ -609,6 +611,8 @@ describe('baselines.json and AOT prompt layering', () => {
       `BASH_TEMPLATE_FOLDED_${foldedSlotLit}_PR_SUMMARY_TEMPLATE`,
       otherSlotLit,
       'Unrelated string constant that differs by words from drifted text.',
+      `FIRST_HOST_${ambiguousFoldedChunk}_TAIL_A`,
+      `SECOND_HOST_${ambiguousFoldedChunk}_TAIL_B`,
     ]);
     const view = new AotImageView(image);
     const graph = makeDummyGraph(image);
@@ -618,7 +622,14 @@ describe('baselines.json and AOT prompt layering', () => {
       path.join(baseDir, 'prompt-folded-chunk.md'),
       makePromptMd(
         'Folded Chunk',
-        `${chunkHead}\${VAR_A}Shortened folded body.`
+        `${chunkHead}\${VAR_A}Shortened \\\`folded\\\` body.`
+      )
+    );
+    await fs.writeFile(
+      path.join(baseDir, 'prompt-ambiguous-folded-chunk.md'),
+      makePromptMd(
+        'Ambiguous Folded Chunk',
+        `${chunkHead}\${VAR_A}Shortened ambiguous body.`
       )
     );
     await fs.writeFile(
@@ -658,6 +669,15 @@ describe('baselines.json and AOT prompt layering', () => {
             version: '2.1.340',
           },
           {
+            id: 'prompt-ambiguous-folded-chunk',
+            name: 'Ambiguous Folded Chunk',
+            description: '',
+            pieces: [`${chunkHead}\${`, `}${ambiguousFoldedChunk}`],
+            identifiers: ['1'],
+            identifierMap: { '1': 'VAR_A' },
+            version: '2.1.340',
+          },
+          {
             id: 'prompt-drifted-chunk',
             name: 'Drifted Chunk',
             description: '',
@@ -692,6 +712,22 @@ describe('baselines.json and AOT prompt layering', () => {
       })
     );
 
+    const applied = await applyAotSystemPromptsAndReminders({
+      view,
+      graph,
+      ccVersion: '2.1.340',
+      targetPlatform: 'darwin',
+      promptsDir: baseDir,
+      overlayDirs: [],
+      skipReminders: true,
+    });
+    expect(applied.stringConstantReplacements.get(1)).toBe(
+      'PREFIX_INLINED_CONSTANT_Shortened `folded` body._SUFFIX_INLINED'
+    );
+    expect(applied.stringConstantReplacements.get(2)).toBe(
+      'BASH_TEMPLATE_FOLDED_Shortened folded slot literal override text_PR_SUMMARY_TEMPLATE'
+    );
+
     const val = await validateAotSystemPrompts({
       view,
       graph,
@@ -702,12 +738,10 @@ describe('baselines.json and AOT prompt layering', () => {
     });
 
     const byId = new Map(val.findings.map(f => [f.promptId, f]));
-    expect(byId.get('prompt-folded-chunk')?.severity).toBe('warning');
-    expect(byId.get('prompt-folded-chunk')?.message).toContain(
-      'constant-folded into a larger AOT string constant'
-    );
-    expect(byId.get('prompt-folded-slot')?.severity).toBe('warning');
-    expect(byId.get('prompt-folded-slot')?.message).toContain(
+    expect(byId.has('prompt-folded-chunk')).toBe(false);
+    expect(byId.has('prompt-folded-slot')).toBe(false);
+    expect(byId.get('prompt-ambiguous-folded-chunk')?.severity).toBe('warning');
+    expect(byId.get('prompt-ambiguous-folded-chunk')?.message).toContain(
       'constant-folded into a larger AOT string constant'
     );
     expect(byId.get('prompt-drifted-chunk')?.severity).toBe('error');
@@ -942,5 +976,227 @@ describe('baselines.json and AOT prompt layering', () => {
       'Trimmed shadowed array.'
     );
     expect(res.programTablesPatches).toHaveLength(1);
+  });
+
+  it('compiles strictly bounded proxyPromptRules for system/tools overrides while enforcing drift, surface, and multi-consumer guards', async () => {
+    const fastHead = 'Fast mode switches output speed to ';
+    const fastTail = '. Toggle with /fast whenever needed.';
+    const coordHead = 'Coordinator orchestrates worker tasks cleanly. ';
+    const coordMid = ' End of notes. Extra verbose tutorial using ';
+    const coordTail = ' that gets trimmed away.';
+    const sharedTail =
+      ' Never fabricate pending results while subagents are running.';
+    const forkHead =
+      'A fork runs in the background and keeps output out of context.';
+    const collidedHead =
+      'Collided prompt head shared verbatim by an untouched prompt.';
+    const collidedTail =
+      ' Collided prompt tail shared verbatim by the same untouched prompt.';
+    const toolResHead = 'Tool execution failed because the target ';
+    const toolResTail = ' was missing on disk.';
+    const unboundedHead = 'Unbounded trailing template note with dynamic ';
+    const driftedHead = 'This wording no longer exists in the newer binary ';
+    const driftedTail = ' and must fail strict validation cleanly.';
+
+    const image = buildSyntheticAotImage([
+      fastHead,
+      fastTail,
+      coordHead,
+      coordMid,
+      coordTail,
+      forkHead,
+      sharedTail,
+      collidedHead,
+      collidedTail,
+      toolResHead,
+      toolResTail,
+      unboundedHead,
+      driftedTail,
+    ]);
+    const view = new AotImageView(image);
+    const graph = makeDummyGraph(image);
+
+    const baseDir = await makeTempDir('tweakcc-proxy-rules-');
+    await fs.writeFile(
+      path.join(baseDir, 'system-prompt-fast-wipe.md'),
+      makePromptMd('Fast Wipe', '')
+    );
+    await fs.writeFile(
+      path.join(baseDir, 'system-prompt-coordinator-trim.md'),
+      makePromptMd(
+        'Coordinator Trim',
+        'Coordinator active. ${WORKFLOW_NOTE}${SKILL_NOTE} Done.'
+      )
+    );
+    await fs.writeFile(
+      path.join(baseDir, 'tool-description-fork-shared-tail.md'),
+      makePromptMd('Fork Shared Tail', 'Fork runs in background.${EXTRA_NOTE}')
+    );
+    await fs.writeFile(
+      path.join(baseDir, 'system-prompt-full-collision.md'),
+      makePromptMd('Full Collision', '')
+    );
+    await fs.writeFile(
+      path.join(baseDir, 'tool-result-must-not-wire.md'),
+      makePromptMd('Tool Result', '')
+    );
+    await fs.writeFile(
+      path.join(baseDir, 'system-prompt-unbounded-tail.md'),
+      makePromptMd('Unbounded', '')
+    );
+    await fs.writeFile(
+      path.join(baseDir, 'system-prompt-drifted-wire.md'),
+      makePromptMd('Drifted Wire', '')
+    );
+
+    await fs.writeFile(
+      path.join(baseDir, AOT_BASELINES_FILENAME),
+      JSON.stringify({
+        format: AOT_BASELINES_FORMAT,
+        ccVersion: '2.1.340',
+        prompts: [
+          {
+            id: 'system-prompt-fast-wipe',
+            name: 'Fast Wipe',
+            description: '',
+            pieces: [`${fastHead}\${`, `}${fastTail}`],
+            identifiers: ['1'],
+            identifierMap: { '1': 'FAST_MODEL' },
+            version: '2.1.340',
+          },
+          {
+            id: 'system-prompt-coordinator-trim',
+            name: 'Coordinator Trim',
+            description: '',
+            pieces: [
+              `${coordHead}\${`,
+              '}${',
+              '}${',
+              `}${coordMid}\${`,
+              `}${coordTail}`,
+            ],
+            identifiers: ['1', '2', '3', '4'],
+            identifierMap: {
+              '1': 'WORKFLOW_NOTE',
+              '2': 'SKILL_NOTE',
+              '3': '""',
+              '4': 'DROPPED_VAR',
+            },
+            version: '2.1.340',
+          },
+          {
+            id: 'tool-description-fork-shared-tail',
+            name: 'Fork Shared Tail',
+            description: '',
+            pieces: [`${forkHead}\${`, `}${sharedTail}`],
+            identifiers: ['1'],
+            identifierMap: { '1': 'EXTRA_NOTE' },
+            version: '2.1.340',
+          },
+          {
+            id: 'system-prompt-full-collision',
+            name: 'Full Collision',
+            description: '',
+            pieces: [`${collidedHead}\${`, `}${collidedTail}`],
+            identifiers: ['1'],
+            identifierMap: { '1': 'COLL_VAR' },
+            version: '2.1.340',
+          },
+          {
+            id: 'tool-result-must-not-wire',
+            name: 'Tool Result',
+            description: '',
+            pieces: [`${toolResHead}\${`, `}${toolResTail}`],
+            identifiers: ['1'],
+            identifierMap: { '1': 'RES_VAR' },
+            version: '2.1.340',
+          },
+          {
+            id: 'system-prompt-unbounded-tail',
+            name: 'Unbounded',
+            description: '',
+            pieces: [`${unboundedHead}\${`, '}'],
+            identifiers: ['1'],
+            identifierMap: { '1': 'TAIL_VAR' },
+            version: '2.1.340',
+          },
+          {
+            id: 'system-prompt-drifted-wire',
+            name: 'Drifted Wire',
+            description: '',
+            pieces: [`${driftedHead}\${`, `}${driftedTail}`],
+            identifiers: ['1'],
+            identifierMap: { '1': 'DRIFT_VAR' },
+            version: '2.1.340',
+          },
+        ],
+        unmodifiedClaims: [
+          {
+            text: sharedTail,
+            owners: [{ id: 'tool-description-other-subagent-note' }],
+          },
+          {
+            text: collidedHead,
+            owners: [{ id: 'system-prompt-untouched-twin' }],
+          },
+          {
+            text: collidedTail,
+            owners: [{ id: 'system-prompt-untouched-twin' }],
+          },
+        ],
+      })
+    );
+
+    const res = await applyAotSystemPromptsAndReminders({
+      view,
+      graph,
+      ccVersion: '2.1.340',
+      targetPlatform: 'darwin',
+      promptsDir: baseDir,
+      overlayDirs: [],
+      skipReminders: true,
+    });
+    const rulesById = new Map(res.proxyPromptRules.map(r => [r.id, r]));
+    expect(rulesById.get('system-prompt-fast-wipe')).toMatchObject({
+      surface: 'system',
+      trimBulletOnEmpty: true,
+      outChunks: [''],
+      outSlotIndices: [],
+    });
+    expect(rulesById.get('system-prompt-coordinator-trim')).toMatchObject({
+      surface: 'system',
+      trimBulletOnEmpty: false,
+      outChunks: ['Coordinator active. ', ' Done.'],
+      outSlotIndices: [0],
+    });
+    expect(rulesById.get('tool-description-fork-shared-tail')).toMatchObject({
+      surface: 'tools',
+      trimBulletOnEmpty: false,
+      outChunks: ['Fork runs in background.', ''],
+      outSlotIndices: [0],
+    });
+    expect(rulesById.has('system-prompt-full-collision')).toBe(false);
+    expect(rulesById.has('tool-result-must-not-wire')).toBe(false);
+    expect(rulesById.has('system-prompt-unbounded-tail')).toBe(false);
+    expect(rulesById.has('system-prompt-drifted-wire')).toBe(false);
+
+    const val = await validateAotSystemPrompts({
+      view,
+      graph,
+      ccVersion: '2.1.340',
+      targetPlatform: 'darwin',
+      promptsDir: baseDir,
+      overlayDirs: [],
+    });
+    const findingsById = new Map(val.findings.map(f => [f.promptId, f]));
+    expect(findingsById.has('system-prompt-fast-wipe')).toBe(false);
+    expect(findingsById.has('system-prompt-coordinator-trim')).toBe(false);
+    expect(findingsById.has('tool-description-fork-shared-tail')).toBe(false);
+    expect(findingsById.get('system-prompt-drifted-wire')?.severity).toBe(
+      'error'
+    );
+    expect(findingsById.get('system-prompt-drifted-wire')?.message).toContain(
+      'drifted'
+    );
   });
 });

@@ -6,6 +6,16 @@ export interface AotProxyReminderRule {
   replacement: string;
 }
 
+export interface AotProxyPromptRule {
+  id: string;
+  surface: 'system' | 'tools';
+  chunks: string[];
+  anchorIndex: number;
+  outChunks: string[];
+  outSlotIndices: number[];
+  trimBulletOnEmpty: boolean;
+}
+
 export interface AotFffInstructionHygieneConfig {
   bashGuidance: string;
   ownedToolSuffixes: {
@@ -62,6 +72,7 @@ export interface AotPreloadRuntimeConfig {
     };
     fffInstructionHygiene: AotFffInstructionHygieneConfig | null;
     proxyReminderRules: AotProxyReminderRule[];
+    proxyPromptRules?: AotProxyPromptRule[];
   };
   webFetchUserAgent: string | null;
   processHooks: {
@@ -80,7 +91,10 @@ export interface AotPreloadRuntimeConfig {
 export const generateAotPreloadSource = (
   config: AotPreloadRuntimeConfig
 ): string => {
-  const serialized = JSON.stringify(config);
+  const serialized = JSON.stringify(config).replace(
+    /[^\x20-\x7e]/g,
+    ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0')
+  );
   return `import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -508,6 +522,199 @@ const renderReminderOverride = (template, captured) =>
     Object.prototype.hasOwnProperty.call(captured, key) ? captured[key] : ''
   );
 
+const MAX_PROMPT_SLOT_LEN = 4096;
+
+const applyLinearPromptRule = (text, rule) => {
+  if (typeof text !== 'string' || text.length === 0) return text;
+  const chunks = rule.chunks;
+  const anchorIdx = rule.anchorIndex;
+  const anchor = chunks[anchorIdx];
+  if (!anchor || !text.includes(anchor)) return text;
+
+  let out = text;
+  let searchFrom = 0;
+  let changed = false;
+  let guard = 0;
+  while (guard++ < 16) {
+    const anchorPos = out.indexOf(anchor, searchFrom);
+    if (anchorPos === -1) break;
+
+    const starts = new Array(chunks.length);
+    starts[anchorIdx] = anchorPos;
+    let ok = true;
+
+    for (let i = anchorIdx - 1; i >= 0; i--) {
+      const c = chunks[i];
+      const limitEnd = starts[i + 1];
+      const maxStart = limitEnd - c.length;
+      if (maxStart < 0) {
+        ok = false;
+        break;
+      }
+      const limitStart = Math.max(0, maxStart - MAX_PROMPT_SLOT_LEN);
+      const found = out.lastIndexOf(c, maxStart);
+      if (found === -1 || found < limitStart || found > maxStart) {
+        ok = false;
+        break;
+      }
+      starts[i] = found;
+    }
+
+    if (ok) {
+      for (let i = anchorIdx + 1; i < chunks.length; i++) {
+        const c = chunks[i];
+        const prevEnd = starts[i - 1] + chunks[i - 1].length;
+        const limitEnd = Math.min(out.length, prevEnd + MAX_PROMPT_SLOT_LEN + c.length);
+        const found = out.indexOf(c, prevEnd);
+        if (found === -1 || found + c.length > limitEnd) {
+          ok = false;
+          break;
+        }
+        starts[i] = found;
+      }
+    }
+
+    if (ok && chunks.length > 1) {
+      const spanStartCheck = starts[0];
+      const spanEndCheck = starts[chunks.length - 1] + chunks[chunks.length - 1].length;
+      for (let i = 0; i < chunks.length - 1; i++) {
+        const slotText = out.slice(starts[i] + chunks[i].length, starts[i + 1]);
+        if (
+          (chunks[i].length >= 8 && slotText.includes(chunks[i])) ||
+          (chunks[i + 1].length >= 8 && slotText.includes(chunks[i + 1]))
+        ) {
+          ok = false;
+          break;
+        }
+      }
+      if (
+        ok &&
+        chunks[0].length >= 8 &&
+        out.indexOf(chunks[0], spanStartCheck + 1) !== -1 &&
+        out.indexOf(chunks[0], spanStartCheck + 1) < spanEndCheck
+      ) {
+        ok = false;
+      }
+    }
+
+    if (!ok) {
+      searchFrom = anchorPos + 1;
+      continue;
+    }
+
+    const slotCount = chunks.length - 1;
+    const captured = new Array(slotCount);
+    for (let i = 0; i < slotCount; i++) {
+      captured[i] = out.slice(starts[i] + chunks[i].length, starts[i + 1]);
+    }
+
+    let rep = '';
+    for (let i = 0; i < rule.outChunks.length; i++) {
+      rep += rule.outChunks[i];
+      if (i < rule.outSlotIndices.length) {
+        rep += captured[rule.outSlotIndices[i]] || '';
+      }
+    }
+
+    let spanStart = starts[0];
+    let spanEnd = starts[chunks.length - 1] + chunks[chunks.length - 1].length;
+    if (rule.trimBulletOnEmpty && rep.length === 0) {
+      const lineStart = out.lastIndexOf('\\n', spanStart - 1) + 1;
+      const linePrefix = out.slice(lineStart, spanStart);
+      const afterChar = spanEnd < out.length ? out[spanEnd] : '';
+      if (/^[ \\t]*-[ \\t]+$/.test(linePrefix) && (afterChar === '\\n' || afterChar === '')) {
+        if (lineStart > 0 && afterChar === '\\n') {
+          spanStart = lineStart - 1;
+        } else if (afterChar === '\\n') {
+          spanStart = lineStart;
+          spanEnd = spanEnd + 1;
+        } else if (lineStart > 0) {
+          spanStart = lineStart - 1;
+        } else {
+          spanStart = lineStart;
+        }
+      }
+    }
+
+    let before = out.slice(0, spanStart);
+    let after = out.slice(spanEnd);
+    if (rule.trimBulletOnEmpty && rep.length === 0) {
+      let trailingNl = 0;
+      while (trailingNl < before.length && before[before.length - 1 - trailingNl] === '\\n') {
+        trailingNl++;
+      }
+      let leadingNl = 0;
+      while (leadingNl < after.length && after[leadingNl] === '\\n') {
+        leadingNl++;
+      }
+      if (trailingNl + leadingNl > 2) {
+        const drop = trailingNl + leadingNl - 2;
+        const dropAfter = Math.min(leadingNl, drop);
+        const dropBefore = drop - dropAfter;
+        if (dropAfter > 0) after = after.slice(dropAfter);
+        if (dropBefore > 0) before = before.slice(0, before.length - dropBefore);
+      }
+    }
+
+    out = before + rep + after;
+    searchFrom = before.length + rep.length;
+  }
+
+  return out;
+};
+
+const applyProxyPromptRulesToText = (text, surface) => {
+  if (typeof text !== 'string' || text.length === 0) return text;
+  const rules = CFG.apiTransforms.proxyPromptRules || [];
+  if (rules.length === 0) return text;
+  let out = text;
+  for (let i = 0; i < rules.length; i++) {
+    const rule = rules[i];
+    if (rule.surface !== surface) continue;
+    out = applyLinearPromptRule(out, rule);
+  }
+  return out;
+};
+
+const SCHEMA_MAP_KEYS = ['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas'];
+const SCHEMA_OBJ_KEYS = ['additionalProperties', 'items', 'additionalItems', 'not', 'if', 'then', 'else'];
+const SCHEMA_ARR_KEYS = ['prefixItems', 'anyOf', 'oneOf', 'allOf'];
+
+const applyProxyPromptRulesToSchema = (node, depth = 0) => {
+  if (!node || typeof node !== 'object' || Array.isArray(node) || depth > 16) return;
+  if (typeof node.description === 'string') {
+    node.description = applyProxyPromptRulesToText(node.description, 'tools');
+  }
+  for (let i = 0; i < SCHEMA_MAP_KEYS.length; i++) {
+    const mapVal = node[SCHEMA_MAP_KEYS[i]];
+    if (mapVal && typeof mapVal === 'object' && !Array.isArray(mapVal)) {
+      for (const propKey of Object.keys(mapVal)) {
+        applyProxyPromptRulesToSchema(mapVal[propKey], depth + 1);
+      }
+    }
+  }
+  for (let i = 0; i < SCHEMA_OBJ_KEYS.length; i++) {
+    const sub = node[SCHEMA_OBJ_KEYS[i]];
+    if (sub && typeof sub === 'object') {
+      if (Array.isArray(sub)) {
+        for (let j = 0; j < sub.length; j++) {
+          applyProxyPromptRulesToSchema(sub[j], depth + 1);
+        }
+      } else {
+        applyProxyPromptRulesToSchema(sub, depth + 1);
+      }
+    }
+  }
+  for (let i = 0; i < SCHEMA_ARR_KEYS.length; i++) {
+    const arr = node[SCHEMA_ARR_KEYS[i]];
+    if (Array.isArray(arr)) {
+      for (let j = 0; j < arr.length; j++) {
+        applyProxyPromptRulesToSchema(arr[j], depth + 1);
+      }
+    }
+  }
+};
+
 let cachedCustomOutputStyles = null;
 
 const loadCustomOutputStyleReminders = () => {
@@ -623,11 +830,11 @@ const transformSystemReminderBlock = (text, seenClaudeMd, hasBashTool) => {
 const transformRoleSystemText = (text) => {
   if (typeof text !== 'string' || text.length === 0) return text;
   const t = CFG.apiTransforms;
-  let out = text;
+  let out = applyProxyPromptRulesToText(text, 'system');
 
   if (t.emptyEnvironment) {
-    out = out.replace(/^# Environment[ \\t]*\\n*(?=\\n\\n|$)/, '');
-    out = out.replace(/\\n\\n# Environment[ \\t]*(?=\\n\\n|$)/g, '');
+    out = out.replace(/^# Environment[ \\t]*(?:\\n[ \\t]*-[ \\t]*)*\\n*(?=\\n\\n|$)/, '');
+    out = out.replace(/\\n\\n# Environment[ \\t]*(?:\\n[ \\t]*-[ \\t]*)*(?=\\n\\n|$)/g, '');
   }
 
   if (t.suppressDeferredTools) {
@@ -712,7 +919,7 @@ const BUILT_IN_REWIND_UP_TO_NEEDLES = [
 
 const stripReadToolLineNumbers = (text) => {
   if (typeof text !== 'string' || text.length === 0) return text;
-  return text.replace(/(^|\\n) *\\d+[→\\t]/g, '$1');
+  return text.replace(/(^|\\n) *\\d+[\\u2192\\t]/g, '$1');
 };
 
 const transformApiRequestPayload = (body) => {
@@ -729,6 +936,29 @@ const transformApiRequestPayload = (body) => {
     }
   }
 
+  if (Array.isArray(t.proxyPromptRules) && t.proxyPromptRules.length > 0) {
+    if (typeof body.system === 'string') {
+      body.system = applyProxyPromptRulesToText(body.system, 'system');
+    } else if (Array.isArray(body.system)) {
+      for (const block of body.system) {
+        if (block && typeof block === 'object' && typeof block.text === 'string') {
+          block.text = applyProxyPromptRulesToText(block.text, 'system');
+        }
+      }
+    }
+    if (Array.isArray(body.tools)) {
+      for (const tool of body.tools) {
+        if (!tool || typeof tool !== 'object') continue;
+        if (typeof tool.description === 'string') {
+          tool.description = applyProxyPromptRulesToText(tool.description, 'tools');
+        }
+        if (tool.input_schema && typeof tool.input_schema === 'object') {
+          applyProxyPromptRulesToSchema(tool.input_schema, 0);
+        }
+      }
+    }
+  }
+
   if (t.emptyEnvironment && Array.isArray(body.system)) {
     for (const block of body.system) {
       if (block && typeof block === 'object' && typeof block.text === 'string') {
@@ -736,7 +966,10 @@ const transformApiRequestPayload = (body) => {
           block.text = block.text.replace(/<env>\\s*<\\/env>/g, '');
         }
         if (block.text.includes('# Environment')) {
-          block.text = block.text.replace(/(?:^|\\n\\n)# Environment[ \\t]*(?=\\n\\n|$)/g, '');
+          block.text = block.text.replace(
+            /(?:^|\\n\\n)# Environment[ \\t]*(?:\\n[ \\t]*-[ \\t]*)*(?=\\n\\n|$)/g,
+            ''
+          );
         }
       }
     }

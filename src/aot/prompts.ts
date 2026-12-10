@@ -44,10 +44,14 @@ import {
   locateStringArrayByFirstCid,
 } from './dataTable';
 import { AOT_IMAGE_SECTION, type AotImageView } from './image';
-import type { AotProxyReminderRule } from './preloadRuntime';
+import type {
+  AotProxyPromptRule,
+  AotProxyReminderRule,
+} from './preloadRuntime';
 
 const MIN_TEMPLATE_CHUNK_LENGTH = 16;
 const MIN_REMINDER_CHUNK_LENGTH = 20;
+const MIN_PROXY_PROMPT_ANCHOR_LENGTH = 24;
 
 const IDENTITY_PROMPT_IDS = new Set([
   'system-prompt-identity',
@@ -64,6 +68,7 @@ export interface AotPromptApplyResult {
   appliedPromptTexts: Map<string, string>;
   identityOverrideApplied: boolean;
   proxyReminderRules: AotProxyReminderRule[];
+  proxyPromptRules: AotProxyPromptRule[];
   catalogCount: number;
   expectedOverrideCount: number;
   catalogueError: string | null;
@@ -530,6 +535,63 @@ const hasAnyNonAtomCid = (
     if (!view.isStringConstantAtomOrIdentifier(entry[i])) return true;
   }
   return false;
+};
+
+const resolveUniqueConstantFoldedHost = (
+  view: AotImageView,
+  rawText: string
+): { cid: number; needle: string; originalText: string } | null => {
+  const unesc = unescapeJsTemplatePiece(rawText);
+  const needles: string[] = [];
+  if (rawText.length >= MIN_TEMPLATE_CHUNK_LENGTH) needles.push(rawText);
+  if (unesc !== rawText && unesc.length >= MIN_TEMPLATE_CHUNK_LENGTH) {
+    needles.push(unesc);
+  }
+  if (needles.length === 0) return null;
+  const minLen =
+    needles.length === 1
+      ? needles[0].length
+      : Math.min(needles[0].length, needles[1].length);
+  const lookup = view.getStringConstantLookup();
+  let found: { cid: number; needle: string; originalText: string } | null =
+    null;
+  for (const text of lookup.keys()) {
+    if (text.length <= minLen) continue;
+    let matchedNeedle: string | null = null;
+    for (let i = 0; i < needles.length; i++) {
+      const needle = needles[i];
+      if (text.length > needle.length && text.includes(needle)) {
+        matchedNeedle = needle;
+        break;
+      }
+    }
+    if (matchedNeedle === null) continue;
+    const entry = lookup.get(text);
+    if (entry === undefined) continue;
+    let nonAtomCid: number | null = null;
+    let nonAtomCount = 0;
+    if (typeof entry === 'number') {
+      if (!view.isStringConstantAtomOrIdentifier(entry)) {
+        nonAtomCid = entry;
+        nonAtomCount = 1;
+      }
+    } else {
+      for (let i = 0; i < entry.length; i++) {
+        if (!view.isStringConstantAtomOrIdentifier(entry[i])) {
+          nonAtomCid = entry[i];
+          nonAtomCount++;
+        }
+      }
+    }
+    if (nonAtomCount === 0) continue;
+    if (nonAtomCount > 1 || found !== null) return null;
+    const firstIdx = text.indexOf(matchedNeedle);
+    if (firstIdx === -1 || text.indexOf(matchedNeedle, firstIdx + 1) !== -1) {
+      return null;
+    }
+    found = { cid: nonAtomCid!, needle: matchedNeedle, originalText: text };
+  }
+  return found;
 };
 
 const isConstantFoldedIntoLargerString = (
@@ -1091,6 +1153,108 @@ const isSafeProxyReminderTemplate = (
   return longestLiteral >= 16 || totalLiteral >= 24;
 };
 
+const resolveProxyPromptSurface = (
+  promptId: string
+): 'system' | 'tools' | null => {
+  if (
+    promptId.startsWith('system-prompt-') ||
+    promptId.startsWith('agent-prompt-') ||
+    promptId.startsWith('skill-') ||
+    promptId.startsWith('slash-command-')
+  ) {
+    return 'system';
+  }
+  if (
+    promptId.startsWith('tool-description-') ||
+    promptId.startsWith('tool-parameter-')
+  ) {
+    return 'tools';
+  }
+  return null;
+};
+
+const coalesceTemplateForWire = (
+  rawChunks: readonly string[],
+  rawSlots: readonly string[]
+): { chunks: string[]; slots: string[] } => {
+  const unescaped = rawChunks.map(c =>
+    normalizeLineEndings(unescapeJsTemplatePiece(c))
+  );
+  const nonEmptyChunks: string[] = [unescaped[0] ?? ''];
+  const nonEmptySlots: string[] = [];
+  for (let i = 0; i < rawSlots.length; i++) {
+    const slot = rawSlots[i];
+    const nextChunk = unescaped[i + 1] ?? '';
+    if (isEmptyStringSlot(slot)) {
+      nonEmptyChunks[nonEmptyChunks.length - 1] += nextChunk;
+    } else {
+      nonEmptySlots.push(slot);
+      nonEmptyChunks.push(nextChunk);
+    }
+  }
+
+  const chunks: string[] = [nonEmptyChunks[0] ?? ''];
+  const slots: string[] = [];
+  for (let i = 0; i < nonEmptySlots.length; i++) {
+    const slot = nonEmptySlots[i];
+    const nextChunk = nonEmptyChunks[i + 1] ?? '';
+    if (
+      slots.length > 0 &&
+      chunks[chunks.length - 1] === '' &&
+      chunks.length > 1
+    ) {
+      slots[slots.length - 1] = `${slots[slots.length - 1]}\0${slot}`;
+      chunks[chunks.length - 1] = nextChunk;
+    } else {
+      slots.push(slot);
+      chunks.push(nextChunk);
+    }
+  }
+  return { chunks, slots };
+};
+
+const existsChunkInAotPool = (
+  view: AotImageView,
+  scIndex: AotNonAtomIndex,
+  rawText: string
+): boolean => {
+  const lookup = view.getStringConstantLookup();
+  const direct = lookup.get(rawText);
+  if (direct !== undefined && hasAnyNonAtomCid(view, direct)) return true;
+  const unesc = unescapeJsTemplatePiece(rawText);
+  if (unesc !== rawText) {
+    const unescEntry = lookup.get(unesc);
+    if (unescEntry !== undefined && hasAnyNonAtomCid(view, unescEntry)) {
+      return true;
+    }
+  }
+  if (scIndex.resolveUniqueTrimmed(rawText) !== null) return true;
+  if (unesc !== rawText && scIndex.resolveUniqueTrimmed(unesc) !== null) {
+    return true;
+  }
+  const trimmed = rawText.trim();
+  if (trimmed.length >= MIN_TEMPLATE_CHUNK_LENGTH) {
+    const trimEntry = lookup.get(trimmed);
+    if (trimEntry !== undefined && hasAnyNonAtomCid(view, trimEntry)) {
+      return true;
+    }
+  }
+  const trimmedUnesc = unesc.trim();
+  if (
+    trimmedUnesc !== trimmed &&
+    trimmedUnesc.length >= MIN_TEMPLATE_CHUNK_LENGTH
+  ) {
+    const trimUnescEntry = lookup.get(trimmedUnesc);
+    if (
+      trimUnescEntry !== undefined &&
+      hasAnyNonAtomCid(view, trimUnescEntry)
+    ) {
+      return true;
+    }
+  }
+  return isConstantFoldedIntoLargerString(view, rawText);
+};
+
 interface PlannedPromptCommit {
   promptId: string;
   name: string;
@@ -1099,6 +1263,14 @@ interface PlannedPromptCommit {
   overrideLength: number;
   planned: Map<number, string>;
   isMultiChunk: boolean;
+  proxyFallback?: {
+    prChunks: string[];
+    prSlots: string[];
+    ovChunks: string[];
+    ovSlots: string[];
+    overrideTrimmed: string;
+    baselineTrimmed: string;
+  };
 }
 
 export const applyAotSystemPromptsAndReminders = async (params: {
@@ -1142,6 +1314,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
   const appliedHashUpdates: Record<string, string> = {};
   const appliedPromptTexts = new Map<string, string>();
   const proxyReminderRules: AotProxyReminderRule[] = [];
+  const proxyPromptRules: AotProxyPromptRule[] = [];
   let identityOverrideApplied = false;
 
   const sameAsSystemPromptsDir =
@@ -1305,6 +1478,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       appliedPromptTexts,
       identityOverrideApplied,
       proxyReminderRules,
+      proxyPromptRules,
       catalogCount: stringsFile?.prompts.length ?? 0,
       expectedOverrideCount: 0,
       catalogueError,
@@ -1334,6 +1508,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       appliedPromptTexts,
       identityOverrideApplied,
       proxyReminderRules,
+      proxyPromptRules,
       catalogCount: promptById.size,
       expectedOverrideCount: 0,
       catalogueError: msg,
@@ -1533,6 +1708,223 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     });
   };
 
+  let cachedUnmodifiedOwnersByText: Map<string, Set<string>> | null = null;
+  const getUnmodifiedOwnersByText = (): Map<string, Set<string>> => {
+    if (cachedUnmodifiedOwnersByText) return cachedUnmodifiedOwnersByText;
+    const map = new Map<string, Set<string>>();
+    const addOwner = (key: string, ownerId: string) => {
+      if (key.length < MIN_TEMPLATE_CHUNK_LENGTH) return;
+      let set = map.get(key);
+      if (!set) {
+        set = new Set<string>();
+        map.set(key, set);
+      }
+      set.add(ownerId);
+    };
+    for (const claim of unmodifiedClaims) {
+      for (const owner of claim.owners) {
+        if (
+          owner.platforms &&
+          owner.platforms.length > 0 &&
+          !owner.platforms.includes(effectivePlatform)
+        ) {
+          continue;
+        }
+        addOwner(claim.text, owner.id);
+        const trimmed = claim.text.trim();
+        if (trimmed !== claim.text) addOwner(trimmed, owner.id);
+      }
+    }
+    cachedUnmodifiedOwnersByText = map;
+    return map;
+  };
+
+  const hasSharedFullPromptCollision = (
+    promptId: string,
+    prChunks: readonly string[]
+  ): boolean => {
+    const sigChunks = prChunks.filter(
+      c => c.trim().length >= MIN_TEMPLATE_CHUNK_LENGTH
+    );
+    if (sigChunks.length === 0) return true;
+    const claimSets = getClaimSets();
+    const lookup = view.getStringConstantLookup();
+    const unmodByText = getUnmodifiedOwnersByText();
+    let intersection: Set<string> | null = null;
+    for (let i = 0; i < sigChunks.length; i++) {
+      const raw = sigChunks[i];
+      const unesc = unescapeJsTemplatePiece(raw);
+      const ownersForChunk = new Set<string>();
+      const addFromCid = (cid: number | null) => {
+        if (cid === null) return;
+        const claimants = claimSets.get(cid);
+        if (!claimants) return;
+        for (const ownerId of claimants) {
+          if (ownerId !== promptId) ownersForChunk.add(ownerId);
+        }
+      };
+      const addFromLookupKey = (key: string) => {
+        const entry = lookup.get(key);
+        if (entry === undefined) return;
+        if (typeof entry === 'number') {
+          if (!view.isStringConstantAtomOrIdentifier(entry)) {
+            addFromCid(entry);
+          }
+        } else {
+          for (let j = 0; j < entry.length; j++) {
+            if (!view.isStringConstantAtomOrIdentifier(entry[j])) {
+              addFromCid(entry[j]);
+            }
+          }
+        }
+      };
+      addFromLookupKey(raw);
+      if (unesc !== raw) addFromLookupKey(unesc);
+      addFromLookupKey(raw.trim());
+      if (unesc !== raw) addFromLookupKey(unesc.trim());
+      addFromCid(scIndex.resolveUniqueTrimmed(raw));
+      if (unesc !== raw) addFromCid(scIndex.resolveUniqueTrimmed(unesc));
+      const addFromMap = (key: string) => {
+        const set = unmodByText.get(key);
+        if (!set) return;
+        for (const ownerId of set) {
+          if (ownerId !== promptId) ownersForChunk.add(ownerId);
+        }
+      };
+      addFromMap(raw);
+      addFromMap(raw.trim());
+      if (unesc !== raw) {
+        addFromMap(unesc);
+        addFromMap(unesc.trim());
+      }
+      if (ownersForChunk.size === 0) {
+        for (const [otherId, otherPrompt] of promptById.entries()) {
+          if (otherId === promptId) continue;
+          if (
+            otherPrompt.platforms &&
+            otherPrompt.platforms.length > 0 &&
+            !otherPrompt.platforms.includes(effectivePlatform)
+          ) {
+            continue;
+          }
+          const otherInfo = getBaselineInfo(otherPrompt);
+          const otherPieces = otherInfo.prSplit
+            ? otherInfo.prSplit.chunks
+            : [otherInfo.baselineTrimmed];
+          for (let j = 0; j < otherPieces.length; j++) {
+            const op = otherPieces[j];
+            if (
+              op === raw ||
+              op.trim() === raw.trim() ||
+              unescapeJsTemplatePiece(op).trim() === unesc.trim()
+            ) {
+              ownersForChunk.add(otherId);
+              break;
+            }
+          }
+        }
+      }
+      if (ownersForChunk.size === 0) return false;
+      if (intersection === null) {
+        intersection = ownersForChunk;
+      } else {
+        for (const ownerId of intersection) {
+          if (!ownersForChunk.has(ownerId)) {
+            intersection.delete(ownerId);
+          }
+        }
+        if (intersection.size === 0) return false;
+      }
+    }
+    return intersection !== null && intersection.size > 0;
+  };
+
+  const tryQueueProxyPromptRule = (params: {
+    promptId: string;
+    name: string;
+    mdContent: string;
+    prChunks: readonly string[];
+    prSlots: readonly string[];
+    ovChunks: readonly string[];
+    ovSlots: readonly string[];
+    baselineTrimmed: string;
+    overrideTrimmed: string;
+  }): { applied: boolean; drifted: boolean } => {
+    const surface = resolveProxyPromptSurface(params.promptId);
+    if (!surface) return { applied: false, drifted: false };
+    const pr = coalesceTemplateForWire(params.prChunks, params.prSlots);
+    if (
+      pr.chunks.length === 0 ||
+      pr.chunks[0].trim().length === 0 ||
+      pr.chunks[pr.chunks.length - 1].trim().length === 0
+    ) {
+      return { applied: false, drifted: false };
+    }
+    let anchorIndex = 0;
+    for (let i = 1; i < pr.chunks.length; i++) {
+      if (pr.chunks[i].length > pr.chunks[anchorIndex].length) {
+        anchorIndex = i;
+      }
+    }
+    if (pr.chunks[anchorIndex].trim().length < MIN_PROXY_PROMPT_ANCHOR_LENGTH) {
+      return { applied: false, drifted: false };
+    }
+    const ov =
+      params.overrideTrimmed.length === 0
+        ? { chunks: [''], slots: [] }
+        : coalesceTemplateForWire(params.ovChunks, params.ovSlots);
+    const outSlotIndices: number[] = [];
+    let searchSlotFrom = 0;
+    for (let i = 0; i < ov.slots.length; i++) {
+      const slot = ov.slots[i];
+      let matchedIdx = pr.slots.indexOf(slot, searchSlotFrom);
+      if (matchedIdx === -1) {
+        matchedIdx = pr.slots.indexOf(slot);
+      }
+      if (matchedIdx === -1) {
+        return { applied: false, drifted: false };
+      }
+      outSlotIndices.push(matchedIdx);
+      searchSlotFrom = matchedIdx + 1;
+    }
+    for (let i = 0; i < params.prChunks.length; i++) {
+      const chunk = params.prChunks[i];
+      if (chunk.trim().length < 8) continue;
+      if (!existsChunkInAotPool(view, scIndex, chunk)) {
+        return { applied: false, drifted: true };
+      }
+    }
+    if (hasSharedFullPromptCollision(params.promptId, params.prChunks)) {
+      return { applied: false, drifted: false };
+    }
+    proxyPromptRules.push({
+      id: params.promptId,
+      surface,
+      chunks: pr.chunks,
+      anchorIndex,
+      outChunks: ov.chunks,
+      outSlotIndices,
+      trimBulletOnEmpty: params.overrideTrimmed.length === 0,
+    });
+    appliedHashUpdates[params.promptId] = computeMD5Hash(params.mdContent);
+    appliedPromptTexts.set(
+      params.promptId,
+      normalizeLineEndings(params.mdContent).trim()
+    );
+    if (IDENTITY_PROMPT_IDS.has(params.promptId)) {
+      identityOverrideApplied = true;
+    }
+    const diff = params.baselineTrimmed.length - params.overrideTrimmed.length;
+    results.push({
+      id: params.promptId,
+      name: params.name,
+      group: PatchGroup.SYSTEM_PROMPTS,
+      applied: true,
+      details: formatCharDiff(diff, ' (via proxy)'),
+    });
+    return { applied: true, drifted: false };
+  };
+
   for (let entryIdx = 0; entryIdx < candidateMdEntries.length; entryIdx++) {
     const rawMd = loadedRawMd[entryIdx];
     if (rawMd === null) continue;
@@ -1676,6 +2068,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     }
 
     const planned = new Map<number, string>();
+    const foldedHostCids = new Set<number>();
     let abortReason: string | null = null;
     let needsMultiClaimCheck = false;
 
@@ -1724,16 +2117,127 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     const droppableAlignment = alignWithDroppableLiteralSlots();
 
     if (!exactSlotCount && !droppableAlignment) {
+      const proxyRes = tryQueueProxyPromptRule({
+        promptId,
+        name: md.name || catalogPrompt.name,
+        mdContent: md.content,
+        prChunks: prSplit.chunks,
+        prSlots: prSplit.slots,
+        ovChunks: ovSplit.chunks,
+        ovSlots: ovSplit.slots,
+        baselineTrimmed,
+        overrideTrimmed,
+      });
+      if (proxyRes.applied) continue;
       results.push({
         id: promptId,
         name: md.name || catalogPrompt.name,
         group: PatchGroup.SYSTEM_PROMPTS,
         applied: false,
         skipped: true,
-        details: `AOT template slots differ (${prSplit.slots.length} -> ${ovSplit.slots.length}) — all-or-nothing skip`,
+        details: proxyRes.drifted
+          ? 'baseline template chunk drifted from AOT string pool'
+          : `AOT template slots differ (${prSplit.slots.length} -> ${ovSplit.slots.length}) — all-or-nothing skip`,
       });
       continue;
     }
+
+    const planFoldedReplacement = (
+      label: string,
+      prText: string,
+      ovReplacement: string
+    ): string | null => {
+      const host = resolveUniqueConstantFoldedHost(view, prText);
+      if (!host) {
+        if (isConstantFoldedIntoLargerString(view, prText)) {
+          return `${label} constant-folded into a larger AOT string constant — skipped for safety`;
+        }
+        return `${label} not uniquely present in AOT string pool`;
+      }
+      if (
+        claimedByApplied.has(host.cid) ||
+        (planned.has(host.cid) && !foldedHostCids.has(host.cid))
+      ) {
+        return `${label} constant-folded into a larger AOT string constant — skipped for safety`;
+      }
+      const claimants = getClaimSets().get(host.cid);
+      if (claimants) {
+        for (const ownerId of claimants) {
+          if (ownerId !== promptId) {
+            return `${label} constant-folded into a larger AOT string constant — skipped for safety`;
+          }
+        }
+      }
+      const unmodByText = getUnmodifiedOwnersByText();
+      for (const claimKey of [
+        prText,
+        prText.trim(),
+        host.needle,
+        host.needle.trim(),
+      ]) {
+        const owners = unmodByText.get(claimKey);
+        if (owners) {
+          for (const ownerId of owners) {
+            if (ownerId !== promptId) {
+              return `${label} constant-folded into a larger AOT string constant — skipped for safety`;
+            }
+          }
+        }
+      }
+      for (const claim of unmodifiedClaims) {
+        if (
+          claim.text.length >= MIN_TEMPLATE_CHUNK_LENGTH &&
+          (claim.text.includes(host.needle) || host.needle.includes(claim.text))
+        ) {
+          for (const owner of claim.owners) {
+            if (
+              owner.id !== promptId &&
+              (!owner.platforms ||
+                owner.platforms.length === 0 ||
+                owner.platforms.includes(effectivePlatform))
+            ) {
+              return `${label} constant-folded into a larger AOT string constant — skipped for safety`;
+            }
+          }
+        }
+      }
+      for (const [otherId, otherPrompt] of promptById.entries()) {
+        if (otherId === promptId) continue;
+        if (
+          otherPrompt.platforms &&
+          otherPrompt.platforms.length > 0 &&
+          !otherPrompt.platforms.includes(effectivePlatform)
+        ) {
+          continue;
+        }
+        const otherInfo = getBaselineInfo(otherPrompt);
+        if (
+          otherInfo.baselineTrimmed.includes(host.needle) ||
+          unescapeJsTemplatePiece(otherInfo.baselineTrimmed).includes(
+            host.needle
+          )
+        ) {
+          return `${label} constant-folded into a larger AOT string constant — skipped for safety`;
+        }
+      }
+      const currentText = planned.get(host.cid) ?? host.originalText;
+      const idx = currentText.indexOf(host.needle);
+      if (idx === -1 || currentText.indexOf(host.needle, idx + 1) !== -1) {
+        return `${label} constant-folded into a larger AOT string constant — skipped for safety`;
+      }
+      const effectiveReplacement =
+        ovReplacement.length > 0
+          ? unescapeJsTemplatePiece(ovReplacement)
+          : ovReplacement;
+      planned.set(
+        host.cid,
+        currentText.slice(0, idx) +
+          effectiveReplacement +
+          currentText.slice(idx + host.needle.length)
+      );
+      foldedHostCids.add(host.cid);
+      return null;
+    };
 
     const planTemplateChunk = (
       chunkIdx: number,
@@ -1753,10 +2257,11 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         scIndex,
       });
       if (!resolved) {
-        if (isConstantFoldedIntoLargerString(view, prChunk)) {
-          return `template chunk #${chunkIdx} constant-folded into a larger AOT string constant — skipped for safety`;
-        }
-        return `template chunk #${chunkIdx} not uniquely present in AOT string pool`;
+        return planFoldedReplacement(
+          `template chunk #${chunkIdx}`,
+          prChunk,
+          ovReplacement
+        );
       }
       const { cid, matchedViaTrim, matchedSource } = resolved;
       const claimants = getClaimSets().get(cid);
@@ -1859,10 +2364,16 @@ export const applyAotSystemPromptsAndReminders = async (params: {
           }
           const cid = resolveUniqueCid(prLit, scIndex);
           if (cid === null) {
-            abortReason = isConstantFoldedIntoLargerString(view, prLit)
-              ? `slot #${sIdx} literal constant-folded into a larger AOT string constant — skipped for safety`
-              : `slot #${sIdx} literal not uniquely present in AOT string pool`;
-            break;
+            const foldedErr = planFoldedReplacement(
+              `slot #${sIdx} literal`,
+              prLit,
+              ovLit
+            );
+            if (foldedErr !== null) {
+              abortReason = foldedErr;
+              break;
+            }
+            continue;
           }
           const claimants = getClaimSets().get(cid);
           if (claimants && claimants.size > 1) needsMultiClaimCheck = true;
@@ -1890,6 +2401,23 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     }
 
     if (abortReason !== null || planned.size === 0) {
+      if (abortReason !== null && isStructuralAotSkip(abortReason)) {
+        const proxyRes = tryQueueProxyPromptRule({
+          promptId,
+          name: md.name || catalogPrompt.name,
+          mdContent: md.content,
+          prChunks: prSplit.chunks,
+          prSlots: prSplit.slots,
+          ovChunks: ovSplit.chunks,
+          ovSlots: ovSplit.slots,
+          baselineTrimmed,
+          overrideTrimmed,
+        });
+        if (proxyRes.applied) continue;
+        if (proxyRes.drifted) {
+          abortReason = 'baseline template chunk drifted from AOT string pool';
+        }
+      }
       results.push({
         id: promptId,
         name: md.name || catalogPrompt.name,
@@ -1909,6 +2437,14 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       overrideLength: overrideTrimmed.length,
       planned,
       isMultiChunk: true,
+      proxyFallback: {
+        prChunks: prSplit.chunks,
+        prSlots: prSplit.slots,
+        ovChunks: ovSplit.chunks,
+        ovSlots: ovSplit.slots,
+        overrideTrimmed,
+        baselineTrimmed,
+      },
     };
 
     if (needsMultiClaimCheck) {
@@ -1956,6 +2492,15 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       if (eligible.has(commit.promptId)) {
         commitPromptPlan(commit);
       } else {
+        if (commit.proxyFallback) {
+          const proxyRes = tryQueueProxyPromptRule({
+            promptId: commit.promptId,
+            name: commit.name,
+            mdContent: commit.mdContent,
+            ...commit.proxyFallback,
+          });
+          if (proxyRes.applied) continue;
+        }
         results.push({
           id: commit.promptId,
           name: commit.name,
@@ -2330,6 +2875,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     appliedPromptTexts,
     identityOverrideApplied,
     proxyReminderRules,
+    proxyPromptRules,
     catalogCount,
     expectedOverrideCount,
     catalogueError,

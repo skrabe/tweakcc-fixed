@@ -386,6 +386,70 @@ describe('AOT preload runtime generation & safety invariants', () => {
           replacement: '{{heading}}\n{{listing}}',
         },
       ],
+      proxyPromptRules: [
+        {
+          id: 'system-prompt-fast-mode-environment-note',
+          surface: 'system',
+          chunks: [
+            'Fast mode for Claude Code switches the session to ',
+            '. Toggle with /fast.',
+          ],
+          anchorIndex: 0,
+          outChunks: [''],
+          outSlotIndices: [],
+          trimBulletOnEmpty: true,
+        },
+        {
+          id: 'system-prompt-coordinator-mode',
+          surface: 'system',
+          chunks: [
+            'Coordinator orchestrates engineering tasks cleanly. ',
+            ' Long verbose examples mentioning ',
+            ' end here.',
+          ],
+          anchorIndex: 0,
+          outChunks: ['Coordinator active. ', ' Ready.'],
+          outSlotIndices: [0],
+          trimBulletOnEmpty: false,
+        },
+        {
+          id: 'tool-description-snooze-delay',
+          surface: 'tools',
+          chunks: [
+            'Schedule resume in dynamic mode using ',
+            ' with default verbose guidance ',
+            ' omitted cleanly.',
+          ],
+          anchorIndex: 0,
+          outChunks: ['Resume via ', '.'],
+          outSlotIndices: [0],
+          trimBulletOnEmpty: false,
+        },
+        {
+          id: 'tool-parameter-snooze-delay',
+          surface: 'tools',
+          chunks: [
+            'Delay in seconds before next autonomous wakeup tick (max ',
+            ' seconds).',
+          ],
+          anchorIndex: 0,
+          outChunks: ['Delay in seconds (max ', 's).'],
+          outSlotIndices: [0],
+          trimBulletOnEmpty: false,
+        },
+        {
+          id: 'system-prompt-emdash-models',
+          surface: 'system',
+          chunks: [
+            'The most recent Claude models are the Claude 5 family. Model IDs — ',
+            '. Default to the latest models.',
+          ],
+          anchorIndex: 0,
+          outChunks: [''],
+          outSlotIndices: [],
+          trimBulletOnEmpty: true,
+        },
+      ],
     },
     webFetchUserAgent: 'CustomUA/1.0',
     processHooks: {
@@ -415,6 +479,7 @@ describe('AOT preload runtime generation & safety invariants', () => {
     expect(src).toContain('TWEAKCC_PRELOAD_SELFTEST');
     expect(src).not.toContain("Object.defineProperty(Bun, 'spawn'");
     expect(src).toContain('Bun.spawn = function tweakccBunSpawn');
+    expect([...src].every(ch => ch.charCodeAt(0) <= 0x7f)).toBe(true);
   });
 
   it('enforces proxy auth, scrubs child env via Bun.spawnSync, preserves standalone user reminder prompts, and transforms role=system/tools under live Bun', async () => {
@@ -732,8 +797,41 @@ const proxyResp = await fetch(proxyUrl + '/v1/messages', {
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({
     model: 'claude-opus-5-5',
-    system: [{ type: 'text', text: 'Core prompt Legacy project guidance', cache_control: { type: 'ephemeral', scope: 'global' } }],
-    tools: [{ name: 'Bash', description: 'Run bash\\n\\nLegacy Bash suffix' }],
+    system: [
+      {
+        type: 'text',
+        text: 'Core prompt Legacy project guidance\\n\\n\\nPreserved triple newline block.\\n\\n# Environment\\n - \\n - The most recent Claude models are the Claude 5 family. Model IDs — Opus 5.5. Default to the latest models.\\n - Fast mode for Claude Code switches the session to Claude Opus. Toggle with /fast.\\n\\nQuoted opening: Coordinator orchestrates engineering tasks cleanly. \\nUnrelated middle instruction.\\nCoordinator orchestrates engineering tasks cleanly. [WORKFLOW+SKILL] Long verbose examples mentioning extra text end here.',
+        cache_control: { type: 'ephemeral', scope: 'global' },
+      },
+    ],
+    tools: [
+      { name: 'Bash', description: 'Run bash\\n\\nLegacy Bash suffix' },
+      {
+        name: 'ScheduleWakeup',
+        description: 'Schedule resume in dynamic mode using <tick> with default verbose guidance blah blah omitted cleanly.',
+        input_schema: {
+          type: 'object',
+          properties: {
+            delay: {
+              type: 'number',
+              description: 'Delay in seconds before next autonomous wakeup tick (max 3600 seconds).',
+            },
+            literalConst: {
+              const: {
+                description: 'Delay in seconds before next autonomous wakeup tick (max 99 seconds).',
+              },
+            },
+            literalEnum: {
+              enum: [
+                {
+                  description: 'Delay in seconds before next autonomous wakeup tick (max 88 seconds).',
+                },
+              ],
+            },
+          },
+        },
+      },
+    ],
     messages: [
       {
         role: 'user',
@@ -754,6 +852,7 @@ const proxyResp = await fetch(proxyUrl + '/v1/messages', {
           { type: 'text', text: '<system-reminder>\\nNote: bar.ts changed on disk since you last read it.\\n</system-reminder>' },
           { type: 'text', text: '<system-reminder>\\nCustom Terse output style is active. Follow the guidelines for this style.\\n</system-reminder>' },
           { type: 'text', text: '<system-reminder>\\nPlain Style output style is active. Follow the guidelines for this style.\\n</system-reminder>' },
+          { type: 'text', text: 'Quoted by user: Fast mode for Claude Code switches the session to Claude Opus. Toggle with /fast. And Schedule resume in dynamic mode using <tick> with default verbose guidance blah blah omitted cleanly.' },
         ],
       },
       {
@@ -771,8 +870,33 @@ const proxyResp = await fetch(proxyUrl + '/v1/messages', {
 const { received } = await proxyResp.json();
 if (received.system[0].cache_control.scope !== undefined) throw new Error('global scope not stripped');
 if (received.system[0].text.includes('Legacy project guidance')) throw new Error('stale project guidance not stripped');
+if (received.system[0].text.includes('Fast mode') || received.system[0].text.includes('Claude 5 family') || received.system[0].text.includes('# Environment')) {
+  throw new Error('proxyPromptRules system wipe + em-dash + emptyEnvironment failed: ' + received.system[0].text);
+}
+if (!received.system[0].text.includes('Core prompt \\n\\n\\nPreserved triple newline block.')) {
+  throw new Error('unrelated triple newline outside wiped span was collapsed: ' + JSON.stringify(received.system[0].text));
+}
+if (
+  !received.system[0].text.includes('Quoted opening: Coordinator orchestrates engineering tasks cleanly.') ||
+  !received.system[0].text.includes('Unrelated middle instruction.') ||
+  !received.system[0].text.includes('Coordinator active. [WORKFLOW+SKILL] Ready.')
+) {
+  throw new Error('proxyPromptRules quoted-opening or partial trim failed: ' + received.system[0].text);
+}
 if (!received.tools[0].description.includes('Use fff files') || received.tools[0].description.includes('Legacy Bash suffix')) {
   throw new Error('fff bash guidance transform failed: ' + received.tools[0].description);
+}
+if (received.tools[1].description !== 'Resume via <tick>.') {
+  throw new Error('proxyPromptRules tool description trim failed: ' + received.tools[1].description);
+}
+if (received.tools[1].input_schema.properties.delay.description !== 'Delay in seconds (max 3600s).') {
+  throw new Error('proxyPromptRules tool input_schema description trim failed: ' + received.tools[1].input_schema.properties.delay.description);
+}
+if (
+  received.tools[1].input_schema.properties.literalConst.const.description !== 'Delay in seconds before next autonomous wakeup tick (max 99 seconds).' ||
+  received.tools[1].input_schema.properties.literalEnum.enum[0].description !== 'Delay in seconds before next autonomous wakeup tick (max 88 seconds).'
+) {
+  throw new Error('proxyPromptRules mutated const/enum literal values in input_schema: ' + JSON.stringify(received.tools[1].input_schema.properties));
 }
 if (received.messages[0].content.length !== 1 || received.messages[0].content[0].text !== '<system-reminder></system-reminder>') {
   throw new Error('standalone user reminder prompt was not preserved or IDE reminder not suppressed: ' + JSON.stringify(received.messages[0].content));
@@ -780,8 +904,11 @@ if (received.messages[0].content.length !== 1 || received.messages[0].content[0]
 if (received.messages[2].content[0].content !== 'const x = 1;\\nconst y = 2;') {
   throw new Error('Read line numbers not stripped: ' + JSON.stringify(received.messages[2].content[0]));
 }
-if (received.messages[2].content.length !== 4 || !received.messages[2].content[1].text.includes('bar.ts changed externally.')) {
+if (received.messages[2].content.length !== 5 || !received.messages[2].content[1].text.includes('bar.ts changed externally.')) {
   throw new Error('empty reminder not stripped or edited-text-file rule failed: ' + JSON.stringify(received.messages[2].content));
+}
+if (!received.messages[2].content[4].text.includes('Quoted by user: Fast mode for Claude Code switches the session to Claude Opus. Toggle with /fast. And Schedule resume in dynamic mode using <tick>')) {
+  throw new Error('user message content was unexpectedly mutated by proxyPromptRules: ' + JSON.stringify(received.messages[2].content[4]));
 }
 if (!received.messages[2].content[2].text.includes('Custom Terse output style is active. Reply in 3 bullets max. Skip preamble.')) {
   throw new Error('custom output style turn-reminder not threaded: ' + JSON.stringify(received.messages[2].content[2]));

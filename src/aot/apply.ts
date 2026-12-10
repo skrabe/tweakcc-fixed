@@ -786,7 +786,8 @@ export const applyAotCustomization = async (
 
   const needsProxy =
     Object.values(apiTransformRequested).some(v => v !== false && v !== null) ||
-    promptOutcome.proxyReminderRules.length > 0;
+    promptOutcome.proxyReminderRules.length > 0 ||
+    promptOutcome.proxyPromptRules.length > 0;
 
   let proxyEnvKey: string | null = null;
   let proxyActivated = false;
@@ -810,10 +811,16 @@ export const applyAotCustomization = async (
   const adjustedPromptResults = promptOutcome.results.map(r => {
     if (
       !proxyActivated &&
-      r.group === PatchGroup.SYSTEM_REMINDERS &&
       r.applied &&
-      r.details === 'applied via authenticated proxy'
+      ((r.group === PatchGroup.SYSTEM_REMINDERS &&
+        r.details === 'applied via authenticated proxy') ||
+        (r.group === PatchGroup.SYSTEM_PROMPTS &&
+          r.details?.includes('(via proxy)')))
     ) {
+      if (r.group === PatchGroup.SYSTEM_PROMPTS) {
+        delete promptOutcome.appliedHashUpdates[r.id];
+        promptOutcome.appliedPromptTexts.delete(r.id);
+      }
       return {
         ...r,
         applied: false,
@@ -1273,6 +1280,7 @@ export const applyAotCustomization = async (
       proxyReminderRules: proxyActivated
         ? promptOutcome.proxyReminderRules
         : [],
+      proxyPromptRules: proxyActivated ? promptOutcome.proxyPromptRules : [],
     },
     webFetchUserAgent: webFetchUa,
     processHooks: {
