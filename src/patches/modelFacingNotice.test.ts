@@ -14,11 +14,7 @@ const MODEL_FACING_IDS = [
   'output-style-turn-reminder',
   'autonomous-operation-all-models',
   'auto-mode-classifier-model',
-  'complexity-router',
-  'complexity-router-models',
-  'fable-plan',
   'dream-mode',
-  'lean-memory-types',
   'suppress-deferred-tools',
   'claudemd-context-once-per-conversation',
   'compaction-high-effort',
@@ -45,9 +41,8 @@ describe('model-facing patch metadata', () => {
     // notice, or it becomes noise the user learns to ignore.
     for (const id of [
       'verbose-property',
-      'thinking-block-styling',
       'statusline-update-throttle',
-      'read-default-lines',
+      'empty-environment',
       'fff-instruction-hygiene',
     ] as const) {
       expect(byId.get(id)?.modelFacing).toBeFalsy();

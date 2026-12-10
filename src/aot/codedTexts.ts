@@ -25,7 +25,8 @@ const CODE_BY_PREVIOUS_BYTE = (() => {
 
 interface PrefixCodeView {
   shortWordsOffset: number;
-  shift: number;
+  shortCodeBits: number;
+  shortShift32: number;
   endOfShortWordsOffset: number;
 }
 
@@ -35,7 +36,12 @@ const getCodeView = (buf: Buffer, codeIndex: number): PrefixCodeView => {
   const shift = place & SHIFT_MASK;
   const shortCodeBits = 64 - shift;
   const endOfShortWordsOffset = shortWordsOffset + (2 << shortCodeBits);
-  return { shortWordsOffset, shift, endOfShortWordsOffset };
+  return {
+    shortWordsOffset,
+    shortCodeBits,
+    shortShift32: 32 - shortCodeBits,
+    endOfShortWordsOffset,
+  };
 };
 
 const findLongWord = (
@@ -64,7 +70,7 @@ const findLongWord = (
 class PrefixCodeReader {
   private cursor: number;
   private readonly end: number;
-  private bits = 0n;
+  private bits = 0;
   private numberOfBits = 0;
 
   constructor(
@@ -77,47 +83,36 @@ class PrefixCodeReader {
   }
 
   private fill(): void {
-    let next: number;
-    if (this.end - this.cursor >= 4) {
-      next = this.buf.readUInt32BE(this.cursor);
-      this.cursor += 4;
-    } else {
-      next = 0xffffffff;
-      let shift = 24;
-      while (this.cursor < this.end) {
-        const inv = ~this.buf[this.cursor++] & 0xff;
-        next = (next ^ (inv << shift)) >>> 0;
-        shift -= 8;
-      }
-    }
-    this.bits =
-      (this.bits | (BigInt(next) << BigInt(32 - this.numberOfBits))) &
-      0xffffffffffffffffn;
-    this.numberOfBits += 32;
+    const b0 = this.cursor < this.end ? this.buf[this.cursor++] : 0xff;
+    const b1 = this.cursor < this.end ? this.buf[this.cursor++] : 0xff;
+    const next16 = (b0 << 8) | b1;
+    this.bits = (this.bits | (next16 << (16 - this.numberOfBits))) >>> 0;
+    this.numberOfBits += 16;
   }
 
   read(view: PrefixCodeView): number {
     if (this.numberOfBits < MAX_LENGTH) {
       this.fill();
     }
-    const shortIdx = Number(this.bits >> BigInt(view.shift));
+    const shortIdx =
+      view.shortCodeBits === 0 ? 0 : this.bits >>> view.shortShift32;
     const shortWord = this.buf.readUInt16LE(
       view.shortWordsOffset + shortIdx * 2
     );
     let length = shortWord >>> 8;
     let byte = shortWord & 0xff;
     if (length === 0) {
-      const nextBits = Number(this.bits >> BigInt(64 - MAX_LENGTH));
+      const nextBits = this.bits >>> (32 - MAX_LENGTH);
       const found = findLongWord(
         this.buf,
         view.endOfShortWordsOffset,
-        64 - view.shift,
+        view.shortCodeBits,
         nextBits
       );
       length = found.length;
       byte = found.byte;
     }
-    this.bits = (this.bits << BigInt(length)) & 0xffffffffffffffffn;
+    this.bits = (this.bits << length) >>> 0;
     this.numberOfBits -= length;
     return byte;
   }
@@ -127,6 +122,7 @@ export class CodedTextsDecoder {
   private readonly views: PrefixCodeView[];
   private readonly indexOffset: number;
   private readonly dataOffset: number;
+  private readonly groupCache: Array<string[] | undefined>;
 
   constructor(
     private readonly bytes: Buffer,
@@ -138,15 +134,14 @@ export class CodedTextsDecoder {
     }
     const endView = getCodeView(bytes, NUMBER_OF_TEXT_CODES);
     this.indexOffset = endView.shortWordsOffset;
-    const indexSize = Math.ceil(count / TEXTS_IN_GROUP) * 4;
-    this.dataOffset = this.indexOffset + indexSize;
+    const groupCount = Math.ceil(count / TEXTS_IN_GROUP);
+    this.dataOffset = this.indexOffset + groupCount * 4;
+    this.groupCache = new Array<string[] | undefined>(groupCount);
   }
 
-  at(index: number): string {
-    if (index < 0 || index >= this.count) {
-      throw new RangeError(`CodedTexts index out of bounds: ${index}`);
-    }
-    const group = Math.floor(index / TEXTS_IN_GROUP);
+  private decodeGroup(group: number): string[] {
+    const cached = this.groupCache[group];
+    if (cached) return cached;
     const place = this.bytes.readUInt32LE(this.indexOffset + group * 4);
     const reader = new PrefixCodeReader(
       this.bytes,
@@ -154,9 +149,11 @@ export class CodedTextsDecoder {
       this.bytes.length
     );
     const startIdx = group * TEXTS_IN_GROUP;
+    const groupSize = Math.min(TEXTS_IN_GROUP, this.count - startIdx);
+    const out = new Array<string>(groupSize);
     const textBytes: number[] = [];
-    for (let cur = startIdx; cur <= index; cur++) {
-      if (cur % TEXTS_IN_GROUP === 0) {
+    for (let offset = 0; offset < groupSize; offset++) {
+      if (offset === 0) {
         textBytes.length = 0;
       } else {
         const prefixLen = reader.read(this.views[PREFIX_LENGTH_CODE]);
@@ -171,7 +168,17 @@ export class CodedTextsDecoder {
         textBytes.push(b);
         prev = b;
       }
+      out[offset] = Buffer.from(textBytes).toString('latin1');
     }
-    return Buffer.from(textBytes).toString('latin1');
+    this.groupCache[group] = out;
+    return out;
+  }
+
+  at(index: number): string {
+    if (index < 0 || index >= this.count) {
+      throw new RangeError(`CodedTexts index out of bounds: ${index}`);
+    }
+    const group = index >>> 3;
+    return this.decodeGroup(group)[index & 7];
   }
 }

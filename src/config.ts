@@ -6,10 +6,7 @@ import { EOL } from 'node:os';
 import chalk from 'chalk';
 
 import {
-  ComplexityRouterConfig,
   RemoteConfig,
-  RouterEffort,
-  RouterLevel,
   Settings,
   Theme,
   ThinkingVerbsConfig,
@@ -22,10 +19,7 @@ import {
   readResponseTextCapped,
 } from './utils';
 import { hasUnappliedSystemPromptChanges } from './systemPromptHashIndex';
-import {
-  migrateUserMessageDisplayToV320,
-  migrateHideCtrlGToEditPrompt,
-} from './migration';
+import { migrateHideCtrlGToEditPrompt } from './migration';
 import {
   DEFAULT_SETTINGS,
   DEFAULT_INPUT_PATTERN_HIGHLIGHTER,
@@ -197,14 +191,6 @@ const normalizeConfig = (config: TweakccConfig): void => {
     delete tmpThinkingVerbs.punctuation;
   }
 
-  // userMessageDisplay's shape migration MUST run before the deep-merge below:
-  // it keys off which fields the RAW (pre-default) config has. If the merge runs
-  // first it pre-fills the new-format defaults (e.g. paddingX), making the
-  // padding-split self-skip and silently drop the user's legacy `padding`.
-  migrateUserMessageDisplayToV320(config);
-
-  // Deep merge the loaded settings with defaults to fill in any missing keys (recursively)
-  // This ensures all required properties exist, including nested ones like inputPatternHighlighters
   config.settings = deepMergeWithDefaults(
     config.settings,
     DEFAULT_SETTINGS
@@ -243,85 +229,39 @@ const normalizeConfig = (config: TweakccConfig): void => {
     );
   }
 
-  // Harden complexityRouter.levels against hand-edited / remote (--config-url)
-  // configs. An empty array, a non-array value, or absent levels all fall back
-  // to the defaults (matching the TUI's `length > 0` guard) so an ENABLED router
-  // never silently no-ops or crashes on `.map`. Each level is merged against the
-  // default at its index, its effort coerced to a valid RouterEffort (deepMerge
-  // only fills ABSENT keys, so a garbage or null effort would otherwise survive
-  // and either no-op the router or ship an invalid value to the wire), and a
-  // unique id synthesized for overflow levels so React list keys can't collide.
-  {
-    const cr = config.settings.complexityRouter;
-    // The classifier `mode` field was removed (Haiku routing is now the only
-    // path); drop a stale 'heuristic'/'llm' from any existing config.
-    delete (cr as ComplexityRouterConfig & { mode?: unknown }).mode;
-    // Coerce the editable numeric caps to sane integers (hand-edited / remote
-    // configs); the upper bounds keep a value from blowing the classifier's
-    // context window, the lower bounds keep it usable.
-    const crDefaults = DEFAULT_SETTINGS.complexityRouter;
-    const clampNum = (v: unknown, def: number, lo: number, hi: number) =>
-      typeof v === 'number' && Number.isFinite(v)
-        ? Math.min(hi, Math.max(lo, Math.round(v)))
-        : def;
-    cr.provider = cr.provider === 'jev' ? 'jev' : 'haiku';
-    cr.jevModel = 'jev-1.13.0';
-    cr.jevTimeoutMs = clampNum(cr.jevTimeoutMs, 2000, 250, 30000);
-    cr.contextBudgetBytes = clampNum(cr.contextBudgetBytes, 24000, 4000, 28000);
-    cr.summaryMaxChars = clampNum(cr.summaryMaxChars, 6000, 500, 12000);
-    Reflect.deleteProperty(cr, 'jevConfidenceThreshold');
-    cr.messageCap = clampNum(cr.messageCap, crDefaults.messageCap, 500, 400000);
-    cr.assistantCap = clampNum(
-      cr.assistantCap,
-      crDefaults.assistantCap,
-      500,
-      400000
-    );
-    cr.timeoutMs = clampNum(cr.timeoutMs, crDefaults.timeoutMs, 1000, 120000);
-    // Editable classifier system prompt: keep a non-empty string, else restore
-    // the default. {LEVELS}/{MAX} substitution happens at apply time, so a user
-    // who deletes them just gets a prompt without the dynamic rubric (their call).
-    if (
-      typeof cr.systemPrompt !== 'string' ||
-      cr.systemPrompt.trim().length === 0
-    ) {
-      cr.systemPrompt = crDefaults.systemPrompt;
-    }
-    const defaultLevels = DEFAULT_SETTINGS.complexityRouter.levels;
-    const validEfforts: RouterEffort[] = [
-      'low',
-      'medium',
-      'high',
-      'xhigh',
-      'max',
-    ];
-    cr.levels =
-      Array.isArray(cr.levels) && cr.levels.length > 0
-        ? cr.levels.map((level, i) => {
-            const def = defaultLevels[Math.min(i, defaultLevels.length - 1)];
-            const merged = deepMergeWithDefaults(level, def) as RouterLevel;
-            if (!(validEfforts as string[]).includes(merged.effort)) {
-              merged.effort = def.effort;
-            }
-            if (i >= defaultLevels.length) {
-              merged.id = `level-${i}`;
-            }
-            return merged;
-          })
-        : defaultLevels.map(l => ({ ...l }));
-  }
-
   // In 3.2.6 hideCtrlGToEditPrompt was renamed to hideCtrlGToEdit.
   migrateHideCtrlGToEditPrompt(config);
 
-  // The adhdOutputStyle toggle was removed in 2.8.7; drop it from old configs.
-  if (config.settings.misc) {
-    delete (config.settings.misc as unknown as Record<string, unknown>)
-      .adhdOutputStyle;
+  const settingsRecord = config.settings as unknown as Record<string, unknown>;
+  for (const key of [
+    'launchText',
+    'userMessageDisplay',
+    'complexityRouter',
+    'fablePlan',
+  ]) {
+    delete settingsRecord[key];
   }
 
-  // Remove launchText if it exists in the config; it was removed in v3.0.0.
-  delete (config.settings as Settings & { launchText: unknown }).launchText;
+  if (config.settings.misc) {
+    const miscRecord = config.settings.misc as unknown as Record<
+      string,
+      unknown
+    >;
+    for (const key of [
+      'adhdOutputStyle',
+      'complexityRouter',
+      'expandThinkingBlocks',
+      'enableConversationTitle',
+      'mcpConnectionNonBlocking',
+      'enableLeanMemoryTypes',
+      'modelAtEffort',
+      'enableWorktreeMode',
+      'allowCustomAgentModels',
+      'enableModelCustomizations',
+    ]) {
+      delete miscRecord[key];
+    }
+  }
 };
 
 /**

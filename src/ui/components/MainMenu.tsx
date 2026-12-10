@@ -19,10 +19,6 @@ const baseMenuItems: SelectItem[] = [
     desc: 'Choose custom spinners',
   },
   {
-    name: MainMenuItem.USER_MESSAGE_DISPLAY,
-    desc: 'Customize how user messages are displayed',
-  },
-  {
     name: MainMenuItem.INPUT_PATTERN_HIGHLIGHTERS,
     desc: 'Create custom highlighters for patterns in your input',
   },
@@ -37,14 +33,6 @@ const baseMenuItems: SelectItem[] = [
   {
     name: MainMenuItem.SUBAGENT_MODELS,
     desc: 'Configure which Claude model each subagent uses (Plan, Explore, etc.)',
-  },
-  {
-    name: MainMenuItem.COMPLEXITY_ROUTER,
-    desc: '[EXPERIMENTAL] Auto-route reasoning effort by task complexity (routine=low ... hardest=max)',
-  },
-  {
-    name: MainMenuItem.FABLE_PLAN,
-    desc: 'Plan on one model, execute on another (a /model entry, like opusplan)',
   },
   {
     name: MainMenuItem.CLAUDE_MD_ALT_NAMES,
@@ -87,7 +75,13 @@ const systemMenuItems: SelectItem[] = [
   },
 ];
 
-const MainMenu = ({ onSubmit }: { onSubmit: (item: MainMenuItem) => void }) => {
+const MainMenu = ({
+  onSubmit,
+  hasCliFile,
+}: {
+  onSubmit: (item: MainMenuItem) => void;
+  hasCliFile: boolean;
+}) => {
   const [bridgeUpdate, setBridgeUpdate] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -110,7 +104,9 @@ const MainMenu = ({ onSubmit }: { onSubmit: (item: MainMenuItem) => void }) => {
           }
         : item
     ),
-    ...systemMenuItems,
+    ...systemMenuItems.filter(
+      item => hasCliFile || item.name !== MainMenuItem.OPEN_CLI
+    ),
   ];
 
   const [selectedIndex, setSelectedIndex] = useState(0);

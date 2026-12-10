@@ -404,41 +404,31 @@ export const patchAotSpinnerChars = (
     };
   }
 
-  const pt = view.sectionBytes(AOT_IMAGE_SECTION.ProgramTables);
   const allCidsByText = view.getStringConstantsByText();
+  const mutatedTextToCid = new Map<string, number>();
   const useCount = Math.min(phases.length, arr.count);
-  const reusableSlots = Array.from(new Set(arr.elementCids)).filter(cid => {
-    const m = view.getStringConstantMeta(cid);
-    return !m.isAtom && !m.hasIdentifierNumber;
-  });
-  let nextSlot = 0;
-  const resolvedCids: number[] = [];
-  for (let i = 0; i < useCount; i++) {
-    const existing = allCidsByText.get(phases[i]);
-    if (existing && existing.length > 0) {
-      resolvedCids.push(existing[0]);
-      continue;
-    }
-    if (nextSlot >= reusableSlots.length) {
-      return {
-        applied: false,
-        details: `only ${reusableSlots.length} safe spinner glyph slots available for ${useCount} custom phases`,
-        programTablesPatches,
-        stringConstantReplacements,
-      };
-    }
-    const cid = reusableSlots[nextSlot++];
-    stringConstantReplacements.set(cid, phases[i]);
-    resolvedCids.push(cid);
+  const patched = patchStringArrayWithReuse(
+    view,
+    arr,
+    phases.slice(0, useCount),
+    allCidsByText,
+    mutatedTextToCid,
+    stringConstantReplacements
+  );
+  if (!patched || patched.appliedCount < useCount) {
+    return {
+      applied: false,
+      details: `insufficient safe spinner glyph slots available for ${useCount} custom phases`,
+      programTablesPatches,
+      stringConstantReplacements,
+    };
   }
 
-  programTablesPatches.push(
-    encodePatchedStringArray(pt, arr.headerOffset, resolvedCids)
-  );
+  programTablesPatches.push(patched.patch);
 
   return {
     applied: true,
-    details: `${useCount} spinner glyph phase(s) updated`,
+    details: `${patched.appliedCount} spinner glyph phase(s) updated`,
     programTablesPatches,
     stringConstantReplacements,
   };
@@ -946,24 +936,34 @@ export const patchAotSuppressNativeInstallerWarning = (
   const programTablesPatches: Array<{ offset: number; data: Buffer }> = [];
   const stringConstantReplacements = new Map<number, string>();
 
-  const targets: Array<(s: string) => boolean> = [
-    s =>
-      s === 'Native installation exists but ~/.local/bin is not in your PATH',
-    s =>
-      s.startsWith(
-        'Native installation exists but ~/.local/bin is not in your PATH. Run:'
-      ),
-    s => s.startsWith('Run: echo \'export PATH="$HOME/.local/bin:$PATH"\' >> '),
-    s =>
-      s.startsWith(
-        'Claude Code has switched from npm to native installer. Run `claude install`'
-      ),
+  const exactTarget =
+    'Native installation exists but ~/.local/bin is not in your PATH';
+  const prefixes = [
+    'Native installation exists but ~/.local/bin is not in your PATH. Run:',
+    'Run: echo \'export PATH="$HOME/.local/bin:$PATH"\' >> ',
+    'Claude Code has switched from npm to native installer. Run `claude install`',
   ];
 
-  for (const pred of targets) {
-    const cid = findSafeLiteralStringConstant(view, pred);
-    if (cid !== null) {
-      stringConstantReplacements.set(cid, '');
+  const exactCid = findSafeLiteralStringConstant(view, exactTarget);
+  if (exactCid !== null) {
+    stringConstantReplacements.set(exactCid, '');
+  }
+
+  const prefixHits: Array<number[]> = prefixes.map(() => []);
+  for (const [text, cids] of view.getStringConstantsByText().entries()) {
+    for (let i = 0; i < prefixes.length; i++) {
+      if (!text.startsWith(prefixes[i])) continue;
+      for (const cid of cids) {
+        const meta = view.getStringConstantMeta(cid);
+        if (!meta.isAtom && !meta.hasIdentifierNumber) {
+          prefixHits[i].push(cid);
+        }
+      }
+    }
+  }
+  for (const hits of prefixHits) {
+    if (hits.length === 1) {
+      stringConstantReplacements.set(hits[0], '');
     }
   }
 

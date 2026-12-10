@@ -134,7 +134,7 @@ const slicePtr = (buf: Buffer, ptr: StringPtr): Buffer => {
       `StandaloneModuleGraph pointer out of bounds: offset=${ptr.offset} length=${ptr.length} total=${buf.length}`
     );
   }
-  return Buffer.from(buf.subarray(ptr.offset, ptr.offset + ptr.length));
+  return buf.subarray(ptr.offset, ptr.offset + ptr.length);
 };
 
 const skipCompiledProgramTail = (
@@ -385,7 +385,7 @@ export const parseAotGraphFromSection = (
     compiledProgram: {
       imageOffsetInPayload: imagePtr.offset,
       imageLength: imagePtr.length,
-      imageBytes: Buffer.from(imageBytes),
+      imageBytes,
       flags: cpFlags,
       entryPoints,
       sourcePathOrder,

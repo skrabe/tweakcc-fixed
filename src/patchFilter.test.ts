@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { resolvePatchFilter } from './patchFilter';
 
-// 'verbose-property' and 'read-default-lines' are stable always-applied IDs.
 describe('resolvePatchFilter', () => {
   it('returns null filter (apply all) when no --patches given', () => {
     expect(resolvePatchFilter(undefined)).toEqual({ ok: true, filter: null });
@@ -10,9 +9,9 @@ describe('resolvePatchFilter', () => {
   });
 
   it('accepts valid IDs and trims/drops blanks', () => {
-    expect(resolvePatchFilter('verbose-property,read-default-lines')).toEqual({
+    expect(resolvePatchFilter('verbose-property,empty-environment')).toEqual({
       ok: true,
-      filter: ['verbose-property', 'read-default-lines'],
+      filter: ['verbose-property', 'empty-environment'],
     });
     expect(resolvePatchFilter(' verbose-property , ')).toEqual({
       ok: true,

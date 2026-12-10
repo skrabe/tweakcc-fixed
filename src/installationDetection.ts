@@ -7,13 +7,8 @@ import { parseAotGraphFromSection } from './aot/bunGraph';
 import { AotImageView } from './aot/image';
 import { extractVersionFromAotImage } from './aot/inspect';
 
-import {
-  debug,
-  isDebug,
-  hashFileInChunks,
-  doesFileExist,
-  compareSemverVersions,
-} from './utils';
+import { debug, isDebug, hashFileInChunks, doesFileExist } from './utils';
+import { compareVersions } from './versionCompare';
 import {
   extractClaudeJsFromNativeInstallation,
   resolveNixBinaryWrapper,
@@ -550,7 +545,7 @@ export async function collectCandidates(): Promise<InstallationCandidate[]> {
   // pre-selects, and the error example suggests, the newest install. The
   // comparator returns a-b (ascending), so swap the args to get descending.
   const sortedCandidates = [...candidates].sort((a, b) =>
-    compareSemverVersions(b.version, a.version)
+    compareVersions(b.version, a.version)
   );
 
   return sortedCandidates;

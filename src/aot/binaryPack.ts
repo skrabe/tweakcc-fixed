@@ -15,6 +15,54 @@ const ELF_MIN_PAGE_SIZE = 4096;
 const ELF_MAGIC = Buffer.from([0x7f, 0x45, 0x4c, 0x46]);
 const MACHO_MAGIC_64_LE = 0xfeedfacf;
 const LC_SEGMENT_64 = 0x19;
+const LC_SYMTAB = 0x02;
+const LC_DYSYMTAB = 0x0b;
+const LC_LOAD_DYLIB = 0x0c;
+const LC_ID_DYLIB = 0x0d;
+const LC_LOAD_DYLINKER = 0x0e;
+const LC_UUID = 0x1b;
+const LC_CODE_SIGNATURE = 0x1d;
+const LC_SEGMENT_SPLIT_INFO = 0x1e;
+const LC_DYLD_INFO = 0x22;
+const LC_DYLD_INFO_ONLY = 0x80000022;
+const LC_VERSION_MIN_MACOSX = 0x24;
+const LC_FUNCTION_STARTS = 0x26;
+const LC_DATA_IN_CODE = 0x29;
+const LC_SOURCE_VERSION = 0x2a;
+const LC_DYLIB_CODE_SIGN_DRS = 0x2b;
+const LC_LINKER_OPTIMIZATION_HINT = 0x2e;
+const LC_BUILD_VERSION = 0x32;
+const LC_LOAD_WEAK_DYLIB = 0x80000018;
+const LC_RPATH = 0x8000001c;
+const LC_REEXPORT_DYLIB = 0x8000001f;
+const LC_MAIN = 0x80000028;
+const LC_DYLD_EXPORTS_TRIE = 0x80000033;
+const LC_DYLD_CHAINED_FIXUPS = 0x80000034;
+
+const MACHO_LINKEDIT_DATA_CMDS = new Set([
+  LC_CODE_SIGNATURE,
+  LC_SEGMENT_SPLIT_INFO,
+  LC_FUNCTION_STARTS,
+  LC_DATA_IN_CODE,
+  LC_DYLIB_CODE_SIGN_DRS,
+  LC_LINKER_OPTIMIZATION_HINT,
+  LC_DYLD_EXPORTS_TRIE,
+  LC_DYLD_CHAINED_FIXUPS,
+]);
+
+const MACHO_SAFE_NO_OFFSET_CMDS = new Set([
+  LC_LOAD_DYLIB,
+  LC_ID_DYLIB,
+  LC_LOAD_DYLINKER,
+  LC_UUID,
+  LC_VERSION_MIN_MACOSX,
+  LC_SOURCE_VERSION,
+  LC_BUILD_VERSION,
+  LC_LOAD_WEAK_DYLIB,
+  LC_RPATH,
+  LC_REEXPORT_DYLIB,
+  LC_MAIN,
+]);
 
 export type AotContainerFormat = 'MachO' | 'ELF' | 'PE';
 
@@ -582,7 +630,269 @@ export const repackAotElf = (
   fs.chmodSync(outputPath, stat.mode & 0o777);
 };
 
-const repackAotMachO = (
+const writeAllSync = (fd: number, chunk: Buffer): void => {
+  let off = 0;
+  while (off < chunk.length) {
+    off += fs.writeSync(fd, chunk, off, chunk.length - off);
+  }
+};
+
+const tryRepackAotMachOFast = (
+  inputPath: string,
+  newSectionData: Buffer,
+  aotOffsetInSection: number,
+  outputPath: string
+): boolean => {
+  const stat = fs.statSync(inputPath);
+  const fileSize = stat.size;
+  if (fileSize < 64) return false;
+
+  const fd = fs.openSync(inputPath, 'r');
+  let head: Buffer;
+  let linkedit: Buffer;
+  let padLen = 0;
+  let bunSegOff = 0;
+  let bunSegVmaddr = 0n;
+  try {
+    const hdr = Buffer.alloc(32);
+    if (fs.readSync(fd, hdr, 0, 32, 0) < 32) return false;
+    if (hdr.readUInt32LE(0) !== MACHO_MAGIC_64_LE) return false;
+    const ncmds = hdr.readUInt32LE(16);
+    const sizeofcmds = hdr.readUInt32LE(20);
+    if (32 + sizeofcmds > fileSize) return false;
+
+    const cmds = Buffer.alloc(sizeofcmds);
+    readExact(fd, cmds, 32, 'Mach-O load commands');
+
+    interface SegInfo {
+      cmdPos: number;
+      cmdsize: number;
+      name: string;
+      vmaddr: bigint;
+      vmsize: bigint;
+      fileoff: number;
+      filesize: number;
+      nsects: number;
+    }
+
+    const segments: SegInfo[] = [];
+    let bunSeg: SegInfo | null = null;
+    let bunSecPos = -1;
+    let bunSecAlignPow = 14;
+    let linkeditSeg: SegInfo | null = null;
+    let symtabPos = -1;
+    let symoff = 0;
+    let nsyms = 0;
+    let stroff = 0;
+    let dysymtabPos = -1;
+    const linkeditDataCmdPositions: number[] = [];
+    const dyldInfoPositions: number[] = [];
+
+    let hasSectionRelocs = false;
+    let pos = 0;
+    for (let i = 0; i < ncmds && pos + 8 <= sizeofcmds; i++) {
+      const cmd = cmds.readUInt32LE(pos);
+      const cmdsize = cmds.readUInt32LE(pos + 4);
+      if (cmdsize < 8 || pos + cmdsize > sizeofcmds) return false;
+
+      if (cmd === LC_SEGMENT_64) {
+        if (cmdsize < 72) return false;
+        const name = cmds
+          .subarray(pos + 8, pos + 24)
+          .toString('latin1')
+          .replace(/\0+$/, '');
+        const seg: SegInfo = {
+          cmdPos: pos,
+          cmdsize,
+          name,
+          vmaddr: cmds.readBigUInt64LE(pos + 24),
+          vmsize: cmds.readBigUInt64LE(pos + 32),
+          fileoff: Number(cmds.readBigUInt64LE(pos + 40)),
+          filesize: Number(cmds.readBigUInt64LE(pos + 48)),
+          nsects: cmds.readUInt32LE(pos + 64),
+        };
+        if (72 + seg.nsects * 80 > cmdsize) return false;
+        for (let s = 0; s < seg.nsects; s++) {
+          const sp = pos + 72 + s * 80;
+          const reloff = cmds.readUInt32LE(sp + 56);
+          const nreloc = cmds.readUInt32LE(sp + 60);
+          if (nreloc > 0 || reloff > 0) hasSectionRelocs = true;
+        }
+        segments.push(seg);
+        if (name === '__BUN') {
+          bunSeg = seg;
+          if (seg.nsects !== 1) return false;
+          const sp = pos + 72;
+          if (sp + 80 > pos + cmdsize) return false;
+          const sectname = cmds
+            .subarray(sp, sp + 16)
+            .toString('latin1')
+            .replace(/\0+$/, '');
+          if (sectname !== '__bun') return false;
+          const secOff = cmds.readUInt32LE(sp + 48);
+          const secAddr = cmds.readBigUInt64LE(sp + 32);
+          if (secOff !== seg.fileoff || secAddr !== seg.vmaddr) return false;
+          bunSecPos = sp;
+          bunSecAlignPow = cmds.readUInt32LE(sp + 52);
+        } else if (name === '__LINKEDIT') {
+          linkeditSeg = seg;
+        }
+      } else if (cmd === LC_SYMTAB) {
+        if (cmdsize < 24) return false;
+        symtabPos = pos;
+        symoff = cmds.readUInt32LE(pos + 8);
+        nsyms = cmds.readUInt32LE(pos + 12);
+        stroff = cmds.readUInt32LE(pos + 16);
+      } else if (cmd === LC_DYSYMTAB) {
+        if (cmdsize < 80) return false;
+        dysymtabPos = pos;
+      } else if (MACHO_LINKEDIT_DATA_CMDS.has(cmd)) {
+        if (cmdsize < 16) return false;
+        linkeditDataCmdPositions.push(pos);
+      } else if (cmd === LC_DYLD_INFO || cmd === LC_DYLD_INFO_ONLY) {
+        if (cmdsize < 48) return false;
+        dyldInfoPositions.push(pos);
+      } else if (!MACHO_SAFE_NO_OFFSET_CMDS.has(cmd)) {
+        return false;
+      }
+
+      pos += cmdsize;
+    }
+
+    if (!bunSeg || !linkeditSeg || bunSecPos < 0) return false;
+
+    const oldBunEnd = bunSeg.fileoff + bunSeg.filesize;
+    const oldLinkeditOff = linkeditSeg.fileoff;
+    const oldLinkeditEnd = oldLinkeditOff + linkeditSeg.filesize;
+    if (oldLinkeditOff !== oldBunEnd || oldLinkeditEnd !== fileSize) {
+      return false;
+    }
+    if (linkeditSeg.vmaddr !== bunSeg.vmaddr + bunSeg.vmsize) return false;
+
+    for (const seg of segments) {
+      if (seg === bunSeg || seg === linkeditSeg) continue;
+      if (seg.filesize > 0 && seg.fileoff + seg.filesize > bunSeg.fileoff) {
+        return false;
+      }
+      if (seg.vmsize > 0n && seg.vmaddr + seg.vmsize > bunSeg.vmaddr) {
+        return false;
+      }
+    }
+
+    const pageAlign = Math.max(AOT_MIN_PAGE_SIZE, 1 << bunSecAlignPow);
+    if ((bunSeg.fileoff + aotOffsetInSection) % AOT_MIN_PAGE_SIZE !== 0) {
+      return false;
+    }
+    if (
+      (bunSeg.vmaddr + BigInt(aotOffsetInSection)) %
+        BigInt(AOT_MIN_PAGE_SIZE) !==
+      0n
+    ) {
+      return false;
+    }
+
+    const minAligned = alignUp(newSectionData.length, pageAlign);
+    const newBunFilesize = Math.max(bunSeg.filesize, minAligned);
+    const delta = newBunFilesize - bunSeg.filesize;
+    if (delta > 0 && hasSectionRelocs) return false;
+    const newLinkeditOff = oldLinkeditOff + delta;
+    if (delta < 0 || newLinkeditOff + linkeditSeg.filesize > 0xffffffff) {
+      return false;
+    }
+    padLen = newBunFilesize - newSectionData.length;
+    bunSegOff = bunSeg.fileoff;
+    bunSegVmaddr = bunSeg.vmaddr;
+
+    head = Buffer.allocUnsafe(bunSegOff);
+    readExact(fd, head, 0, 'Mach-O head');
+    linkedit = Buffer.allocUnsafe(linkeditSeg.filesize);
+    readExact(fd, linkedit, oldLinkeditOff, 'Mach-O __LINKEDIT');
+
+    if (delta > 0 && symtabPos >= 0 && nsyms > 0 && symoff >= oldLinkeditOff) {
+      const relSym = symoff - oldLinkeditOff;
+      if (relSym + nsyms * 16 > linkedit.length) return false;
+      for (let s = 0; s < nsyms; s++) {
+        const nValue = linkedit.readBigUInt64LE(relSym + s * 16 + 8);
+        if (nValue >= linkeditSeg.vmaddr) return false;
+      }
+    }
+
+    const shiftU32At = (bufPos: number): boolean => {
+      const v = head.readUInt32LE(32 + bufPos);
+      if (v === 0) return true;
+      if (v < oldLinkeditOff) return true;
+      const next = v + delta;
+      if (next > 0xffffffff) return false;
+      head.writeUInt32LE(next, 32 + bufPos);
+      return true;
+    };
+
+    head.writeBigUInt64LE(BigInt(newSectionData.length), 32 + bunSecPos + 40);
+
+    if (delta > 0) {
+      const deltaBig = BigInt(delta);
+      head.writeBigUInt64LE(bunSeg.vmsize + deltaBig, 32 + bunSeg.cmdPos + 32);
+      head.writeBigUInt64LE(BigInt(newBunFilesize), 32 + bunSeg.cmdPos + 48);
+      head.writeBigUInt64LE(
+        linkeditSeg.vmaddr + deltaBig,
+        32 + linkeditSeg.cmdPos + 24
+      );
+      head.writeBigUInt64LE(
+        BigInt(newLinkeditOff),
+        32 + linkeditSeg.cmdPos + 40
+      );
+
+      for (const lp of linkeditDataCmdPositions) {
+        if (!shiftU32At(lp + 8)) return false;
+      }
+      if (symtabPos >= 0) {
+        if (symoff > 0 && !shiftU32At(symtabPos + 8)) return false;
+        if (stroff > 0 && !shiftU32At(symtabPos + 16)) return false;
+      }
+      if (dysymtabPos >= 0) {
+        for (const off of [32, 40, 48, 56, 64, 72]) {
+          if (!shiftU32At(dysymtabPos + off)) return false;
+        }
+      }
+      for (const dp of dyldInfoPositions) {
+        for (const off of [8, 16, 24, 32, 40]) {
+          if (!shiftU32At(dp + off)) return false;
+        }
+      }
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+
+  const origMode = stat.mode & 0o777;
+  const outFd = fs.openSync(outputPath, 'w', origMode);
+  try {
+    writeAllSync(outFd, head);
+    writeAllSync(outFd, newSectionData);
+    if (padLen > 0) writeAllSync(outFd, Buffer.alloc(padLen));
+    writeAllSync(outFd, linkedit);
+  } finally {
+    fs.closeSync(outFd);
+  }
+  fs.chmodSync(outputPath, origMode);
+
+  if (
+    (bunSegOff + aotOffsetInSection) % AOT_MIN_PAGE_SIZE !== 0 ||
+    (bunSegVmaddr + BigInt(aotOffsetInSection)) % BigInt(AOT_MIN_PAGE_SIZE) !==
+      0n
+  ) {
+    throw new Error('Repacked Mach-O BUNAOT01 alignment verification failed');
+  }
+
+  if (process.platform === 'darwin') {
+    execFileSync('codesign', ['-s', '-', '-f', outputPath], {
+      stdio: 'pipe',
+    });
+  }
+  return true;
+};
+
+const repackAotMachOLief = (
   inputPath: string,
   newSectionData: Buffer,
   aotOffsetInSection: number,
@@ -639,6 +949,25 @@ const repackAotMachO = (
       stdio: 'pipe',
     });
   }
+};
+
+const repackAotMachO = (
+  inputPath: string,
+  newSectionData: Buffer,
+  aotOffsetInSection: number,
+  outputPath: string
+): void => {
+  if (
+    tryRepackAotMachOFast(
+      inputPath,
+      newSectionData,
+      aotOffsetInSection,
+      outputPath
+    )
+  ) {
+    return;
+  }
+  repackAotMachOLief(inputPath, newSectionData, aotOffsetInSection, outputPath);
 };
 
 export const repackAotBinary = (params: {

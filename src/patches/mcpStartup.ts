@@ -9,47 +9,6 @@
 
 import { showDiff, LocationResult } from './index';
 
-type NonBlockingLocation = LocationResult & { replacement: string };
-
-/**
- * Find the MCP non-blocking check location.
- *
- * The matched span is the expression that becomes the connect-nonblocking
- * flag (truthy = run MCP connect fully async). Each method's `replacement`
- * is the literal that forces that flag on for that shape.
- */
-const getNonBlockingCheckLocation = (
-  oldFile: string
-): NonBlockingLocation | null => {
-  // Method 0 — CC >= 2.1.251: `!IDENT(process.env.MCP_CONNECTION_NONBLOCKING)`
-  // became `IDENT.MCP_CONNECTION_NONBLOCKING!==!1` on a parsed settings
-  // object (true = nonblocking; unset defaults to true). Replace the RHS
-  // with `true` so an explicit `false` in settings cannot re-enable blocking.
-  const method0 =
-    /=\s*[$\w]+\.MCP_CONNECTION_NONBLOCKING\s*!==?\s*(?:!1|false)/;
-  const match0 = oldFile.match(method0);
-  if (match0 && match0.index !== undefined) {
-    return {
-      startIndex: match0.index,
-      endIndex: match0.index + match0[0].length,
-      replacement: '=true',
-    };
-  }
-
-  // Method 1: !IDENT(process.env.MCP_CONNECTION_NONBLOCKING)
-  const method1 = /![$\w]+\(process\.env\.MCP_CONNECTION_NONBLOCKING\)/;
-  const match1 = oldFile.match(method1);
-  if (match1 && match1.index !== undefined) {
-    return {
-      startIndex: match1.index,
-      endIndex: match1.index + match1[0].length,
-      replacement: 'false',
-    };
-  }
-
-  return null;
-};
-
 /**
  * Find every MCP batch-size default location.
  *
@@ -101,34 +60,6 @@ const getBatchSizeLocations = (oldFile: string): LocationResult[] => {
   }
 
   return locations.sort((a, b) => a.startIndex - b.startIndex);
-};
-
-/**
- * Apply non-blocking MCP startup by forcing the connect-nonblocking flag on.
- */
-export const writeMcpNonBlocking = (oldFile: string): string | null => {
-  const location = getNonBlockingCheckLocation(oldFile);
-  if (!location) {
-    if (!oldFile.includes('MCP_CONNECTION_NONBLOCKING')) {
-      console.log(
-        'patch: mcp-non-blocking: feature already promoted in this CC build — no-op'
-      );
-      return oldFile;
-    }
-    console.error(
-      'patch: mcpStartup: failed to find MCP_CONNECTION_NONBLOCKING check'
-    );
-    return null;
-  }
-
-  const newValue = location.replacement;
-  const newFile =
-    oldFile.slice(0, location.startIndex) +
-    newValue +
-    oldFile.slice(location.endIndex);
-
-  showDiff(oldFile, newFile, newValue, location.startIndex, location.endIndex);
-  return newFile;
 };
 
 /**

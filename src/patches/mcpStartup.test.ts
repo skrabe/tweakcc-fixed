@@ -1,25 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { writeMcpNonBlocking, writeMcpBatchSize } from './mcpStartup';
+import { writeMcpBatchSize } from './mcpStartup';
 
-// mcpStartup tweaks two MCP-connection knobs in cli.js:
-//   - writeMcpNonBlocking: rewrites `!IDENT(process.env.MCP_CONNECTION_NONBLOCKING)`
-//     to the literal `false`, forcing non-blocking MCP startup.
-//   - writeMcpBatchSize: bumps the parallel-connection batch-size default (the
-//     trailing digit) in the parseInt(...MCP_SERVER_CONNECTION_BATCH_SIZE...) expr.
-//
-// NONBLOCKING_FIXTURE mirrors the pre-2.1.79 shape where a guard function wraps
-// the env read: `if(!Q9(process.env.MCP_CONNECTION_NONBLOCKING)){...}`.
-const NONBLOCKING_FIXTURE =
-  'a=1;if(!Q9(process.env.MCP_CONNECTION_NONBLOCKING)){await $blockOnMcp()}b=2;';
-
-// CC >=2.1.251: parsed settings object. `!==!1` is true unless the setting is
-// explicitly false (unset defaults to nonblocking). The export-map mention
-// must stay untouched. `$e` proves the object name is `[$\w]+`, not `\w+`.
-const NONBLOCKING_FIXTURE_251 =
-  'q=lr(),z=$e.MCP_CONNECTION_NONBLOCKING!==!1;Fkn(z);let se=z,' +
-  'MCP_CONNECTION_NONBLOCKING:()=>Vc,';
-
-// Old CC (<2.1.140): `||3` literal default after the parseInt expression.
 const BATCH_FIXTURE_OLD =
   'let $z=parseInt(process.env.MCP_SERVER_CONNECTION_BATCH_SIZE||"",10)||3;run($z);';
 
@@ -44,45 +25,6 @@ const BATCH_FIXTURE_NULLISH =
   'function Dr(){return a.MCP_SERVER_CONNECTION_BATCH_SIZE??3}' +
   'function xr(){return a.MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE??20}' +
   'function Ro(){return $a.MCP_SERVER_CONNECTION_BATCH_SIZE??3}';
-
-describe('writeMcpNonBlocking', () => {
-  it('replaces the blocking guard call with the literal false', () => {
-    const out = writeMcpNonBlocking(NONBLOCKING_FIXTURE);
-    expect(out).not.toBeNull();
-    // The whole `!Q9(process.env.MCP_CONNECTION_NONBLOCKING)` becomes `false`.
-    expect(out).toContain('a=1;if(false){await $blockOnMcp()}b=2;');
-    expect(out).not.toContain('MCP_CONNECTION_NONBLOCKING');
-  });
-
-  it('is a no-op (returns the file unchanged) when the env var was removed (CC >=2.1.79)', () => {
-    // No error/null here by design: non-blocking became the default upstream,
-    // so the absence of the guard is expected, not a failure.
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const input = 'x=1;function unrelated(){return 1}y=2;';
-    const out = writeMcpNonBlocking(input);
-    expect(out).toBe(input);
-    expect(logSpy).toHaveBeenCalledWith(
-      'patch: mcp-non-blocking: feature already promoted in this CC build — no-op'
-    );
-    logSpy.mockRestore();
-  });
-
-  it('forces the CC >= 2.1.251 settings-object flag on', () => {
-    const out = writeMcpNonBlocking(NONBLOCKING_FIXTURE_251);
-    expect(out).not.toBeNull();
-    expect(out).toContain('q=lr(),z=true;Fkn(z);let se=z,');
-    // Export-map mention is not a check and must survive.
-    expect(out).toContain('MCP_CONNECTION_NONBLOCKING:()=>Vc,');
-  });
-
-  it('fails loud when the env name survives but no known check shape matches', () => {
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(
-      writeMcpNonBlocking('MCP_CONNECTION_NONBLOCKING:()=>Vc,other=1')
-    ).toBeNull();
-    errSpy.mockRestore();
-  });
-});
 
 describe('writeMcpBatchSize', () => {
   it('bumps the old `||3` default to the requested batch size', () => {

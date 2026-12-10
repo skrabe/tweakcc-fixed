@@ -77,32 +77,6 @@ export interface ThinkingStyleConfig {
   phases: string[];
 }
 
-export interface UserMessageDisplayConfig {
-  format: string;
-  styling: string[];
-  foregroundColor: string | 'default';
-  backgroundColor: string | 'default' | null;
-  borderStyle:
-    | 'none'
-    | 'single'
-    | 'double'
-    | 'round'
-    | 'bold'
-    | 'singleDouble'
-    | 'doubleSingle'
-    | 'classic'
-    | 'topBottomSingle'
-    | 'topBottomDouble'
-    | 'topBottomBold';
-  borderColor: string;
-  // 'default' means "leave CC's native padding alone" (which gives user messages
-  // a paddingRight of 1 so the theme background hugs the text). A number is an
-  // explicit override.
-  paddingX: number | 'default';
-  paddingY: number | 'default';
-  fitBoxToContent: boolean;
-}
-
 export interface InputBoxConfig {
   removeBorder: boolean;
   // Theme color key applied to the idle input chevron (null = leave default).
@@ -135,8 +109,6 @@ export type RefusalFallbackRoutes = Record<string, string | string[]>;
 export interface MiscConfig {
   showTweakccVersion: boolean;
   showPatchesApplied: boolean;
-  expandThinkingBlocks: boolean;
-  enableConversationTitle: boolean;
   hideStartupBanner: boolean;
   hideCtrlGToEdit: boolean;
   hideStartupClawd: boolean;
@@ -146,14 +118,12 @@ export interface MiscConfig {
   suppressRateLimitOptions: boolean;
   suppressRateLimitWarning: boolean;
   sessionColor: boolean;
-  mcpConnectionNonBlocking: boolean;
   mcpServerBatchSize: number | null;
   statuslineThrottleMs: number | null;
   statuslineUseFixedInterval: boolean;
   tableFormat: TableFormat;
   enableSessionMemory: boolean;
   enableDreamMode: boolean;
-  enableLeanMemoryTypes: boolean;
   /** Both rewind patches: summarize-from-here slicing and the rewind header. */
   fixSummarizeFromHere: boolean;
   enableRememberSkill: boolean;
@@ -161,16 +131,12 @@ export interface MiscConfig {
   autoAcceptPlanMode: boolean;
   allowBypassPermissionsInSudo: boolean | null;
   suppressNativeInstallerWarning: boolean;
-  modelAtEffort: boolean;
   filterScrollEscapeSequences: boolean;
-  enableWorktreeMode: boolean;
   unlockResponsiveMode: boolean;
   swapRipgrepForFff: boolean;
   fffLearnFromBashReads: boolean;
   useEverythingForGlob: boolean;
-  allowCustomAgentModels: boolean;
   enableContextLimitOverride: boolean;
-  enableModelCustomizations: boolean;
   enableVoiceMode: boolean;
   enableVoiceConciseOutput: boolean;
   enableChannelsMode: boolean;
@@ -222,78 +188,10 @@ export interface SubagentModelsConfig {
   generalPurpose: string | null;
 }
 
-// [EXPERIMENTAL] Complexity effort router.
-//
-// Classifies how hard a task is into an ordinal level and pins the session's
-// reasoning-effort (thinking) level accordingly: trivial work runs at low
-// effort (fast, cheap), the hardest work runs at max effort. It rides on
-// whatever model the user is already on (Opus 4.8 by default), so it is a pure
-// thinking-depth dial - no model switch, no prompt-cache churn. Off by default.
-// Routing is done by a one-shot Haiku side-call fed a rolling session summary;
-// there is no local heuristic mode (removed - Haiku routing only).
-
-// Claude Code's reasoning-effort levels (the `effort` API param / `/effort`).
-// Opus 4.8 supports all five; the per-level support guard downgrades an
-// unsupported level to 'high' at resolve time.
-export type RouterEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-
-export interface RouterLevel {
-  id: string; // stable key (e.g. 'routine'); used as the React list key in the TUI
-  label: string; // short display name (e.g. 'Standard')
-  help: string; // one-line description of when this level applies
-  effort: RouterEffort; // the reasoning-effort level this complexity tier maps to
-}
-
-/**
- * A plan-mode model pairing, in the shape Claude Code already ships for
- * `opusplan` (Opus while planning, Sonnet otherwise) and `haiku` (Sonnet while
- * planning).
- *
- * It is a SELECTABLE MODEL ALIAS, not a mode hook: nothing happens unless the
- * user picks it in `/model`. Claude Code resolves the alias per request through
- * `uM({permissionMode, mainLoopModel})`, so the selection stays `fableplan`
- * throughout and no model is ever switched underneath the user.
- *
- * Models are Claude Code's own aliases rather than concrete ids, so its
- * resolution — org model restrictions, availability, the `[1m]` variants —
- * applies unchanged.
- */
-export interface FablePlanConfig {
-  enabled: boolean;
-  /** Alias used while `permissionMode === 'plan'`. */
-  planModel: 'fable' | 'opus' | 'sonnet' | 'haiku';
-  /** Alias used for everything else — the model that executes the plan. */
-  execModel: 'fable' | 'opus' | 'sonnet' | 'haiku';
-  /**
-   * Force Claude Code's `showClearContextOnPlanAccept` setting on, so the
-   * plan-approval dialog offers "Yes, clear context (N% used) and …". Claude
-   * Code defaults it to false. Independent of the pairing, and useful on its
-   * own: clearing carries only the plan into execution, where continuing
-   * re-sends the whole planning transcript to a different model.
-   */
-  offerClearContextOnPlanAccept: boolean;
-}
-
-export interface ComplexityRouterConfig {
-  provider?: 'haiku' | 'jev';
-  jevModel?: string;
-  jevTimeoutMs?: number;
-  contextBudgetBytes?: number;
-  summaryMaxChars?: number;
-  enabled: boolean;
-  pinPerTask: boolean; // default TRUE - monotonic floor: routed level never drops below the session max (only escalates). Off = track each message up and down.
-  messageCap: number; // max chars of a user message (new + previous) fed to the classifier
-  assistantCap: number; // max chars of the previous assistant reply fed to the classifier; beyond this it is middle-truncated (head + tail + an omitted-size marker), which the classifier weighs in context (no mechanical floor)
-  timeoutMs: number; // classifier (Haiku) call timeout in ms; on timeout the router fails open
-  systemPrompt: string; // the classifier (Haiku) system prompt - fully user-editable; {LEVELS} and {MAX} are substituted at apply time (see DEFAULT_ROUTER_SYSTEM_PROMPT)
-  levels: RouterLevel[]; // ordinal complexity level -> effort map (index 0 = easiest); label/help/effort all user-editable
-}
-
 export interface Settings {
   themes: Theme[];
   thinkingVerbs: ThinkingVerbsConfig;
   thinkingStyle: ThinkingStyleConfig;
-  userMessageDisplay: UserMessageDisplayConfig;
   inputBox: InputBoxConfig;
   misc: MiscConfig;
   toolsets: Toolset[];
@@ -301,10 +199,6 @@ export interface Settings {
   acceptEditsToolset: string | null;
   planModeToolset: string | null;
   subagentModels: SubagentModelsConfig;
-  // Non-optional like subagentModels (its analog): DEFAULT_SETTINGS always
-  // provides it and normalizeConfig backfills it via deepMergeWithDefaults.
-  complexityRouter: ComplexityRouterConfig;
-  fablePlan: FablePlanConfig;
   inputPatternHighlighters: InputPatternHighlighter[];
   inputPatternHighlightersTestText: string; // Global test text for previewing highlighters
   claudeMdAltNames: string[] | null;
@@ -364,13 +258,10 @@ export enum MainMenuItem {
   THEMES = 'Themes',
   THINKING_VERBS = 'Thinking verbs',
   THINKING_STYLE = 'Thinking style',
-  USER_MESSAGE_DISPLAY = 'User message display',
   INPUT_PATTERN_HIGHLIGHTERS = 'Input pattern highlighters',
   MISC = 'Misc',
   TOOLSETS = 'Toolsets',
   SUBAGENT_MODELS = 'Subagent models',
-  COMPLEXITY_ROUTER = 'Complexity effort router [experimental]',
-  FABLE_PLAN = 'Fable Plan mode',
   CLAUDE_MD_ALT_NAMES = 'CLAUDE.md alternative names',
   SYSTEM_REMINDERS = 'System reminders (injection lobotomy)',
   SKILLS = 'Skills (per-skill on/name-only/user-invocable/off)',

@@ -68,61 +68,66 @@ const scanArm64MovzMovkInRange = (
   wantedValues: Set<number>
 ): Arm64ImmLoadSite[] => {
   const sites: Arm64ImmLoadSite[] = [];
-  const pending = new Map<
-    number,
-    { lowVal: number; movzOff: number; is64Bit: boolean; highFirst: boolean }
-  >();
+  const pendingOff = new Int32Array(32);
+  pendingOff.fill(-1);
+  const pendingVal = new Uint32Array(32);
+  const pendingMeta = new Uint8Array(32);
 
-  for (let pc = startOff; pc + 4 <= endOff; pc += 4) {
-    const ins = code.readUInt32LE(pc);
-    const op = (ins & 0x7f800000) >>> 0;
-    if (op === 0x52800000) {
-      const is64Bit = (ins & 0x80000000) !== 0;
-      const hw = (ins >>> 21) & 3;
-      const imm16 = (ins >>> 5) & 0xffff;
-      const rd = ins & 31;
+  const aligned =
+    code.byteOffset % 4 === 0 && startOff % 4 === 0 && endOff % 4 === 0;
+  const words = aligned
+    ? new Uint32Array(code.buffer, code.byteOffset, code.byteLength >>> 2)
+    : null;
+
+  const startIdx = startOff >>> 2;
+  const endIdx = endOff >>> 2;
+  const count = aligned ? endIdx - startIdx : (endOff - startOff) >>> 2;
+
+  for (let i = 0; i < count; i++) {
+    const ins = words
+      ? words[startIdx + i]
+      : code.readUInt32LE(startOff + i * 4);
+    if ((ins & 0x5f800000) !== 0x52800000) continue;
+
+    const pc = aligned ? (startIdx + i) * 4 : startOff + i * 4;
+    const isMovk = (ins & 0x20000000) !== 0;
+    const is64Bit = (ins & 0x80000000) !== 0;
+    const hw = (ins >>> 21) & 3;
+    const imm16 = (ins >>> 5) & 0xffff;
+    const rd = ins & 31;
+
+    if (!isMovk) {
       if (hw === 0 || hw === 1) {
-        const val = (imm16 << (hw * 16)) >>> 0;
-        pending.set(rd, {
-          lowVal: val,
-          movzOff: pc,
-          is64Bit,
-          highFirst: hw === 1,
-        });
+        pendingOff[rd] = pc;
+        pendingVal[rd] = (imm16 << (hw * 16)) >>> 0;
+        pendingMeta[rd] = (is64Bit ? 1 : 0) | (hw << 1);
       } else {
-        pending.delete(rd);
+        pendingOff[rd] = -1;
       }
       continue;
     }
-    if (op === 0x72800000) {
-      const is64Bit = (ins & 0x80000000) !== 0;
-      const hw = (ins >>> 21) & 3;
-      const imm16 = (ins >>> 5) & 0xffff;
-      const rd = ins & 31;
-      const prev = pending.get(rd);
+
+    const prevOff = pendingOff[rd];
+    if (prevOff >= 0 && pc - prevOff <= 16) {
+      const meta = pendingMeta[rd];
+      const prev64 = (meta & 1) !== 0;
+      const highFirst = (meta & 2) !== 0;
       if (
-        prev &&
-        prev.is64Bit === is64Bit &&
-        pc - prev.movzOff <= 16 &&
-        ((prev.highFirst && hw === 0) || (!prev.highFirst && hw === 1))
+        prev64 === is64Bit &&
+        ((highFirst && hw === 0) || (!highFirst && hw === 1))
       ) {
-        const combined = (prev.lowVal | (imm16 << (hw * 16))) >>> 0;
+        const combined = (pendingVal[rd] | (imm16 << (hw * 16))) >>> 0;
         if (wantedValues.has(combined)) {
           sites.push({
-            movzByteOffset: prev.movzOff,
+            movzByteOffset: prevOff,
             movkByteOffset: pc,
             rd,
             is64Bit,
             value: combined,
           });
         }
-        pending.delete(rd);
+        pendingOff[rd] = -1;
       }
-      continue;
-    }
-    const rd = ins & 31;
-    if (pending.has(rd) && pc - pending.get(rd)!.movzOff > 16) {
-      pending.delete(rd);
     }
   }
 
@@ -504,35 +509,45 @@ const scanArm64Uint32LoadOffsets = (
   return Array.from(offsets).sort((a, b) => a - b);
 };
 
+const ARM64_MOVZ_UP_NEEDLE = Buffer.from([0x0e, 0x8e, 0xd2]);
+
 const findArm64InlineUpToSites = (
   code: Buffer
 ): Array<{ startPc: number; endPc: number }> => {
   const sites: Array<{ startPc: number; endPc: number }> = [];
-  for (let pc = 0; pc + 12 <= code.length; pc += 4) {
-    const i0 = code.readUInt32LE(pc);
-    if ((i0 & 0xffe00000) >>> 0 !== 0xd2800000) continue;
-    if (((i0 >>> 5) & 0xffff) !== 0x7075) continue;
-    const rd = i0 & 31;
-    let foundMid = false;
-    const limit = Math.min(code.length, pc + 24);
-    for (let next = pc + 4; next + 4 <= limit; next += 4) {
-      const ins = code.readUInt32LE(next);
-      if ((ins & 31) !== rd) continue;
+  let pos = code.indexOf(ARM64_MOVZ_UP_NEEDLE, 1);
+  while (pos >= 1 && pos + 11 <= code.length) {
+    const pc = pos - 1;
+    if ((pc & 3) === 0) {
+      const i0 = code.readUInt32LE(pc);
       if (
-        !foundMid &&
-        (ins & 0xffe00000) >>> 0 === 0xf2a00000 &&
-        ((ins >>> 5) & 0xffff) === 0x745f
+        (i0 & 0xffe00000) >>> 0 === 0xd2800000 &&
+        ((i0 >>> 5) & 0xffff) === 0x7075
       ) {
-        foundMid = true;
-      } else if (
-        foundMid &&
-        (ins & 0xffe00000) >>> 0 === 0xf2c00000 &&
-        ((ins >>> 5) & 0xffff) === 0x006f
-      ) {
-        sites.push({ startPc: pc, endPc: next + 4 });
-        break;
+        const rd = i0 & 31;
+        let foundMid = false;
+        const limit = Math.min(code.length, pc + 24);
+        for (let next = pc + 4; next + 4 <= limit; next += 4) {
+          const ins = code.readUInt32LE(next);
+          if ((ins & 31) !== rd) continue;
+          if (
+            !foundMid &&
+            (ins & 0xffe00000) >>> 0 === 0xf2a00000 &&
+            ((ins >>> 5) & 0xffff) === 0x745f
+          ) {
+            foundMid = true;
+          } else if (
+            foundMid &&
+            (ins & 0xffe00000) >>> 0 === 0xf2c00000 &&
+            ((ins >>> 5) & 0xffff) === 0x006f
+          ) {
+            sites.push({ startPc: pc, endPc: next + 4 });
+            break;
+          }
+        }
       }
     }
+    pos = code.indexOf(ARM64_MOVZ_UP_NEEDLE, pos + 1);
   }
   return sites;
 };

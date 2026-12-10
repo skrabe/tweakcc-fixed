@@ -28,11 +28,7 @@ import { substitutePlaceholders } from '../systemReminderSync';
 import { DEFAULT_SETTINGS } from '../defaultSettings';
 
 import { writeVerboseProperty } from './verboseProperty';
-import { writeReadDefaultLines } from './readDefaultLines';
 import { writeContextLimit } from './contextLimit';
-import { writeOpusplan1m } from './opusplan1m';
-import { writeThinkingBlockStyling } from './thinkingBlockStyling';
-import { writeFixLspSupport } from './fixLspSupport';
 import { writeNoGlobalCacheScope } from './globalCacheScope';
 import { writeFffInstructionHygiene } from './fffInstructions';
 import { writeEmptyEnvironment } from './emptyEnvironment';
@@ -40,26 +36,19 @@ import { writeCompactionTranscriptAnchor } from './compactionTranscriptAnchor';
 import { writeFixSummarizeFromHere } from './fixSummarizeFromHere';
 import { writeFixRewindSummaryHeader } from './fixRewindSummaryHeader';
 import { writeStatuslineUpdateThrottle } from './statuslineUpdateThrottle';
-import { writeClearScreen } from './clearScreen';
 import { writeInputChevronColor } from './inputChevronColor';
 import { writeSessionColor } from './sessionColor';
 import { writePatchesAppliedIndication } from './patchesAppliedIndication';
-import { writeModelCustomizations } from './modelSelector';
-import { writeShowMoreItemsInSelectMenus } from './showMoreItemsInSelectMenus';
 import { writeTableFormat } from './tableFormat';
 import { writeThemes } from './themes';
 import { writeThinkingVerbs } from './thinkingVerbs';
 import { writeThinkerFormat } from './thinkerFormat';
 import { writeThinkerSymbolChars } from './thinkerSymbolChars';
-import { writeThinkerSymbolSpeed } from './thinkerSymbolSpeed';
-import { writeThinkerSymbolWidthLocation } from './thinkerSymbolWidth';
 import { writeThinkerSymbolMirrorOption } from './thinkerMirrorOption';
 import { writeInputBoxBorder } from './inputBorderBox';
 import { writeSubagentModels } from './subagentModels';
-import { writeThinkingVisibility } from './thinkingVisibility';
 import { writeHideStartupBanner } from './hideStartupBanner';
 import { writeHideCtrlGToEdit } from './hideCtrlGToEdit';
-import { writePlanExitCommand } from './planExitCommand';
 import { writeKeybindingCustomization } from './keybindingCustomization';
 import { writeInputCursorColor } from './inputCursorColor';
 import { writeTmuxGraphicsPassthrough } from './tmuxGraphicsPassthrough';
@@ -78,7 +67,6 @@ import { writeAgentsMd } from './agentsMd';
 import { writeAutoAcceptPlanMode } from './autoAcceptPlanMode';
 import { writeAllowBypassPermsInSudo } from './allowBypassPermsInSudo';
 import { writeSuppressNativeInstallerWarning } from './suppressNativeInstallerWarning';
-import { writeModelAtEffort } from './modelAtEffort';
 import { writeScrollEscapeSequenceFilter } from './scrollEscapeSequenceFilter';
 import { writeMaxEffortDefault } from './maxEffortDefault';
 import { writeCompactionHighEffort } from './compactionHighEffort';
@@ -86,23 +74,15 @@ import { writeAutonomousOperationAllModels } from './autonomousOperationAllModel
 import { writeRefusalFallbackModel } from './refusalFallbackModel';
 import { writeOutputStyleTurnReminder } from './outputStyleTurnReminder';
 import { writeAutoModeClassifierModel } from './autoModeClassifierModel';
-import { writeComplexityRouter } from './complexityRouter';
-import { writeComplexityRouterModels } from './complexityRouterModels';
-import { writeFablePlan } from './fablePlan';
-import { writeAllowCustomAgentModels } from './allowCustomAgentModels';
-import { writeWorktreeMode } from './worktreeMode';
 import { writeResponsiveMode } from './responsiveMode';
 import { writeSessionMemory } from './sessionMemory';
 import { writeSwapRipgrepForFff } from './swapRipgrepForFff';
 import { writeFffBashReads } from './fffBashReads';
 import { writeEverythingGlob } from './everythingGlob';
 import { writeDreamMode } from './dreamMode';
-import { writeLeanMemoryTypes } from './leanMemoryTypes';
 import { writeToolsets } from './toolsets';
-import { writeMcpNonBlocking, writeMcpBatchSize } from './mcpStartup';
-import { writeUserMessageDisplay } from './userMessageDisplay';
+import { writeMcpBatchSize } from './mcpStartup';
 import { writeInputPatternHighlighters } from './inputPatternHighlighters';
-import { writeConversationTitle } from './conversationTitle';
 import { writeVoiceMode } from './voiceMode';
 import { writeChannelsMode } from './channelsMode';
 import { writeAttachedBackgroundInteractive } from './attachedBackgroundInteractive';
@@ -312,10 +292,6 @@ const TEST_HIGHLIGHTERS = [
 const INVOCATIONS: Record<PatchId, (src: string) => string | null> = {
   'output-style-turn-reminder': c => writeOutputStyleTurnReminder(c),
   'verbose-property': c => writeVerboseProperty(c),
-  'read-default-lines': c => writeReadDefaultLines(c),
-  opusplan1m: c => writeOpusplan1m(c),
-  'thinking-block-styling': c => writeThinkingBlockStyling(c),
-  'fix-lsp-support': c => writeFixLspSupport(c),
   'fff-instruction-hygiene': c => writeFffInstructionHygiene(c),
   'empty-environment': c => writeEmptyEnvironment(c),
   'compaction-transcript-anchor': c => {
@@ -340,8 +316,6 @@ const INVOCATIONS: Record<PatchId, (src: string) => string | null> = {
   'fix-rewind-summary-header': c => writeFixRewindSummaryHeader(c),
   'statusline-update-throttle': c =>
     writeStatuslineUpdateThrottle(c, 300, false),
-  'clear-screen': c => writeClearScreen(c),
-  'plan-exit-command': c => writePlanExitCommand(c),
   'keybinding-customization': c => writeKeybindingCustomization(c),
   'input-cursor-color': c => writeInputCursorColor(c, 'rgb(255,0,135)'),
   'tmux-graphics-passthrough': c => writeTmuxGraphicsPassthrough(c),
@@ -353,9 +327,6 @@ const INVOCATIONS: Record<PatchId, (src: string) => string | null> = {
   'input-chevron-color': c => writeInputChevronColor(c, 'green'),
   'session-color': c => writeSessionColor(c),
   'strip-empty-system-reminders': c => writeStripEmptySystemReminders(c),
-  'model-customizations': c => writeModelCustomizations(c),
-  'show-more-items-in-select-menus': c =>
-    writeShowMoreItemsInSelectMenus(c, 25),
   'context-limit': c => writeContextLimit(c),
   'patches-applied-indication': c =>
     writePatchesAppliedIndication(
@@ -372,19 +343,6 @@ const INVOCATIONS: Record<PatchId, (src: string) => string | null> = {
   'thinker-format': c => writeThinkerFormat(c, '[{}] '),
   'thinker-symbol-chars': c =>
     writeThinkerSymbolChars(c, DEFAULT_SETTINGS.thinkingStyle.phases),
-  'thinker-symbol-speed': c => writeThinkerSymbolSpeed(c, 60),
-  'thinker-symbol-width': c =>
-    writeThinkerSymbolWidthLocation(
-      c,
-      // Native spinner cell is width:2. Passing 2 is a same-length no-op that
-      // the sweep would score as "applied, 0 bytes" even if the rewrite is a
-      // no-op of the native default — use a value that must mutate.
-      Math.max(
-        4,
-        Math.max(...DEFAULT_SETTINGS.thinkingStyle.phases.map(p => p.length)) +
-          1
-      )
-    ),
   'thinker-symbol-mirror': c => writeThinkerSymbolMirrorOption(c, false),
   'input-box-border': c => writeInputBoxBorder(c, true),
   'subagent-models': c =>
@@ -393,7 +351,6 @@ const INVOCATIONS: Record<PatchId, (src: string) => string | null> = {
       explore: 'claude-haiku-4-5-20251001',
       generalPurpose: 'claude-sonnet-4-5-20250929',
     }),
-  'thinking-visibility': c => writeThinkingVisibility(c),
   'hide-startup-banner': c => writeHideStartupBanner(c),
   'hide-ctrl-g-to-edit': c => writeHideCtrlGToEdit(c),
   'hide-startup-clawd': c => writeHideStartupClawd(c),
@@ -409,7 +366,6 @@ const INVOCATIONS: Record<PatchId, (src: string) => string | null> = {
   'allow-sudo-bypass-permissions': c => writeAllowBypassPermsInSudo(c),
   'suppress-native-installer-warning': c =>
     writeSuppressNativeInstallerWarning(c),
-  'model-at-effort': c => writeModelAtEffort(c),
   'filter-scroll-escape-sequences': c => writeScrollEscapeSequenceFilter(c),
   'max-effort-default': c => writeMaxEffortDefault(c),
   'compaction-high-effort': c => writeCompactionHighEffort(c),
@@ -420,17 +376,7 @@ const INVOCATIONS: Record<PatchId, (src: string) => string | null> = {
       cyber: ['claude-opus-5', 'claude-opus-4-8'],
     }),
   'auto-mode-classifier-model': c => writeAutoModeClassifierModel(c, 'sonnet'),
-  'complexity-router': c =>
-    writeComplexityRouter(c, {
-      ...DEFAULT_SETTINGS.complexityRouter,
-      enabled: true,
-    }),
-  'complexity-router-models': writeComplexityRouterModels,
-  'fable-plan': c =>
-    writeFablePlan(c, { ...DEFAULT_SETTINGS.fablePlan, enabled: true }),
   'unlock-responsive-mode': c => writeResponsiveMode(c),
-  'allow-custom-agent-models': c => writeAllowCustomAgentModels(c),
-  'worktree-mode': c => writeWorktreeMode(c),
   'session-memory': c => writeSessionMemory(c),
   'swap-ripgrep-for-fff': c => writeSwapRipgrepForFff(c, FFF_WRAPPER_PATH),
   'everything-glob': c => writeEverythingGlob(c, 'C:\\tools\\es.exe'),
@@ -445,31 +391,16 @@ const INVOCATIONS: Record<PatchId, (src: string) => string | null> = {
         );
   },
   'dream-mode': c => writeDreamMode(c),
-  'lean-memory-types': c => writeLeanMemoryTypes(c),
   // All three bindings, each distinct: the selection expression emits a branch
   // per permission mode, and passing only some leaves the others referencing the
   // default, so an unparseable plan or accept-edits branch would slip the sweep.
   toolsets: c =>
     writeToolsets(c, TEST_TOOLSETS, 'minimal', 'everything', 'minimal'),
-  'mcp-non-blocking': c => writeMcpNonBlocking(c),
   // Native default is 3; passing 3 is a same-token no-op the sweep would
   // score as applied/unchanged. Use a value that must rewrite the digit.
   'mcp-batch-size': c => writeMcpBatchSize(c, 5),
-  'user-message-display': c =>
-    writeUserMessageDisplay(c, {
-      format: ' > {} ',
-      styling: [],
-      foregroundColor: 'default',
-      backgroundColor: 'rgb(28,32,48)',
-      borderStyle: 'topBottomBold',
-      borderColor: 'rgb(255,32,134)',
-      paddingX: 1,
-      paddingY: 0,
-      fitBoxToContent: false,
-    }),
   'input-pattern-highlighters': c =>
     writeInputPatternHighlighters(c, TEST_HIGHLIGHTERS),
-  'conversation-title': c => writeConversationTitle(c),
   'voice-mode': c => writeVoiceMode(c, true),
   'channels-mode': c => writeChannelsMode(c),
   'attached-background-interactive': c => writeAttachedBackgroundInteractive(c),
@@ -479,40 +410,9 @@ const INVOCATIONS: Record<PatchId, (src: string) => string | null> = {
     writeClaudemdContextOncePerConversation(c),
 };
 
-/**
- * Patches that legitimately return null on a current CC build, with the reason.
- * These are version-gated in `applyCustomization` (their `condition` is false
- * for any modern CC), so the anchor they hunt for genuinely no longer exists —
- * a null here is correct behavior, not drift. Kept as explicit expectations
- * rather than a silent allow-list: if one of these starts matching again, the
- * test flags it so the gate can be revisited.
- */
-const EXPECTED_NULL: Partial<Record<PatchId, string>> = {
-  'thinking-block-styling':
-    'gated to CC < 2.1.26 (CC restyled thinking blocks natively)',
-  'thinker-symbol-speed': 'gated to CC < 2.1.27 (spinner interval moved)',
-};
+const EXPECTED_NULL: Partial<Record<PatchId, string>> = {};
 
-/**
- * Patches that legitimately return the file unchanged on a current CC build.
- * A no-op is only acceptable for an id listed here — an undeclared no-op is
- * the silent-dead-anchor class (userMessageDisplay used to return oldFile on
- * match failure, and the sweep scored it "applied, 0 bytes").
- */
-const EXPECTED_NOOP: Partial<Record<PatchId, string>> = {
-  opusplan1m: 'CC >= 2.1.87 ships "opusplan[1m]" natively',
-  'fix-lsp-support':
-    'CC ships textDocument/didOpen natively; unimplemented throws are gone',
-  'worktree-mode':
-    'CC ships EnterWorktree natively; tengu_worktree_mode gate is gone',
-  'allow-custom-agent-models':
-    'CC >= 2.1.83 accepts any agent model string (no enum/includes gate)',
-  'conversation-title':
-    'CC ships /rename natively (name:"rename",aliases:["name"])',
-  'lean-memory-types':
-    'CC >= 2.1.319 removed the tengu_ochre_finch compact memory-types list ' +
-    'and its skill; only the verbose <types> prompt remains',
-};
+const EXPECTED_NOOP: Partial<Record<PatchId, string>> = {};
 
 // Patches that apply but log an error on the pristine bundle, which the
 // harness reports as "partially applied". Each needs a reason and a backlog fix.
@@ -705,19 +605,6 @@ describe.skipIf(skipReason !== null)('every patch vs. pristine cli.js', () => {
     },
     600000
   );
-
-  it('user-message-display also applies the round+bold sweep fixture', () => {
-    const result = writeUserMessageDisplay(pristine!.source, {
-      ...DEFAULT_SETTINGS.userMessageDisplay,
-      borderStyle: 'round',
-      styling: ['bold'],
-    });
-    expect(result).not.toBeNull();
-    expect(result).not.toBe(pristine!.source);
-    expect(
-      oracle.check(result!, 'patched-user-message-display-sweep')
-    ).toBeNull();
-  });
 
   it('agents-md rewrites both memory-walk sites', () => {
     const source = pristine!.source;

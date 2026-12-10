@@ -1629,3 +1629,51 @@ describe('buildSummarizeFromHerePatch', () => {
     ).toThrow(/did not reference forkContextMessages/);
   });
 });
+
+describe('AOT preload GrowthBook object feature overrides', () => {
+  it('emits object feature values (such as dream-mode tengu_onyx_plover) cleanly and patches /api/eval/sdk- JSON', () => {
+    const src = generateAotPreloadSource({
+      tweakccVersion: '2.10.0',
+      proxyEnabled: false,
+      proxyEnvKey: null,
+      growthBookFlags: {
+        tengu_onyx_plover: { enabled: true, available: true },
+        tengu_session_memory: true,
+      },
+      modelCapabilities: [],
+      apiTransforms: {
+        noGlobalCacheScope: false,
+        stripEmptySystemReminders: false,
+        emptyEnvironment: false,
+        claudemdContextOncePerConversation: false,
+        suppressDeferredTools: false,
+        suppressLineNumbers: false,
+        outputStyleTurnReminder: false,
+        compactionHighEffort: false,
+        compactionNeedles: [],
+        maxEffortDefault: false,
+        disableAgentSummaries: false,
+        autoModeClassifierModel: null,
+        subagentModels: null,
+        refusalFallback: { enabled: false, routes: {} },
+        fffInstructionHygiene: null,
+        proxyReminderRules: [],
+      },
+      webFetchUserAgent: null,
+      processHooks: {
+        rgFffWrapperPath: null,
+        fffViewerDirectory: null,
+        fffViewerSetupSnippet: null,
+        claudeMdAltNames: [],
+      },
+      ttyHooks: {
+        tmuxGraphicsPassthrough: false,
+        filterScrollEscapeSequences: false,
+        disableCtrlZ: false,
+      },
+    });
+    const parsed = transformSync(src, { loader: 'js', format: 'esm' });
+    expect(parsed.code).toContain('tengu_onyx_plover');
+    expect(src).toContain('"enabled":true,"available":true');
+  });
+});

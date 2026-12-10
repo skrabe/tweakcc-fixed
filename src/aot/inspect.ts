@@ -1,10 +1,12 @@
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 import {
   isAotNativeBinary,
   readAotBunSection,
   type AotContainerFormat,
+  type AotSectionLocation,
 } from './binaryPack';
 import {
   decompressZstd,
@@ -12,6 +14,7 @@ import {
   isGraphPatchedByTweakcc,
   parseAotGraphFromSection,
   TWEAKCC_PRELOAD_MODULE_PATH,
+  type ParsedAotGraph,
 } from './bunGraph';
 import { AOT_ARCHITECTURE, AotImageView } from './image';
 import {
@@ -27,6 +30,15 @@ export interface AotBinaryIdentity {
   functionCount: number;
   numberOfStringCells: number;
   patched: boolean;
+  stamp: bigint;
+  identity: Buffer;
+}
+
+export interface LoadedAotBinary {
+  identity: AotBinaryIdentity;
+  location: AotSectionLocation;
+  graph: ParsedAotGraph;
+  view: AotImageView;
 }
 
 export const resolveAotTargetPlatform = (
@@ -55,13 +67,11 @@ const sha256File = (filePath: string): string => {
   return hash.digest('hex');
 };
 
-export const readAotBinaryIdentity = (
-  binaryPath: string
-): AotBinaryIdentity => {
+const loadAotBinaryInternal = (binaryPath: string): LoadedAotBinary => {
   const { location, sectionData } = readAotBunSection(binaryPath);
   const graph = parseAotGraphFromSection(sectionData);
   const view = new AotImageView(graph.compiledProgram.imageBytes);
-  return {
+  const identity: AotBinaryIdentity = {
     format: location.format,
     architecture: view.header.architecture,
     imageForm: view.header.imageForm,
@@ -69,14 +79,20 @@ export const readAotBinaryIdentity = (
     functionCount: view.header.functionCount,
     numberOfStringCells: view.numberOfStringCells,
     patched: isGraphPatchedByTweakcc(graph),
+    stamp: view.header.stamp,
+    identity: view.header.identity,
   };
+  return { identity, location, graph, view };
 };
 
-export const assertAotBackupMatchesTarget = (
+export const readAotBinaryIdentity = (binaryPath: string): AotBinaryIdentity =>
+  loadAotBinaryInternal(binaryPath).identity;
+
+export const loadVerifiedAotBackup = (
   backupPath: string,
   targetPath: string,
   expectedVersion?: string
-): AotBinaryIdentity => {
+): LoadedAotBinary => {
   const backupIsAot = isAotNativeBinary(backupPath);
   const targetIsAot = isAotNativeBinary(targetPath);
   if (!backupIsAot || !targetIsAot) {
@@ -85,7 +101,8 @@ export const assertAotBackupMatchesTarget = (
     );
   }
 
-  const backup = readAotBinaryIdentity(backupPath);
+  const loadedBackup = loadAotBinaryInternal(backupPath);
+  const backup = loadedBackup.identity;
   if (backup.patched) {
     throw new Error(
       `Backup binary at ${backupPath} appears to be already patched by tweakcc. Reinstall Claude Code or restore a pristine backup before continuing.`
@@ -123,8 +140,22 @@ export const assertAotBackupMatchesTarget = (
       `stringCells ${backup.numberOfStringCells} != ${target.numberOfStringCells}`
     );
   }
+  if (
+    !backup.identity.equals(target.identity) ||
+    backup.stamp !== target.stamp
+  ) {
+    mismatches.push('AOT image header identity/stamp differs from target');
+  }
   if (!target.patched && mismatches.length === 0) {
-    if (sha256File(backupPath) !== sha256File(targetPath)) {
+    let sameFile = path.resolve(backupPath) === path.resolve(targetPath);
+    if (!sameFile) {
+      try {
+        sameFile = fs.realpathSync(backupPath) === fs.realpathSync(targetPath);
+      } catch {
+        sameFile = false;
+      }
+    }
+    if (!sameFile && sha256File(backupPath) !== sha256File(targetPath)) {
       mismatches.push('pristine binary SHA-256 differs from target');
     }
   }
@@ -135,8 +166,15 @@ export const assertAotBackupMatchesTarget = (
     );
   }
 
-  return backup;
+  return loadedBackup;
 };
+
+export const assertAotBackupMatchesTarget = (
+  backupPath: string,
+  targetPath: string,
+  expectedVersion?: string
+): AotBinaryIdentity =>
+  loadVerifiedAotBackup(backupPath, targetPath, expectedVersion).identity;
 
 export interface AotBinaryInventoryStringConstant {
   cid: number;
@@ -175,14 +213,18 @@ export const extractVersionFromAotImage = (
   view: AotImageView
 ): string | null => {
   let fallback: string | null = null;
-  for (let cid = 0; cid < view.numberOfStringCells; cid++) {
-    const text = view.decodeStringConstant(cid);
-    if (!text) continue;
-    const exact = text.match(AOT_VERSION_EXACT_RE);
-    if (exact) return exact[1];
-    if (fallback === null) {
-      const ua = text.match(AOT_VERSION_UA_RE);
-      if (ua) fallback = ua[1];
+  for (let pass = 0; pass < 2; pass++) {
+    const wantCoded = pass === 1;
+    for (let cid = 0; cid < view.numberOfStringCells; cid++) {
+      if (view.getStringConstantMeta(cid).isCoded !== wantCoded) continue;
+      const text = view.decodeStringConstant(cid);
+      if (!text) continue;
+      const exact = text.match(AOT_VERSION_EXACT_RE);
+      if (exact) return exact[1];
+      if (fallback === null) {
+        const ua = text.match(AOT_VERSION_UA_RE);
+        if (ua) fallback = ua[1];
+      }
     }
   }
   return fallback;

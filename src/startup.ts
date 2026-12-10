@@ -96,7 +96,7 @@ export async function completeStartupCheck(
   }
 
   // Sync system prompts with the current CC version
-  if (ccInstInfo.version) {
+  if (ccInstInfo.version && process.env.TWEAKCC_SKIP_SYNC !== '1') {
     try {
       const syncSummary = await syncSystemPrompts(ccInstInfo.version);
       displaySyncResults(syncSummary);

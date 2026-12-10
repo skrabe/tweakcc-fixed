@@ -16,11 +16,18 @@ export interface AotFffInstructionHygieneConfig {
   injectBashGuidance: boolean;
 }
 
+export type GrowthBookFlagValue =
+  | boolean
+  | string
+  | number
+  | null
+  | Record<string, unknown>;
+
 export interface AotPreloadRuntimeConfig {
   tweakccVersion: string;
   proxyEnabled: boolean;
   proxyEnvKey: string | null;
-  growthBookFlags: Record<string, boolean | string | number | null>;
+  growthBookFlags: Record<string, GrowthBookFlagValue>;
   modelCapabilities: string[];
   apiTransforms: {
     noGlobalCacheScope: boolean;
@@ -301,7 +308,12 @@ const patchGrowthBookJson = (text) => {
     }
     let changed = false;
     for (const [k, v] of Object.entries(CFG.growthBookFlags)) {
-      if (data.cachedGrowthBookFeatures[k] !== v) {
+      const prev = data.cachedGrowthBookFeatures[k];
+      const same =
+        v !== null && typeof v === 'object'
+          ? JSON.stringify(prev) === JSON.stringify(v)
+          : prev === v;
+      if (!same) {
         data.cachedGrowthBookFeatures[k] = v;
         changed = true;
       }

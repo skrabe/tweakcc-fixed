@@ -716,13 +716,20 @@ export const rebuildAotImage = (
   const oldCodeOffset = Number(h.codeOffset);
   const codeTail = view.raw.subarray(oldCodeOffset);
   const newTotalSize = alignUp(newCodeOffset + codeTail.length, pageAlign);
-  const out = Buffer.alloc(newTotalSize);
+  const out = Buffer.allocUnsafe(newTotalSize);
 
   view.raw.copy(out, 0, 0, h.headerSize);
+  let zeroFrom = h.headerSize;
   for (let i = 0; i < h.numSections; i++) {
-    sectionBuffers[i].copy(out, newRanges[i].offset);
+    const { offset, size } = newRanges[i];
+    if (offset > zeroFrom) out.fill(0, zeroFrom, offset);
+    sectionBuffers[i].copy(out, offset);
+    zeroFrom = offset + size;
   }
+  if (newCodeOffset > zeroFrom) out.fill(0, zeroFrom, newCodeOffset);
   codeTail.copy(out, newCodeOffset);
+  const codeEnd = newCodeOffset + codeTail.length;
+  if (newTotalSize > codeEnd) out.fill(0, codeEnd, newTotalSize);
 
   for (const patch of mutations.codePatches ?? []) {
     if (

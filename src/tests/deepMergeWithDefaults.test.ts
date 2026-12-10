@@ -234,7 +234,6 @@ describe('deepMergeWithDefaults', () => {
       // Check all required keys are present
       expect(result.thinkingVerbs).toBeDefined();
       expect(result.thinkingStyle).toBeDefined();
-      expect(result.userMessageDisplay).toBeDefined();
       expect(result.inputBox).toBeDefined();
       expect(result.misc).toBeDefined();
       expect(result.toolsets).toBeDefined();

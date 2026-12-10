@@ -127,18 +127,27 @@ const isStringsFile = (value: unknown): value is StringsFile =>
   'prompts' in value &&
   Array.isArray(value.prompts);
 
+const stringsFileMemoryCache = new Map<string, StringsFile>();
+
+export function clearStringsFileMemoryCache(): void {
+  stringsFileMemoryCache.clear();
+}
+
 export async function downloadStringsFile(
   version: string
 ): Promise<StringsFile> {
-  // Repo-local data/prompts wins when present (checked-out fork running
-  // `node dist/...` should always use its own JSON, not whatever the user
-  // happened to have cached from a prior network fetch).
   const repoDir = findRepoPromptsDir();
+  const memKey = `${repoDir ?? PROMPT_CACHE_DIR}\0${version}`;
+  const memHit = stringsFileMemoryCache.get(memKey);
+  if (memHit) return memHit;
+
   if (repoDir) {
     const localPath = path.join(repoDir, `prompts-${version}.json`);
     try {
       const localContent = await fs.readFile(localPath, 'utf-8');
-      return JSON.parse(localContent) as StringsFile;
+      const parsed = JSON.parse(localContent) as StringsFile;
+      stringsFileMemoryCache.set(memKey, parsed);
+      return parsed;
     } catch {
       // Repo doesn't have this version - fall through to cache/network.
     }
@@ -171,11 +180,11 @@ export async function downloadStringsFile(
     }
   };
 
-  // The cache answers before the network. This release addresses its own tag,
-  // whose bytes are fixed once published, so a cached file is the file a fetch
-  // would return and the download buys nothing.
   const cached = await readCache();
-  if (cached) return cached;
+  if (cached) {
+    stringsFileMemoryCache.set(memKey, cached);
+    return cached;
+  }
 
   // Construct the GitHub raw URL. This MUST point at the fork's own repo: the
   // npm tarball ships no data/, so npx installs resolve prompts JSONs from
@@ -277,6 +286,7 @@ export async function downloadStringsFile(
       }
     }
 
+    stringsFileMemoryCache.set(memKey, jsonData);
     return jsonData;
   } catch (error) {
     if (error instanceof Error) {

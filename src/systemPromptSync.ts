@@ -7,7 +7,9 @@ export { compareVersions };
 import {
   storeHashes,
   getPromptHash,
+  readHashIndex,
   computeMD5Hash,
+  type HashIndex,
 } from './systemPromptHashIndex';
 import chalk from 'chalk';
 import { SYSTEM_PROMPTS_DIR, SYSTEM_REMINDERS_DIR } from './config';
@@ -28,6 +30,26 @@ import {
  *
  * Cached after first call within an apply; reset by clearShadowSetCache.
  */
+const IO_CONCURRENCY = 48;
+
+const runBounded = async <T>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<void>
+): Promise<void> => {
+  if (items.length === 0) return;
+  let next = 0;
+  const count = Math.min(concurrency, items.length);
+  await Promise.all(
+    Array.from({ length: count }, async () => {
+      while (next < items.length) {
+        const idx = next++;
+        await worker(items[idx], idx);
+      }
+    })
+  );
+};
+
 let shadowSetCache: Set<string> | null = null;
 export const loadShadowSet = async (): Promise<Set<string>> => {
   if (shadowSetCache) return shadowSetCache;
@@ -41,24 +63,23 @@ export const loadShadowSet = async (): Promise<Set<string>> => {
       continue;
     }
     if (!Array.isArray(files)) continue;
-    for (const name of files) {
-      if (!name.endsWith('.md')) continue;
+    const mdFiles = files.filter(name => name.endsWith('.md'));
+    await runBounded(mdFiles, IO_CONCURRENCY, async name => {
       let text: string;
       try {
         text = await fs.readFile(path.join(dir, name), 'utf8');
       } catch {
-        continue;
+        return;
       }
-      const parsed = matter(text, {
-        delimiters: ['<!--', '-->'],
-      });
+      if (!text.includes('shadows:')) return;
+      const parsed = parseFrontmatter(text);
       const shadows = parsed.data?.shadows;
       if (Array.isArray(shadows)) {
         for (const id of shadows) {
           if (typeof id === 'string' && id) set.add(id);
         }
       }
-    }
+    });
   }
   // Built-in reminder overrides declare their named-prompt collisions inline
   // (ReminderInjection.shadows): they splice a shared cli.js region a later
@@ -153,19 +174,127 @@ export interface SyncSummary {
  * Parses markdown file with YAML frontmatter using gray-matter
  * Uses HTML comment delimiters to avoid conflicts with markdown content
  */
-type ParsedMarkdown = ReturnType<typeof matter>;
+interface ParsedFrontmatter {
+  data: Record<string, unknown>;
+  content: string;
+  contentStartIndex?: number;
+}
 
-const parseFrontmatter = (markdown: string): ParsedMarkdown =>
-  matter(markdown, {
+const YAML_SCALAR_UNSAFE =
+  /^(?:['"[{|>}&*!?:,%@`#?-]|true$|false$|yes$|no$|on$|off$|null$|~$|-?\d+(?:\.\d+)?$)/i;
+
+const tryFastParseFrontmatter = (
+  markdown: string
+): ParsedFrontmatter | null => {
+  if (markdown.charCodeAt(0) === 0xfeff) {
+    return null;
+  }
+  if (!markdown.startsWith('<!--')) {
+    return { data: {}, content: markdown, contentStartIndex: 0 };
+  }
+  let start = 4;
+  if (markdown[start] === '\r' && markdown[start + 1] === '\n') start += 2;
+  else if (markdown[start] === '\n') start += 1;
+  else return null;
+
+  const closeIdx = markdown.indexOf('\n-->', start);
+  if (closeIdx === -1) return null;
+  let afterClose = closeIdx + 4;
+  if (markdown[afterClose] === '\r' && markdown[afterClose + 1] === '\n') {
+    afterClose += 2;
+  } else if (markdown[afterClose] === '\n') {
+    afterClose += 1;
+  } else if (afterClose !== markdown.length) {
+    return null;
+  }
+
+  const yamlEnd =
+    closeIdx > start && markdown[closeIdx - 1] === '\r'
+      ? closeIdx - 1
+      : closeIdx;
+  const yamlBlock = markdown.slice(start, yamlEnd);
+  const data: Record<string, unknown> = {};
+  let currentListKey: string | null = null;
+  let currentList: string[] | null = null;
+
+  const lines = yamlBlock.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim() === '') continue;
+    if (line.startsWith('  - ') || line.startsWith('- ')) {
+      if (!currentListKey || !currentList) return null;
+      const item = line.slice(line.startsWith('  - ') ? 4 : 2);
+      if (
+        !item ||
+        YAML_SCALAR_UNSAFE.test(item) ||
+        item.includes(': ') ||
+        item.includes(' #') ||
+        item !== item.trim()
+      ) {
+        return null;
+      }
+      currentList.push(item);
+      continue;
+    }
+    const colon = line.indexOf(':');
+    if (colon <= 0 || line[0] === ' ' || line[0] === '\t') return null;
+    const key = line.slice(0, colon);
+    if (!/^[A-Za-z0-9_-]+$/.test(key)) return null;
+    const rest = line.slice(colon + 1);
+    if (rest === '' || rest === ' ') {
+      currentListKey = key;
+      currentList = [];
+      data[key] = currentList;
+      continue;
+    }
+    if (rest[0] !== ' ') return null;
+    const val = rest.slice(1);
+    currentListKey = null;
+    currentList = null;
+    if (val === "''" || val === '""') {
+      data[key] = '';
+      continue;
+    }
+    if (val.startsWith("'") && val.endsWith("'") && val.length >= 2) {
+      const inner = val.slice(1, -1);
+      if (inner.includes("'")) return null;
+      data[key] = inner;
+      continue;
+    }
+    if (
+      !val ||
+      YAML_SCALAR_UNSAFE.test(val) ||
+      val.includes(': ') ||
+      val.includes(' #') ||
+      val.endsWith(':') ||
+      val !== val.trim()
+    ) {
+      return null;
+    }
+    data[key] = val;
+  }
+
+  return {
+    data,
+    content: markdown.slice(afterClose),
+    contentStartIndex: afterClose,
+  };
+};
+
+const parseFrontmatter = (markdown: string): ParsedFrontmatter => {
+  const fast = tryFastParseFrontmatter(markdown);
+  if (fast) return fast;
+  return matter(markdown, {
     delimiters: ['<!--', '-->'],
   });
+};
 
 export const parseMarkdownPrompt = (markdown: string): MarkdownPrompt =>
   markdownPromptFrom(markdown, parseFrontmatter(markdown));
 
 const markdownPromptFrom = (
   markdown: string,
-  parsed: ParsedMarkdown
+  parsed: ParsedFrontmatter
 ): MarkdownPrompt => {
   const { name, description, ccVersion, variables } = parsed.data;
 
@@ -174,18 +303,21 @@ const markdownPromptFrom = (
   // (starting at 1 for the first line of `parsed.content.trim()`) back to
   // absolute file line numbers for error reporting.
   let contentLineOffset = 0;
-  const contentIndex = markdown.indexOf(parsed.content);
-  if (contentIndex >= 0) {
-    const prefix = markdown.slice(0, contentIndex);
-    // Number of newline characters before the first character of content
-    contentLineOffset = prefix.split('\n').length - 1;
+  const contentIndex =
+    parsed.contentStartIndex !== undefined
+      ? parsed.contentStartIndex
+      : markdown.indexOf(parsed.content);
+  if (contentIndex > 0) {
+    for (let i = 0; i < contentIndex; i++) {
+      if (markdown.charCodeAt(i) === 10) contentLineOffset++;
+    }
   }
 
   return {
-    name: name || '',
-    description: description || '',
-    ccVersion: ccVersion || '',
-    variables: variables || [],
+    name: (name as string) || '',
+    description: (description as string) || '',
+    ccVersion: (ccVersion as string) || '',
+    variables: (variables as string[]) || [],
     content: parsed.content,
     contentLineOffset,
   };
@@ -376,7 +508,7 @@ export const updateVariables = async (
 const writeVariables = async (
   promptId: string,
   markdown: string,
-  parsed: ParsedMarkdown,
+  parsed: ParsedFrontmatter,
   newIdentifierMap: Record<string, string>
 ): Promise<void> => {
   // Extract unique variables from identifierMap
@@ -384,6 +516,22 @@ const writeVariables = async (
     Object.keys(newIdentifierMap).length > 0
       ? [...new Set(Object.values(newIdentifierMap))]
       : undefined;
+
+  const existingVars = Array.isArray(parsed.data.variables)
+    ? parsed.data.variables
+    : undefined;
+  const targetLen = variables?.length ?? 0;
+  const existingLen = existingVars?.length ?? 0;
+  if (targetLen === existingLen) {
+    let same = true;
+    for (let i = 0; i < targetLen; i++) {
+      if (existingVars![i] !== variables![i]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return;
+  }
 
   // Update frontmatter with new variables. Preserve any custom fields
   // (shadows, inlineBlobAnchor, etc.) that aren't part of the canonical set.
@@ -863,8 +1011,15 @@ ${upstreamDiffHtml}      </div>
  * Syncs a single prompt file with the current CC version
  * Similar to ensurePromptFile in config.ts but with version tracking
  */
+interface SyncContext {
+  shadowSet: Set<string>;
+  existingFiles?: Set<string>;
+  hashIndex?: HashIndex;
+}
+
 export const syncPrompt = async (
-  prompt: StringsPrompt
+  prompt: StringsPrompt,
+  ctx?: SyncContext
 ): Promise<SyncResult> => {
   const result: SyncResult = {
     id: prompt.id,
@@ -878,13 +1033,15 @@ export const syncPrompt = async (
   // delivered to the binary by inline-blob, system-reminders, or a wider
   // named-prompt that consumes the same region. Auto-creating them here
   // would just resurrect the dead duplicate every apply.
-  const shadowSet = await loadShadowSet();
+  const shadowSet = ctx?.shadowSet ?? (await loadShadowSet());
   if (shadowSet.has(prompt.id)) {
     result.action = 'skipped';
     return result;
   }
 
-  const fileExists = await promptFileExists(prompt.id);
+  const fileExists = ctx?.existingFiles
+    ? ctx.existingFiles.has(`${prompt.id}.md`)
+    : await promptFileExists(prompt.id);
 
   // File doesn't exist - create it. Skip only when name is empty (the
   // patcher reads markdown by id and needs the prompt itself to be
@@ -900,6 +1057,7 @@ export const syncPrompt = async (
     }
     const markdown = generateMarkdownFromPrompt(prompt);
     await writePromptFile(prompt.id, markdown);
+    ctx?.existingFiles?.add(`${prompt.id}.md`);
     result.action = 'created';
     return result;
   }
@@ -929,7 +1087,9 @@ export const syncPrompt = async (
     if (versionComparison != 0) {
       // User's file is based on an older version
       // Check if the user has modified the content
-      const oldHash = await getPromptHash(prompt.id, existingFile.ccVersion);
+      const oldHash = ctx?.hashIndex
+        ? ctx.hashIndex[`${prompt.id}-${existingFile.ccVersion}`]
+        : await getPromptHash(prompt.id, existingFile.ccVersion);
       const currentHash = computeMD5Hash(existingFile.content);
       const isModified = !oldHash || oldHash !== currentHash;
 
@@ -1011,6 +1171,9 @@ export const syncSystemPrompts = async (
     ccVersion,
     results: [],
   };
+  if (process.env.TWEAKCC_SKIP_SYNC === '1') {
+    return summary;
+  }
 
   // Download strings file for current CC version
   const stringsFile = await downloadStringsFile(ccVersion);
@@ -1021,24 +1184,61 @@ export const syncSystemPrompts = async (
   // Ensure system prompts directory exists
   await fs.mkdir(SYSTEM_PROMPTS_DIR, { recursive: true });
 
-  // Sync each prompt
-  for (const prompt of stringsFile.prompts) {
-    try {
-      const result = await syncPrompt(prompt);
-      summary.results.push(result);
-    } catch (error) {
-      // Keep going: rethrowing aborted the whole loop, so a single malformed
-      // prompt silently left every later prompt without its override .md (and
-      // the apply then logged an ENOENT per missing file instead of naming the
-      // real cause). Report this prompt and sync the rest.
-      console.log(
-        chalk.red(
-          `Failed to sync prompt ${prompt.id}: ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        )
-      );
+  let existingFiles: Set<string> | undefined;
+  try {
+    const dirEntries = await fs.readdir(SYSTEM_PROMPTS_DIR);
+    if (Array.isArray(dirEntries)) {
+      existingFiles = new Set(dirEntries);
     }
+  } catch {
+    existingFiles = undefined;
+  }
+  let hashIndex: HashIndex | undefined;
+  try {
+    hashIndex = await readHashIndex();
+  } catch {
+    hashIndex = undefined;
+  }
+  const shadowSet = await loadShadowSet();
+  const ctx: SyncContext = { shadowSet, existingFiles, hashIndex };
+
+  const ordered = new Array<SyncResult | null>(stringsFile.prompts.length).fill(
+    null
+  );
+  const byPromptId = new Map<
+    string,
+    Array<{ prompt: StringsPrompt; idx: number }>
+  >();
+  for (let idx = 0; idx < stringsFile.prompts.length; idx++) {
+    const prompt = stringsFile.prompts[idx];
+    let group = byPromptId.get(prompt.id);
+    if (!group) {
+      group = [];
+      byPromptId.set(prompt.id, group);
+    }
+    group.push({ prompt, idx });
+  }
+  await runBounded([...byPromptId.values()], IO_CONCURRENCY, async group => {
+    for (const { prompt, idx } of group) {
+      try {
+        ordered[idx] = await syncPrompt(prompt, ctx);
+      } catch (error) {
+        // Keep going: rethrowing aborted the whole loop, so a single malformed
+        // prompt silently left every later prompt without its override .md (and
+        // the apply then logged an ENOENT per missing file instead of naming the
+        // real cause). Report this prompt and sync the rest.
+        console.log(
+          chalk.red(
+            `Failed to sync prompt ${prompt.id}: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          )
+        );
+      }
+    }
+  });
+  for (const res of ordered) {
+    if (res) summary.results.push(res);
   }
 
   return summary;

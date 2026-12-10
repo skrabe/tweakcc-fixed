@@ -1241,5 +1241,14 @@ World`;
       );
       expect(result).toBe('CC 2.1.214 built 2026-01-01T00:00:00Z');
     });
+
+    it('parses UTF-8 BOM-prefixed comment frontmatter without leaking metadata into content', () => {
+      const md =
+        '\uFEFF<!--\nname: BOM Prompt\ndescription: Test BOM\nccVersion: 2.1.340\n-->\nBody text here.\n';
+      const parsed = promptSync.parseMarkdownPrompt(md);
+      expect(parsed.name).toBe('BOM Prompt');
+      expect(parsed.ccVersion).toBe('2.1.340');
+      expect(parsed.content).toBe('Body text here.\n');
+    });
   });
 });

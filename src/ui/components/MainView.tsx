@@ -86,6 +86,7 @@ interface MainViewProps {
   showPiebaldAnnouncement: boolean;
   changesApplied: boolean;
   invocationCommand: string;
+  hasCliFile: boolean;
 }
 
 export const MainView = ({
@@ -95,6 +96,7 @@ export const MainView = ({
   showPiebaldAnnouncement,
   changesApplied,
   invocationCommand,
+  hasCliFile,
 }: MainViewProps) => (
   <Box flexDirection="column" gap={1}>
     {configMigrated && (
@@ -132,6 +134,6 @@ export const MainView = ({
       />
     )}
 
-    <MainMenu onSubmit={onSubmit} />
+    <MainMenu onSubmit={onSubmit} hasCliFile={hasCliFile} />
   </Box>
 );

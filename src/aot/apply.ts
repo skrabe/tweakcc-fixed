@@ -66,16 +66,19 @@ import {
   AOT_IMAGE_FLAG,
   AOT_IMAGE_FORM,
   AotImageView,
+  parseAotImageHeader,
   rebuildAotImage,
 } from './image';
 import {
-  assertAotBackupMatchesTarget,
   extractVersionFromAotImage,
+  loadVerifiedAotBackup,
   resolveAotTargetPlatform,
+  type LoadedAotBinary,
 } from './inspect';
 import {
   generateAotPreloadSource,
   type AotPreloadRuntimeConfig,
+  type GrowthBookFlagValue,
 } from './preloadRuntime';
 import { applyAotSystemPromptsAndReminders } from './prompts';
 
@@ -145,25 +148,43 @@ const assertAotBinaryStarts = (
   }
 };
 
+const copyFileWithClone = async (src: string, dst: string): Promise<void> => {
+  try {
+    await fs.copyFile(src, dst, fs.constants.COPYFILE_FICLONE);
+  } catch {
+    await fs.copyFile(src, dst);
+  }
+};
+
 const ensurePristineAotSource = async (
   ccInstInfo: ClaudeCodeInstallationInfo
-): Promise<string> => {
+): Promise<{ pristinePath: string; loaded: LoadedAotBinary }> => {
   const livePath = ccInstInfo.nativeInstallationPath;
   if (!livePath) {
     throw new Error('AOT apply requires nativeInstallationPath');
   }
 
+  const externalPristine = process.env.TWEAKCC_PRISTINE_SOURCE?.trim();
+  if (externalPristine && (await doesFileExist(externalPristine))) {
+    const loaded = loadVerifiedAotBackup(
+      externalPristine,
+      livePath,
+      ccInstInfo.version || undefined
+    );
+    return { pristinePath: externalPristine, loaded };
+  }
+
   const backupExists = await doesFileExist(NATIVE_BINARY_BACKUP_FILE);
   if (backupExists) {
-    assertAotBackupMatchesTarget(
+    const loaded = loadVerifiedAotBackup(
       NATIVE_BINARY_BACKUP_FILE,
       livePath,
       ccInstInfo.version || undefined
     );
-    return NATIVE_BINARY_BACKUP_FILE;
+    return { pristinePath: NATIVE_BINARY_BACKUP_FILE, loaded };
   }
 
-  const { sectionData } = readAotBunSection(livePath);
+  const { location, sectionData } = readAotBunSection(livePath);
   const graph = parseAotGraphFromSection(sectionData);
   if (isGraphPatchedByTweakcc(graph)) {
     throw new Error(
@@ -174,14 +195,33 @@ const ensurePristineAotSource = async (
   await fs.mkdir(path.dirname(NATIVE_BINARY_BACKUP_FILE), { recursive: true });
   const stagedBackup = `${NATIVE_BINARY_BACKUP_FILE}.tmp-${process.pid}`;
   try {
-    await fs.copyFile(livePath, stagedBackup);
+    await copyFileWithClone(livePath, stagedBackup);
     await fs.chmod(stagedBackup, (await fs.stat(livePath)).mode);
     await fs.rename(stagedBackup, NATIVE_BINARY_BACKUP_FILE);
   } catch (err) {
     await fs.rm(stagedBackup, { force: true }).catch(() => {});
     throw err;
   }
-  return NATIVE_BINARY_BACKUP_FILE;
+  const view = new AotImageView(graph.compiledProgram.imageBytes);
+  return {
+    pristinePath: NATIVE_BINARY_BACKUP_FILE,
+    loaded: {
+      location,
+      graph,
+      view,
+      identity: {
+        format: location.format,
+        architecture: view.header.architecture,
+        imageForm: view.header.imageForm,
+        version: extractVersionFromAotImage(view),
+        functionCount: view.header.functionCount,
+        numberOfStringCells: view.numberOfStringCells,
+        patched: false,
+        stamp: view.header.stamp,
+        identity: view.header.identity,
+      },
+    },
+  };
 };
 
 const isFilteredOut = (id: PatchId, patchFilter?: string[] | null): boolean => {
@@ -222,12 +262,10 @@ export const applyAotCustomization = async (
     throw new Error('AOT apply requires nativeInstallationPath');
   }
 
-  const pristinePath = await ensurePristineAotSource(ccInstInfo);
+  const { pristinePath, loaded } = await ensurePristineAotSource(ccInstInfo);
   debug(`applyAotCustomization: reading pristine AOT binary ${pristinePath}`);
 
-  const { location, sectionData } = readAotBunSection(pristinePath);
-  const graph = parseAotGraphFromSection(sectionData);
-  const view = new AotImageView(graph.compiledProgram.imageBytes);
+  const { location, graph, view } = loaded;
 
   const stringConstantReplacements = new Map<number, string>();
   const programTablesPatches: Array<{ offset: number; data: Buffer }> = [];
@@ -263,7 +301,7 @@ export const applyAotCustomization = async (
     fffViewerDirectory = await ensureFffViewerLinks(rgFffWrapperPath);
   }
 
-  const growthBookFlags: Record<string, boolean | string | number | null> = {};
+  const growthBookFlags: Record<string, GrowthBookFlagValue> = {};
   const modelCapabilities: string[] = [];
   const enabledPatches = new Map<
     PatchId,
@@ -298,10 +336,37 @@ export const applyAotCustomization = async (
     }
   };
 
+  const sessionMemoryFlags: Record<string, GrowthBookFlagValue> = {};
+  for (const key of [
+    'tengu_passport_quail',
+    'tengu_slate_thimble',
+    'tengu_session_memory',
+    'tengu_coral_fern',
+  ]) {
+    if (hasStringConstantExact(view, key)) {
+      sessionMemoryFlags[key] = true;
+    }
+  }
+
+  const voiceFlags: Record<string, GrowthBookFlagValue> = {};
+  if (hasStringConstantExact(view, 'tengu_amber_quartz')) {
+    voiceFlags.tengu_amber_quartz = true;
+  }
+  if (hasStringConstantExact(view, 'tengu_amber_quartz_disabled')) {
+    voiceFlags.tengu_amber_quartz_disabled = false;
+  }
+  if (
+    (misc?.enableVoiceConciseOutput ?? true) &&
+    hasStringConstantExact(view, 'tengu_sotto_voce')
+  ) {
+    voiceFlags.tengu_sotto_voce = true;
+  }
+
   const growthBookPatchSpecs: Array<{
     id: PatchId;
     enabled: boolean;
-    flags: Record<string, boolean>;
+    flags: Record<string, GrowthBookFlagValue>;
+    emptyNoopLabel?: string;
   }> = [
     {
       id: 'unlock-responsive-mode',
@@ -309,30 +374,22 @@ export const applyAotCustomization = async (
       flags: { tengu_quiet_ember: true },
     },
     {
-      id: 'worktree-mode',
-      enabled: !!misc?.enableWorktreeMode,
-      flags: { tengu_worktree_mode: true },
-    },
-    {
       id: 'session-memory',
       enabled: !!misc?.enableSessionMemory,
-      flags: { tengu_session_memory: true, tengu_coral_fern: true },
+      flags: sessionMemoryFlags,
+      emptyNoopLabel: 'session memory flags absent in this CC build — no-op',
     },
     {
       id: 'dream-mode',
       enabled: !!misc?.enableDreamMode,
-      flags: { tengu_onyx_plover: true },
+      flags: { tengu_onyx_plover: { enabled: true, available: true } },
     },
     {
       id: 'voice-mode',
       enabled: !!misc?.enableVoiceMode,
-      flags: {
-        tengu_amber_quartz: true,
-        tengu_amber_quartz_disabled: false,
-        ...((misc?.enableVoiceConciseOutput ?? true)
-          ? { tengu_sotto_voce: true }
-          : {}),
-      },
+      flags: voiceFlags,
+      emptyNoopLabel:
+        'voice mode feature gates removed in this CC build — no-op',
     },
     {
       id: 'channels-mode',
@@ -353,63 +410,17 @@ export const applyAotCustomization = async (
 
   for (const spec of growthBookPatchSpecs) {
     if (!want(spec.id, spec.enabled)) continue;
+    const keys = Object.keys(spec.flags);
+    if (keys.length === 0 && spec.emptyNoopLabel) {
+      recordPatch(spec.id, true, 'applied', spec.emptyNoopLabel);
+      continue;
+    }
     Object.assign(growthBookFlags, spec.flags);
     const label =
-      Object.keys(spec.flags).length > 1
+      keys.length > 1
         ? 'GrowthBook flags via preload'
         : 'GrowthBook flag via preload';
     recordPatch(spec.id, true, 'applied', label);
-  }
-
-  if (want('lean-memory-types', !!misc?.enableLeanMemoryTypes)) {
-    if (hasStringConstantExact(view, 'tengu_ochre_finch')) {
-      growthBookFlags.tengu_ochre_finch = true;
-      recordPatch(
-        'lean-memory-types',
-        true,
-        'applied',
-        'GrowthBook flag via preload'
-      );
-    } else {
-      recordPatch(
-        'lean-memory-types',
-        true,
-        'applied',
-        'experiment removed in CC >= 2.1.319 — no-op'
-      );
-    }
-  }
-
-  if (want('fix-lsp-support', true)) {
-    const hasDidOpen = hasStringConstantExact(view, 'textDocument/didOpen');
-    const hasUnimplThrow =
-      hasStringConstantContaining(
-        view,
-        'restartOnCrash is not yet implemented'
-      ) ||
-      hasStringConstantContaining(
-        view,
-        'startupTimeout is not yet implemented'
-      ) ||
-      hasStringConstantContaining(
-        view,
-        'shutdownTimeout is not yet implemented'
-      );
-    if (hasDidOpen && !hasUnimplThrow) {
-      recordPatch(
-        'fix-lsp-support',
-        true,
-        'applied',
-        'native LSP didOpen & config fields already supported — no-op'
-      );
-    } else {
-      recordPatch(
-        'fix-lsp-support',
-        true,
-        'unsupported',
-        'requires LSP handler code patch (not yet supported on Bun AOT)'
-      );
-    }
   }
 
   if (want('compaction-transcript-anchor', true)) {
@@ -904,27 +915,13 @@ export const applyAotCustomization = async (
   const isPatchEnabledInConfig = (id: PatchId): boolean => {
     switch (id) {
       case 'verbose-property':
-      case 'opusplan1m':
-      case 'conversation-title':
-      case 'thinking-block-styling':
-      case 'mcp-non-blocking':
-      case 'thinker-symbol-speed':
         return false;
-      case 'read-default-lines':
-      case 'clear-screen':
-      case 'plan-exit-command':
-        return true;
-      case 'model-customizations':
-      case 'show-more-items-in-select-menus':
-        return misc?.enableModelCustomizations ?? true;
       case 'thinker-format':
         return (
           !!config.settings.thinkingVerbs &&
           config.settings.thinkingVerbs.format !==
             DEFAULT_SETTINGS.thinkingVerbs.format
         );
-      case 'thinker-symbol-width':
-        return spinnerEnabled;
       case 'thinker-symbol-mirror':
         return (
           config.settings.thinkingStyle.reverseMirror !==
@@ -940,8 +937,6 @@ export const applyAotCustomization = async (
         return !!config.settings.inputBox?.chevronIdleThemeColor;
       case 'input-cursor-color':
         return !!config.settings.inputBox?.cursorColor;
-      case 'thinking-visibility':
-        return misc?.expandThinkingBlocks ?? true;
       case 'hide-startup-banner':
         return !!misc?.hideStartupBanner;
       case 'hide-startup-clawd':
@@ -962,8 +957,6 @@ export const applyAotCustomization = async (
         return !!misc?.autoAcceptPlanMode;
       case 'allow-sudo-bypass-permissions':
         return !!misc?.allowBypassPermissionsInSudo;
-      case 'model-at-effort':
-        return misc?.modelAtEffort ?? true;
       case 'keybinding-customization':
         return !!misc?.keybindingCustomization;
       case 'skip-skill-shell-validation':
@@ -975,13 +968,6 @@ export const applyAotCustomization = async (
             misc.shimmer.stepMs != null ||
             misc.shimmer.width != null)
         );
-      case 'complexity-router':
-      case 'complexity-router-models':
-        return config.settings.complexityRouter.enabled;
-      case 'fable-plan':
-        return config.settings.fablePlan.enabled;
-      case 'allow-custom-agent-models':
-        return !!misc?.allowCustomAgentModels;
       case 'everything-glob':
         return !!misc?.useEverythingForGlob && process.platform === 'win32';
       case 'toolsets':
@@ -990,12 +976,6 @@ export const applyAotCustomization = async (
         );
       case 'mcp-batch-size':
         return !!misc?.mcpServerBatchSize;
-      case 'user-message-display':
-        return !!(
-          config.settings.userMessageDisplay &&
-          JSON.stringify(config.settings.userMessageDisplay) !==
-            JSON.stringify(DEFAULT_SETTINGS.userMessageDisplay)
-        );
       case 'input-pattern-highlighters':
         return !!(
           config.settings.inputPatternHighlighters &&
@@ -1221,7 +1201,7 @@ export const applyAotCustomization = async (
     location.pageAlign
   );
 
-  const newView = new AotImageView(newImage);
+  const newHeader = parseAotImageHeader(newImage);
   const { sectionData: newSectionData, aotOffsetInSection } =
     buildAotSectionFromGraph(graph, {
       newImageBytes: newImage,
@@ -1231,8 +1211,21 @@ export const applyAotCustomization = async (
       pageAlign: location.pageAlign,
     });
 
-  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tweakcc-aot-'));
-  const tempBinaryPath = path.join(tempDir, path.basename(livePath));
+  const liveDir = path.dirname(livePath);
+  const siblingTempPath = path.join(
+    liveDir,
+    `.${path.basename(livePath)}.tweakcc-aot-${process.pid}-${Date.now()}`
+  );
+  let fallbackTempDir: string | null = null;
+  let tempBinaryPath = siblingTempPath;
+  let stagedInLiveDir = true;
+  try {
+    await fs.access(liveDir, fs.constants.W_OK);
+  } catch {
+    fallbackTempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tweakcc-aot-'));
+    tempBinaryPath = path.join(fallbackTempDir, path.basename(livePath));
+    stagedInLiveDir = false;
+  }
 
   try {
     repackAotBinary({
@@ -1240,8 +1233,8 @@ export const applyAotCustomization = async (
       format: location.format,
       newSectionData,
       aotOffsetInSection,
-      aotCodeOffset: Number(newView.header.codeOffset),
-      aotExecutableSize: Number(newView.header.executableSize),
+      aotCodeOffset: Number(newHeader.codeOffset),
+      aotExecutableSize: Number(newHeader.executableSize),
       outputPath: tempBinaryPath,
     });
 
@@ -1253,13 +1246,25 @@ export const applyAotCustomization = async (
       resolvedVersion || null
     );
 
-    await replaceFileFromSourceBreakingHardLinks(
-      livePath,
-      tempBinaryPath,
-      'aot-apply'
-    );
+    if (stagedInLiveDir) {
+      const targetMode = (await fs.stat(livePath)).mode;
+      await fs.chmod(tempBinaryPath, targetMode);
+      await fs.rename(tempBinaryPath, livePath);
+    } else {
+      await replaceFileFromSourceBreakingHardLinks(
+        livePath,
+        tempBinaryPath,
+        'aot-apply'
+      );
+    }
   } finally {
-    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    if (stagedInLiveDir) {
+      await fs.rm(tempBinaryPath, { force: true }).catch(() => {});
+    } else if (fallbackTempDir) {
+      await fs
+        .rm(fallbackTempDir, { recursive: true, force: true })
+        .catch(() => {});
+    }
   }
 
   if (Object.keys(promptOutcome.appliedHashUpdates).length > 0) {

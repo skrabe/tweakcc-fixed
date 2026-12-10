@@ -76,77 +76,22 @@ export function MiscView({ onSubmit }: MiscViewProps) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [showSudoWarning, setShowSudoWarning] = useState(false);
 
-  const defaultMisc = {
-    showTweakccVersion: true,
-    showPatchesApplied: true,
-    expandThinkingBlocks: true,
-    enableConversationTitle: true,
-    hideStartupBanner: false,
-    hideCtrlGToEdit: false,
-    hideStartupClawd: false,
-    disableAgentSummaries: false,
-    increaseFileReadLimit: false,
-    suppressLineNumbers: false,
-    suppressRateLimitOptions: false,
-    suppressRateLimitWarning: false,
-    sessionColor: false,
-    mcpConnectionNonBlocking: true,
-    mcpServerBatchSize: null as number | null,
-    statuslineThrottleMs: null as number | null,
-    statuslineUseFixedInterval: false,
-    tableFormat: 'default' as TableFormat,
-    enableSessionMemory: true,
-    enableDreamMode: true,
-    enableLeanMemoryTypes: false,
-    fixSummarizeFromHere: true,
-    enableRememberSkill: false,
-    tokenCountRounding: null as number | null,
-    autoAcceptPlanMode: false,
-    allowBypassPermissionsInSudo: false,
-    suppressNativeInstallerWarning: false,
-    modelAtEffort: true,
-    filterScrollEscapeSequences: false,
-    enableWorktreeMode: true,
-    unlockResponsiveMode: false,
-    swapRipgrepForFff: false,
-    fffLearnFromBashReads: true,
-    useEverythingForGlob: false,
-    allowCustomAgentModels: false,
-    enableContextLimitOverride: false,
-    enableModelCustomizations: true,
-    enableVoiceMode: false,
-    enableVoiceConciseOutput: true,
-    enableChannelsMode: false,
-    attachedBackgroundInteractive: false,
-    enableProposeGoal: false,
-    maxEffortDefault: false,
-    compactionHighEffort: false,
-    autonomousOperationAllModels: false,
-    refusalFallbackModel: false,
-    refusalFallbackRoutes: {},
-    refusalFallbackMaxReturns: 1 as number | null,
-    outputStyleTurnReminder: false,
-    autoModeClassifierModel: 'default' as AutoModeClassifierModel,
-    suppressDeferredTools: false,
-    claudemdContextOncePerConversation: true,
-    keybindingCustomization: false,
-    tmuxGraphicsPassthrough: false,
-    disableCtrlZSuspend: false,
-    skipSkillShellValidation: false,
+  const createDefaultMisc = () => ({
+    ...DEFAULT_SETTINGS.misc,
+    refusalFallbackRoutes: { ...DEFAULT_SETTINGS.misc.refusalFallbackRoutes },
     shimmer: { ...DEFAULT_SETTINGS.misc.shimmer },
-    webFetchUserAgent: null as string | null,
-  };
+  });
 
-  const ensureMisc = () => {
-    if (!settings.misc) {
-      settings.misc = { ...defaultMisc };
+  const ensureMisc = (target: Settings = settings) => {
+    if (!target.misc) {
+      target.misc = createDefaultMisc();
     }
   };
 
-  const ensureShimmer = (settings: Settings) => {
-    settings.misc ??= { ...defaultMisc };
-    settings.misc.shimmer ??= { ...DEFAULT_SETTINGS.misc.shimmer };
-    return settings.misc.shimmer;
+  const ensureShimmer = (target: Settings) => {
+    target.misc ??= createDefaultMisc();
+    target.misc.shimmer ??= { ...DEFAULT_SETTINGS.misc.shimmer };
+    return target.misc.shimmer;
   };
 
   const cycleAutoModeClassifierModel = (
@@ -279,51 +224,9 @@ export function MiscView({ onSubmit }: MiscViewProps) {
         getValue: () => settings.misc?.showPatchesApplied ?? true,
         toggle: () => {
           updateSettings(settings => {
-            ensureMisc();
+            ensureMisc(settings);
             settings.misc!.showPatchesApplied =
               !settings.misc!.showPatchesApplied;
-          });
-        },
-      },
-      {
-        id: 'expandThinking',
-        title: 'Expand thinking blocks',
-        description:
-          'Makes thinking blocks always expanded by default instead of collapsed.',
-        getValue: () => settings.misc?.expandThinkingBlocks ?? true,
-        toggle: () => {
-          updateSettings(settings => {
-            ensureMisc();
-            settings.misc!.expandThinkingBlocks =
-              !settings.misc!.expandThinkingBlocks;
-          });
-        },
-      },
-      {
-        id: 'conversationTitle',
-        title: 'Allow renaming sessions via /title',
-        description:
-          'Enables /title and /rename commands for manually naming conversations.',
-        getValue: () => settings.misc?.enableConversationTitle ?? true,
-        toggle: () => {
-          updateSettings(settings => {
-            ensureMisc();
-            settings.misc!.enableConversationTitle =
-              !settings.misc!.enableConversationTitle;
-          });
-        },
-      },
-      {
-        id: 'enableModelCustomizations',
-        title: 'Enable model customizations (/model shows all models)',
-        description:
-          'Show all Claude models in /model menu, not just the latest 3. Disable to use Claude Code default model list.',
-        getValue: () => settings.misc?.enableModelCustomizations ?? true,
-        toggle: () => {
-          updateSettings(settings => {
-            ensureMisc();
-            settings.misc!.enableModelCustomizations =
-              !settings.misc!.enableModelCustomizations;
           });
         },
       },
@@ -444,22 +347,8 @@ export function MiscView({ onSubmit }: MiscViewProps) {
         getValue: () => settings.misc?.sessionColor ?? false,
         toggle: () => {
           updateSettings(settings => {
-            ensureMisc();
+            ensureMisc(settings);
             settings.misc!.sessionColor = !settings.misc!.sessionColor;
-          });
-        },
-      },
-      {
-        id: 'mcpNonBlocking',
-        title: 'Non-blocking MCP startup',
-        description:
-          'Start immediately while MCP servers connect in background. Reduces startup time ~50% with multiple MCPs.',
-        getValue: () => settings.misc?.mcpConnectionNonBlocking ?? true,
-        toggle: () => {
-          updateSettings(settings => {
-            ensureMisc();
-            settings.misc!.mcpConnectionNonBlocking =
-              !settings.misc!.mcpConnectionNonBlocking;
           });
         },
       },
@@ -515,20 +404,6 @@ export function MiscView({ onSubmit }: MiscViewProps) {
             settings.misc!.tableFormat = cycleTableFormat(
               settings.misc!.tableFormat ?? 'default'
             );
-          });
-        },
-      },
-      {
-        id: 'enableWorktreeMode',
-        title: 'Enable worktree mode (EnterWorktree tool)',
-        description:
-          'Force-enable the EnterWorktree tool for isolated git worktree sessions by bypassing the tengu_worktree_mode feature flag.',
-        getValue: () => settings.misc?.enableWorktreeMode ?? true,
-        toggle: () => {
-          updateSettings(settings => {
-            ensureMisc();
-            settings.misc!.enableWorktreeMode =
-              !settings.misc!.enableWorktreeMode;
           });
         },
       },
@@ -761,10 +636,10 @@ export function MiscView({ onSubmit }: MiscViewProps) {
         title: 'Enable dream mode',
         description:
           'Force-enable dream (/dream + auto-dream background memory consolidation) by bypassing the tengu_onyx_plover statsig gate. On/off still follows autoDreamEnabled in ~/.claude/settings.json.',
-        getValue: () => settings.misc?.enableDreamMode ?? true,
+        getValue: () => settings.misc?.enableDreamMode ?? false,
         toggle: () => {
           updateSettings(settings => {
-            ensureMisc();
+            ensureMisc(settings);
             settings.misc!.enableDreamMode = !settings.misc!.enableDreamMode;
           });
         },
@@ -777,24 +652,10 @@ export function MiscView({ onSubmit }: MiscViewProps) {
         getValue: () => settings.misc?.fixSummarizeFromHere ?? true,
         toggle: () => {
           updateSettings(settings => {
-            ensureMisc();
+            ensureMisc(settings);
             settings.misc!.fixSummarizeFromHere = !(
               settings.misc!.fixSummarizeFromHere ?? true
             );
-          });
-        },
-      },
-      {
-        id: 'enableLeanMemoryTypes',
-        title: 'Enable lean memory types',
-        description:
-          'Force the tengu_ochre_finch statsig gate: memory prompts carry a compact "Types of memory" list and the full taxonomy moves to the on-demand memory-types skill.',
-        getValue: () => settings.misc?.enableLeanMemoryTypes ?? false,
-        toggle: () => {
-          updateSettings(settings => {
-            ensureMisc();
-            settings.misc!.enableLeanMemoryTypes =
-              !settings.misc!.enableLeanMemoryTypes;
           });
         },
       },
@@ -887,22 +748,9 @@ export function MiscView({ onSubmit }: MiscViewProps) {
         getValue: () => settings.misc?.suppressNativeInstallerWarning ?? false,
         toggle: () => {
           updateSettings(settings => {
-            ensureMisc();
+            ensureMisc(settings);
             settings.misc!.suppressNativeInstallerWarning =
               !settings.misc!.suppressNativeInstallerWarning;
-          });
-        },
-      },
-      {
-        id: 'modelAtEffort',
-        title: 'Allow /model name@effort',
-        description:
-          'Lets /model opus@high set the model and the effort level in one command.',
-        getValue: () => settings.misc?.modelAtEffort ?? true,
-        toggle: () => {
-          updateSettings(settings => {
-            ensureMisc();
-            settings.misc!.modelAtEffort = !settings.misc!.modelAtEffort;
           });
         },
       },
@@ -914,23 +762,9 @@ export function MiscView({ onSubmit }: MiscViewProps) {
         getValue: () => settings.misc?.filterScrollEscapeSequences ?? false,
         toggle: () => {
           updateSettings(settings => {
-            ensureMisc();
+            ensureMisc(settings);
             settings.misc!.filterScrollEscapeSequences =
               !settings.misc!.filterScrollEscapeSequences;
-          });
-        },
-      },
-      {
-        id: 'allowCustomAgentModels',
-        title: 'Allow custom agent models',
-        description:
-          'Allow arbitrary model names in custom agent frontmatter (e.g. gemini-2.5-flash). Useful with a local proxy for non-Claude models.',
-        getValue: () => settings.misc?.allowCustomAgentModels ?? false,
-        toggle: () => {
-          updateSettings(settings => {
-            ensureMisc();
-            settings.misc!.allowCustomAgentModels =
-              !settings.misc!.allowCustomAgentModels;
           });
         },
       },

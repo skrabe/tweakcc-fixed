@@ -113,6 +113,7 @@ export const storeHashes = async (
   const index = await readHashIndex();
   let newHashCount = 0;
 
+  const hadEntries = Object.keys(index).length > 0;
   for (const prompt of stringsFile.prompts) {
     const hashKey = getHashKey(prompt.id, prompt.version);
 
@@ -129,8 +130,9 @@ export const storeHashes = async (
     }
   }
 
-  // Write back to disk
-  await writeHashIndex(index);
+  if (newHashCount > 0 || !hadEntries) {
+    await writeHashIndex(index);
+  }
 
   return newHashCount;
 };

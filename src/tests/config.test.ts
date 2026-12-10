@@ -198,9 +198,9 @@ describe('config.ts', () => {
       expect(result).toEqual(expect.objectContaining(mockConfig));
     });
 
-    it('should backfill enableModelCustomizations when missing in misc', async () => {
+    it('should backfill fixSummarizeFromHere when missing in misc', async () => {
       const misc = { ...DEFAULT_SETTINGS.misc } as Record<string, unknown>;
-      delete misc.enableModelCustomizations;
+      delete misc.fixSummarizeFromHere;
 
       const mockConfig = {
         ccVersion: '1.0.0',
@@ -216,10 +216,10 @@ describe('config.ts', () => {
       vi.spyOn(fs, 'readFile').mockResolvedValue(JSON.stringify(mockConfig));
       const result = await readConfigFile();
 
-      expect(result.settings.misc.enableModelCustomizations).toBe(true);
+      expect(result.settings.misc.fixSummarizeFromHere).toBe(true);
     });
 
-    it('should preserve explicit false for enableModelCustomizations', async () => {
+    it('should preserve explicit false for fixSummarizeFromHere', async () => {
       const mockConfig = {
         ccVersion: '1.0.0',
         ccInstallationPath: null,
@@ -229,7 +229,7 @@ describe('config.ts', () => {
           ...DEFAULT_SETTINGS,
           misc: {
             ...DEFAULT_SETTINGS.misc,
-            enableModelCustomizations: false,
+            fixSummarizeFromHere: false,
           },
         },
       };
@@ -237,7 +237,7 @@ describe('config.ts', () => {
       vi.spyOn(fs, 'readFile').mockResolvedValue(JSON.stringify(mockConfig));
       const result = await readConfigFile();
 
-      expect(result.settings.misc.enableModelCustomizations).toBe(false);
+      expect(result.settings.misc.fixSummarizeFromHere).toBe(false);
     });
 
     it('should recover from a corrupt config.json instead of crashing', async () => {
@@ -255,133 +255,52 @@ describe('config.ts', () => {
       );
     });
 
-    describe('complexityRouter.levels normalization', () => {
-      const mkConfig = (complexityRouter: unknown) =>
-        JSON.stringify({
-          ccVersion: '1.0.0',
-          ccInstallationPath: null,
-          lastModified: '2024-01-01',
-          changesApplied: true,
-          settings: { ...DEFAULT_SETTINGS, complexityRouter },
-        });
-      const defLevels = DEFAULT_SETTINGS.complexityRouter.levels;
-
-      it('preserves legacy Haiku routing without enabling external data sharing', async () => {
-        vi.spyOn(fs, 'readFile').mockResolvedValue(
-          mkConfig({ enabled: true, pinPerTask: true })
-        );
-        const result = (await readConfigFile()).settings.complexityRouter;
-        expect(result.provider).toBe('haiku');
-        expect(result.enabled).toBe(true);
-        expect(result.pinPerTask).toBe(true);
-      });
-
-      it('preserves explicit Jev selection and adaptive effort while bounding context', async () => {
-        vi.spyOn(fs, 'readFile').mockResolvedValue(
-          mkConfig({
-            enabled: true,
-            provider: 'jev',
-            pinPerTask: false,
-            jevTimeoutMs: 1,
-            jevConfidenceThreshold: 0.73,
-            contextBudgetBytes: 200000,
-            summaryMaxChars: 200000,
-            jevModel: 'unsupported',
-          })
-        );
-        const result = (await readConfigFile()).settings.complexityRouter;
-        expect(result).toMatchObject({
-          provider: 'jev',
-          pinPerTask: false,
-          jevTimeoutMs: 250,
-          contextBudgetBytes: 28000,
-          summaryMaxChars: 12000,
-          jevModel: 'jev-1.13.0',
-        });
-        expect(result).not.toHaveProperty('jevConfidenceThreshold');
-      });
-
-      it('rejects malformed Jev settings and unknown providers', async () => {
-        vi.spyOn(fs, 'readFile').mockResolvedValue(
-          mkConfig({
-            provider: 'external',
-            jevTimeoutMs: '2000',
-            jevConfidenceThreshold: null,
-            contextBudgetBytes: [],
-            summaryMaxChars: -10,
-          })
-        );
-        const result = (await readConfigFile()).settings.complexityRouter;
-        expect(result).toMatchObject({
-          provider: 'haiku',
-          jevTimeoutMs: 2000,
-          contextBudgetBytes: 24000,
-          summaryMaxChars: 500,
-        });
-        expect(result).not.toHaveProperty('jevConfidenceThreshold');
-      });
-
-      it('backfills an empty levels array to the defaults (no silent no-op)', async () => {
-        vi.spyOn(fs, 'readFile').mockResolvedValue(
-          mkConfig({ enabled: true, levels: [] })
-        );
-        const result = await readConfigFile();
-        expect(result.settings.complexityRouter.levels).toEqual(defLevels);
-      });
-
-      it('falls back to defaults for a non-array levels (no .map crash)', async () => {
-        vi.spyOn(fs, 'readFile').mockResolvedValue(
-          mkConfig({ enabled: true, levels: 'garbage' })
-        );
-        const result = await readConfigFile();
-        expect(result.settings.complexityRouter.levels).toEqual(defLevels);
-      });
-
-      it('coerces a garbage or falsy effort to the per-index default', async () => {
-        vi.spyOn(fs, 'readFile').mockResolvedValue(
-          mkConfig({
-            enabled: true,
-            levels: [
-              { id: 'routine', label: 'R', help: '', effort: 'SUPERHIGH' },
-              { id: 'standard', label: 'S', help: '', effort: '' },
-            ],
-          })
-        );
-        const result = await readConfigFile();
-        const lv = result.settings.complexityRouter.levels;
-        expect(lv[0].effort).toBe(defLevels[0].effort);
-        expect(lv[1].effort).toBe(defLevels[1].effort);
-      });
-
-      it('preserves a valid custom effort', async () => {
-        vi.spyOn(fs, 'readFile').mockResolvedValue(
-          mkConfig({
-            enabled: true,
-            levels: [{ id: 'routine', label: 'R', help: '', effort: 'max' }],
-          })
-        );
-        const result = await readConfigFile();
-        expect(result.settings.complexityRouter.levels[0].effort).toBe('max');
-      });
-
-      it('synthesizes unique ids for overflow levels (no duplicate React keys)', async () => {
-        vi.spyOn(fs, 'readFile').mockResolvedValue(
-          mkConfig({
-            enabled: true,
-            levels: [
-              { id: 'a', label: 'A', help: '', effort: 'low' },
-              { id: 'b', label: 'B', help: '', effort: 'medium' },
-              { id: 'c', label: 'C', help: '', effort: 'high' },
-              { id: 'd', label: 'D', help: '', effort: 'max' },
-              { label: 'E', help: '', effort: 'max' },
-              { label: 'F', help: '', effort: 'max' },
-            ],
-          })
-        );
-        const result = await readConfigFile();
-        const ids = result.settings.complexityRouter.levels.map(l => l.id);
-        expect(new Set(ids).size).toBe(ids.length);
-      });
+    it('strips removed legacy settings and misc keys on load', async () => {
+      const legacyConfig = {
+        ccVersion: '2.1.340',
+        ccInstallationPath: null,
+        lastModified: '2026-01-01',
+        changesApplied: true,
+        settings: {
+          ...DEFAULT_SETTINGS,
+          userMessageDisplay: { format: ' > {} ' },
+          complexityRouter: { enabled: true },
+          fablePlan: { enabled: true },
+          misc: {
+            ...DEFAULT_SETTINGS.misc,
+            expandThinkingBlocks: true,
+            enableConversationTitle: true,
+            mcpConnectionNonBlocking: true,
+            enableLeanMemoryTypes: true,
+            modelAtEffort: true,
+            enableWorktreeMode: true,
+            allowCustomAgentModels: true,
+            enableModelCustomizations: true,
+          },
+        },
+      };
+      vi.spyOn(fs, 'readFile').mockResolvedValue(JSON.stringify(legacyConfig));
+      const result = await readConfigFile();
+      const settingsObj = result.settings as unknown as Record<string, unknown>;
+      expect(settingsObj.userMessageDisplay).toBeUndefined();
+      expect(settingsObj.complexityRouter).toBeUndefined();
+      expect(settingsObj.fablePlan).toBeUndefined();
+      const miscObj = result.settings.misc as unknown as Record<
+        string,
+        unknown
+      >;
+      for (const key of [
+        'expandThinkingBlocks',
+        'enableConversationTitle',
+        'mcpConnectionNonBlocking',
+        'enableLeanMemoryTypes',
+        'modelAtEffort',
+        'enableWorktreeMode',
+        'allowCustomAgentModels',
+        'enableModelCustomizations',
+      ]) {
+        expect(miscObj[key]).toBeUndefined();
+      }
     });
   });
 

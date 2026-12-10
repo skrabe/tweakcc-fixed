@@ -192,48 +192,6 @@ export function revealFileInExplorer(filePath: string) {
   }
 }
 
-/**
- * Open `initial` in the user's terminal editor ($VISUAL/$EDITOR, else vi/notepad)
- * on a temp file and return the saved contents. Synchronous (blocks on the
- * editor). Returns null on any failure or a non-zero exit, so the caller keeps
- * the prior value. The CALLER must drop Ink raw mode around this
- * (useStdin().setRawMode(false/true)) so the editor owns the TTY.
- */
-export function editTextInEditor(
-  initial: string,
-  extension = 'md'
-): string | null {
-  const editor =
-    process.env.VISUAL ||
-    process.env.EDITOR ||
-    (process.platform === 'win32' ? 'notepad' : 'vi');
-  const tmp = path.join(
-    os.tmpdir(),
-    `tweakcc-edit-${process.pid}-${Date.now()}.${extension}`
-  );
-  try {
-    fsSync.writeFileSync(tmp, initial, 'utf8');
-    // shell:true lets a multi-word $EDITOR ("code --wait") work; the path is a
-    // process-owned temp file, not user input, so there's no injection surface.
-    const res = child_process.spawnSync(`${editor} "${tmp}"`, {
-      stdio: 'inherit',
-      shell: true,
-    });
-    if (res.error || (typeof res.status === 'number' && res.status !== 0)) {
-      return null;
-    }
-    return fsSync.readFileSync(tmp, 'utf8');
-  } catch {
-    return null;
-  } finally {
-    try {
-      fsSync.unlinkSync(tmp);
-    } catch {
-      /* temp file cleanup is best-effort */
-    }
-  }
-}
-
 export function isValidColorFormat(color: string): boolean {
   if (!color || typeof color !== 'string') {
     return false;
@@ -357,36 +315,6 @@ export async function hashFileInChunks(
   });
 }
 
-// Helper function to build chalk formatting chain
-export const buildChalkChain = (
-  chalkVar: string,
-  rgbValues: string | null,
-  backgroundRgbValues: string | null,
-  bold: boolean,
-  italic: boolean,
-  underline: boolean,
-  strikethrough: boolean,
-  inverse: boolean
-): string => {
-  let chain = chalkVar;
-
-  if (rgbValues) {
-    chain += `.rgb(${rgbValues})`;
-  }
-
-  if (backgroundRgbValues && backgroundRgbValues !== 'transparent') {
-    chain += `.bgRgb(${backgroundRgbValues})`;
-  }
-
-  if (bold) chain += '.bold';
-  if (italic) chain += '.italic';
-  if (underline) chain += '.underline';
-  if (strikethrough) chain += '.strikethrough';
-  if (inverse) chain += '.inverse';
-
-  return chain;
-};
-
 /**
  * The mode a replacement should land with: the destination's current mode, or
  * 0o755 when it does not exist yet or cannot be stat'd.
@@ -507,24 +435,6 @@ export const expandTilde = (filepath: string): string => {
     return path.join(os.homedir(), filepath.slice(1));
   }
   return filepath;
-};
-
-/**
- * Compares two semantic versions.
- * Returns: positive if a > b, negative if a < b, 0 if equal
- */
-export const compareSemverVersions = (a: string, b: string): number => {
-  const parseVersion = (v: string): [number, number, number] => {
-    const parts = v.split('.').map(Number);
-    return [parts[0] || 0, parts[1] || 0, parts[2] || 0];
-  };
-
-  const aParts = parseVersion(a);
-  const bParts = parseVersion(b);
-
-  if (aParts[0] !== bParts[0]) return aParts[0] - bParts[0];
-  if (aParts[1] !== bParts[1]) return aParts[1] - bParts[1];
-  return aParts[2] - bParts[2];
 };
 
 export const stringifyRegex = (regex: RegExp): string => {

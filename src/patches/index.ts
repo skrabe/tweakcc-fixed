@@ -48,7 +48,6 @@ import { DEFAULT_SETTINGS } from '../defaultSettings';
 //   `$`, which appears in identifiers often, as a word character, so `\b[$\w]+` will NOT match `,$=`.
 //
 
-import { writeShowMoreItemsInSelectMenus } from './showMoreItemsInSelectMenus';
 import { writeThemes } from './themes';
 import { writeContextLimit } from './contextLimit';
 import { writeInputBoxBorder } from './inputBorderBox';
@@ -56,15 +55,9 @@ import { writeInputChevronColor } from './inputChevronColor';
 import { writeThinkerFormat } from './thinkerFormat';
 import { writeThinkerSymbolMirrorOption } from './thinkerMirrorOption';
 import { writeThinkerSymbolChars } from './thinkerSymbolChars';
-import { writeThinkerSymbolSpeed } from './thinkerSymbolSpeed';
-import { writeThinkerSymbolWidthLocation } from './thinkerSymbolWidth';
 import { writeThinkingVerbs } from './thinkingVerbs';
-import { writeUserMessageDisplay } from './userMessageDisplay';
 import { writeInputPatternHighlighters } from './inputPatternHighlighters';
 import { writeVerboseProperty } from './verboseProperty';
-import { writeModelCustomizations } from './modelSelector';
-import { writeOpusplan1m } from './opusplan1m';
-import { writeThinkingVisibility } from './thinkingVisibility';
 import { writeSubagentModels } from './subagentModels';
 import { writePatchesAppliedIndication } from './patchesAppliedIndication';
 import { applySystemPrompts } from './systemPrompts';
@@ -75,7 +68,6 @@ import {
   runPreflightChecks,
 } from '../systemPromptPreflight';
 import type { PristinePromptAnswers } from '../systemPromptPieceMatcher';
-import { writeFixLspSupport } from './fixLspSupport';
 import {
   pristineIdentityOf,
   writeNoGlobalCacheScope,
@@ -84,7 +76,6 @@ import { writeFixSummarizeFromHere } from './fixSummarizeFromHere';
 import { writeFixRewindSummaryHeader } from './fixRewindSummaryHeader';
 import { writeToolsets } from './toolsets';
 import { writeTableFormat } from './tableFormat';
-import { writeConversationTitle } from './conversationTitle';
 import { writeHideStartupBanner } from './hideStartupBanner';
 import { writeHideCtrlGToEdit } from './hideCtrlGToEdit';
 import { writeHideStartupClawd } from './hideStartupClawd';
@@ -95,38 +86,28 @@ import { writeSuppressRateLimitOptions } from './suppressRateLimitOptions';
 import { writeSuppressRateLimitWarning } from './suppressRateLimitWarning';
 import { writeSessionMemory } from './sessionMemory';
 import { writeDreamMode } from './dreamMode';
-import { writeLeanMemoryTypes } from './leanMemoryTypes';
 import { writeRememberSkill } from './rememberSkill';
-import { writeThinkingBlockStyling } from './thinkingBlockStyling';
-import { writeMcpNonBlocking, writeMcpBatchSize } from './mcpStartup';
+import { writeMcpBatchSize } from './mcpStartup';
 import { writeStatuslineUpdateThrottle } from './statuslineUpdateThrottle';
 import { writeTokenCountRounding } from './tokenCountRounding';
 import { writeAgentsMd } from './agentsMd';
 import { writeAutoAcceptPlanMode } from './autoAcceptPlanMode';
 import { writeAllowBypassPermsInSudo } from './allowBypassPermsInSudo';
 import { writeSuppressNativeInstallerWarning } from './suppressNativeInstallerWarning';
-import { writeModelAtEffort } from './modelAtEffort';
 import { writeScrollEscapeSequenceFilter } from './scrollEscapeSequenceFilter';
-import { writeWorktreeMode } from './worktreeMode';
 import { writeResponsiveMode } from './responsiveMode';
-import { writeAllowCustomAgentModels } from './allowCustomAgentModels';
 import { writeMaxEffortDefault } from './maxEffortDefault';
 import { writeCompactionHighEffort } from './compactionHighEffort';
 import { writeAutonomousOperationAllModels } from './autonomousOperationAllModels';
 import { writeRefusalFallbackModel } from './refusalFallbackModel';
 import { writeOutputStyleTurnReminder } from './outputStyleTurnReminder';
 import { writeAutoModeClassifierModel } from './autoModeClassifierModel';
-import { writeComplexityRouter } from './complexityRouter';
 import { TRACE } from '../perfTrace';
-import { writeComplexityRouterModels } from './complexityRouterModels';
-import { writeFablePlan } from './fablePlan';
 import { writeVoiceMode } from './voiceMode';
 import { writeChannelsMode } from './channelsMode';
 import { writeAttachedBackgroundInteractive } from './attachedBackgroundInteractive';
 import { writeProposeGoal } from './proposeGoal';
-import { writeClearScreen } from './clearScreen';
 import { writeSessionColor } from './sessionColor';
-import { writeReadDefaultLines } from './readDefaultLines';
 import { writeSwapRipgrepForFff } from './swapRipgrepForFff';
 import { writeFffInstructionHygiene } from './fffInstructions';
 import { writeEmptyEnvironment } from './emptyEnvironment';
@@ -148,8 +129,6 @@ import {
   restoreNativeBinaryFromBackup,
   restoreClijsFromBackup,
 } from '../installationBackup';
-import { compareVersions } from '../systemPromptSync';
-import { writePlanExitCommand } from './planExitCommand';
 import { writeKeybindingCustomization } from './keybindingCustomization';
 import { writeInputCursorColor } from './inputCursorColor';
 import { writeTmuxGraphicsPassthrough } from './tmuxGraphicsPassthrough';
@@ -171,7 +150,6 @@ export {
   getRequireFuncName,
   clearRequireFuncNameCache,
   findTextComponent,
-  findTextComponentInModule,
   findBoxComponent,
 } from './helpers';
 
@@ -232,32 +210,6 @@ export const PATCH_DEFINITIONS = [
     description: 'Token counter will show (2s · ↓ 169 tokens · thinking)',
   },
   {
-    id: 'read-default-lines',
-    name: 'Read default lines (env-gated)',
-    group: PatchGroup.ALWAYS_APPLIED,
-    description:
-      'Read tool default line cap becomes CLAUDE_CODE_READ_DEFAULT_LINES env var (falls back to 2000 if unset)',
-  },
-  {
-    id: 'opusplan1m',
-    name: 'Opusplan[1m] support',
-    group: PatchGroup.ALWAYS_APPLIED,
-    description:
-      'Use the "Opus Plan 1M" model: Opus for planning, Sonnet 1M context for building',
-  },
-  {
-    id: 'thinking-block-styling',
-    name: 'Thinking block styling',
-    group: PatchGroup.ALWAYS_APPLIED,
-    description: 'Restore dim/gray + italic styling for thinking blocks',
-  },
-  {
-    id: 'fix-lsp-support',
-    name: 'Fix LSP support',
-    group: PatchGroup.ALWAYS_APPLIED,
-    description: 'Enable/fix nascent LSP support',
-  },
-  {
     id: 'no-global-cache-scope',
     name: 'Keep a replaced identity line out of the global prompt cache',
     group: PatchGroup.ALWAYS_APPLIED,
@@ -308,25 +260,11 @@ export const PATCH_DEFINITIONS = [
     description: `Statusline updates will be properly throttled instead of queued (or debounced)`,
   },
   {
-    id: 'clear-screen',
-    name: 'Clear screen command',
-    group: PatchGroup.ALWAYS_APPLIED,
-    description:
-      'Register a /clear-screen command that clears the terminal scrollback and redraws without resetting conversation context',
-  },
-  {
     id: 'strip-empty-system-reminders',
     name: 'Strip empty <system-reminder> wrappers',
     group: PatchGroup.ALWAYS_APPLIED,
     description:
       'Short-circuits CC\'s universal system-reminder wrapper so empty / "(no content)" inputs produce no reminder. Kills the drift-inducing "<system-reminder>(no content)</system-reminder>" blocks that get appended to roughly every other tool call.',
-  },
-  {
-    id: 'plan-exit-command',
-    name: '/plan exit command',
-    group: PatchGroup.ALWAYS_APPLIED,
-    description:
-      'Add /plan exit to open the plan approval dialog without a model turn',
   },
   // Misc Configurable
   {
@@ -377,18 +315,6 @@ export const PATCH_DEFINITIONS = [
       'WebFetch sends your User-Agent instead of "Claude-User (...)"',
   },
   {
-    id: 'model-customizations',
-    name: 'Model customizations',
-    group: PatchGroup.MISC_CONFIGURABLE,
-    description: 'Access all Claude models with /model, not just latest 3',
-  },
-  {
-    id: 'show-more-items-in-select-menus',
-    name: 'Show more items in select menus',
-    group: PatchGroup.MISC_CONFIGURABLE,
-    description: 'Show 25 items in select menus instead of default 5',
-  },
-  {
     id: 'context-limit',
     name: 'Context limit',
     group: PatchGroup.MISC_CONFIGURABLE,
@@ -433,18 +359,6 @@ export const PATCH_DEFINITIONS = [
     description: 'Your custom thinking spinner will be rendered',
   },
   {
-    id: 'thinker-symbol-speed',
-    name: 'Thinker symbol speed',
-    group: PatchGroup.MISC_CONFIGURABLE,
-    description: 'The thinking spinner will play at a custom FPS',
-  },
-  {
-    id: 'thinker-symbol-width',
-    name: 'Thinker symbol width',
-    group: PatchGroup.MISC_CONFIGURABLE,
-    description: 'The thinking spinner will be in a box of custom width',
-  },
-  {
     id: 'thinker-symbol-mirror',
     name: 'Thinker symbol mirror',
     group: PatchGroup.MISC_CONFIGURABLE,
@@ -470,13 +384,6 @@ export const PATCH_DEFINITIONS = [
     name: 'Subagent models',
     group: PatchGroup.MISC_CONFIGURABLE,
     description: 'Use custom models for Plan, Explore, and General subagents',
-  },
-  {
-    id: 'thinking-visibility',
-    name: 'Thinking block visibility',
-    group: PatchGroup.MISC_CONFIGURABLE,
-    description:
-      'Thinking blocks outputted by the model will show without Ctrl+O',
   },
   {
     id: 'hide-startup-banner',
@@ -580,13 +487,6 @@ export const PATCH_DEFINITIONS = [
     description: 'Suppress the native installer warning message at startup',
   },
   {
-    id: 'model-at-effort',
-    name: '/model name@effort',
-    group: PatchGroup.MISC_CONFIGURABLE,
-    description:
-      '/model opus@high sets the model and then runs /effort high, in one command',
-  },
-  {
     id: 'filter-scroll-escape-sequences',
     name: 'Filter scroll escape sequences',
     group: PatchGroup.MISC_CONFIGURABLE,
@@ -643,50 +543,12 @@ export const PATCH_DEFINITIONS = [
   },
   // Features
   {
-    id: 'complexity-router',
-    name: '[EXPERIMENTAL] Complexity effort router',
-    group: PatchGroup.FEATURES,
-    description:
-      'Choose reasoning effort for each user message only while an Effort Router model entry is selected. Uses Haiku, or Jev decisions with asynchronous Haiku conversation summaries, and honors explicit effort overrides. Jev requires a TypeSafe API key and sends the current message and bounded conversation context to TypeSafe. Off by default.',
-    modelFacing: true,
-  },
-  {
-    id: 'fable-plan',
-    name: 'Fable Plan mode',
-    group: PatchGroup.FEATURES,
-    description:
-      'Adds a "fableplan" entry to /model: Fable while planning, Opus while executing, each at the reasoning effort you set for that model in /model (Claude Code\'s per-model effort). Mirrors the mechanism Claude Code already ships for opusplan, so it is a MODEL YOU SELECT — nothing changes for any other model, your selection stays "fableplan" throughout, and no model is ever switched underneath you mid-session. Also surfaces Claude Code\'s own "Yes, clear context (N% used)" option on the plan-approval dialog, which Claude Code defaults off: clearing hands only the plan to the executing model, where continuing re-sends the entire planning transcript to a different one. Off by default.',
-    modelFacing: true,
-  },
-  {
-    id: 'complexity-router-models',
-    name: 'Effort Router model entries',
-    group: PatchGroup.FEATURES,
-    description:
-      'Adds opt-in Opus 5.5 and Fable 5.1 + Effort Router entries to /model. Ordinary models keep native effort behavior. Selecting a router entry enables the configured effort provider; switching away stops routing and background summaries.',
-    modelFacing: true,
-  },
-  {
-    id: 'allow-custom-agent-models',
-    name: 'Allow custom agent models',
-    group: PatchGroup.FEATURES,
-    description:
-      'Allow arbitrary model names in custom agent frontmatter (e.g. gemini-2.5-flash)',
-  },
-  {
     id: 'unlock-responsive-mode',
     name: 'Unlock responsive mode',
     group: PatchGroup.FEATURES,
     description:
       "Make Claude Code's bundled responsive-mode plugin selectable. Claude Code 2.1.280 ships the whole feature in the binary - a system-reminder telling Claude to answer the message before it thinks or picks up a tool, and a system-prompt section ruling out stock AI phrasing (eager openers, agreement reflexes, corporate vocabulary, wrap-ups) - but gates it behind a server flag that answers no. This drops the flag check and keeps the session-kind guard, so the plugin appears in /plugin. It is registered DISABLED, so nothing changes until you turn it on there. Off by default.",
     modelFacing: true,
-  },
-  {
-    id: 'worktree-mode',
-    name: 'Worktree mode',
-    group: PatchGroup.FEATURES,
-    description:
-      'Enable the EnterWorktree tool for isolated git worktree sessions',
   },
   {
     id: 'session-memory',
@@ -723,24 +585,10 @@ export const PATCH_DEFINITIONS = [
     modelFacing: true,
   },
   {
-    id: 'lean-memory-types',
-    name: 'Lean memory types',
-    group: PatchGroup.FEATURES,
-    description:
-      'Compact "Types of memory" prompt block + on-demand memory-types skill',
-    modelFacing: true,
-  },
-  {
     id: 'toolsets',
     name: 'Toolsets',
     group: PatchGroup.FEATURES,
     description: 'Custom toolsets will be registered',
-  },
-  {
-    id: 'mcp-non-blocking',
-    name: 'MCP non-blocking',
-    group: PatchGroup.FEATURES,
-    description: 'If you have MCP servers, CC startup will be much faster',
   },
   {
     id: 'mcp-batch-size',
@@ -749,22 +597,10 @@ export const PATCH_DEFINITIONS = [
     description: 'Change the number of MCP servers started in parallel',
   },
   {
-    id: 'user-message-display',
-    name: 'User message display',
-    group: PatchGroup.FEATURES,
-    description: 'User messages in the chat history will be styled',
-  },
-  {
     id: 'input-pattern-highlighters',
     name: 'Input pattern highlighters',
     group: PatchGroup.FEATURES,
     description: 'Custom input highlighters will be registered',
-  },
-  {
-    id: 'conversation-title',
-    name: 'Conversation title',
-    group: PatchGroup.FEATURES,
-    description: '/title command will be created & enabled',
   },
   {
     id: 'voice-mode',
@@ -1276,11 +1112,6 @@ export const applyCustomization = async (
   // ==========================================================================
   // Define patch implementations (keyed by PatchId)
   // ==========================================================================
-  // Keep model list customization and select-menu size behavior in sync.
-  // Disabling model customizations should restore both selectors to vanilla CC behavior.
-  const modelCustomizationsEnabled =
-    config.settings.misc?.enableModelCustomizations ?? true;
-
   // fff swap: install the per-platform wrapper BEFORE patching the resolver. If
   // it can't be obtained for this platform, keep ripgrep — never point the
   // resolver at a missing binary (that would silently disable Grep).
@@ -1339,26 +1170,9 @@ export const applyCustomization = async (
       fn: c => writeVerboseProperty(c),
       condition: !ccInstInfo.nativeInstallationPath,
     },
-    'read-default-lines': {
-      fn: c => writeReadDefaultLines(c),
-    },
     'context-limit': {
       fn: c => writeContextLimit(c),
       condition: !!config.settings.misc?.enableContextLimitOverride,
-    },
-    opusplan1m: {
-      fn: c => writeOpusplan1m(c),
-      condition:
-        modelCustomizationsEnabled && !ccInstInfo.nativeInstallationPath,
-    },
-    'thinking-block-styling': {
-      fn: c => writeThinkingBlockStyling(c),
-      condition:
-        ccInstInfo.version == null ||
-        compareVersions(ccInstInfo.version, '2.1.26') < 0,
-    },
-    'fix-lsp-support': {
-      fn: c => writeFixLspSupport(c),
     },
     'no-global-cache-scope': {
       fn: c =>
@@ -1390,14 +1204,8 @@ export const applyCustomization = async (
         ),
       condition: config.settings.misc?.statuslineThrottleMs != null,
     },
-    'clear-screen': {
-      fn: c => writeClearScreen(c),
-    },
     'strip-empty-system-reminders': {
       fn: c => writeStripEmptySystemReminders(c),
-    },
-    'plan-exit-command': {
-      fn: c => writePlanExitCommand(c),
     },
     // Misc Configurable
     'patches-applied-indication': {
@@ -1409,14 +1217,6 @@ export const applyCustomization = async (
           showTweakccVersion,
           showPatchesApplied
         ),
-    },
-    'model-customizations': {
-      fn: c => writeModelCustomizations(c),
-      condition: modelCustomizationsEnabled,
-    },
-    'show-more-items-in-select-menus': {
-      fn: c => writeShowMoreItemsInSelectMenus(c, 25),
-      condition: modelCustomizationsEnabled,
     },
     'table-format': {
       fn: c => writeTableFormat(c, tableFormat),
@@ -1447,29 +1247,6 @@ export const applyCustomization = async (
     },
     'thinker-symbol-chars': {
       fn: c => writeThinkerSymbolChars(c, config.settings.thinkingStyle.phases),
-      condition:
-        JSON.stringify(config.settings.thinkingStyle.phases) !==
-        JSON.stringify(DEFAULT_SETTINGS.thinkingStyle.phases),
-    },
-    'thinker-symbol-speed': {
-      fn: c =>
-        writeThinkerSymbolSpeed(
-          c,
-          config.settings.thinkingStyle.updateInterval
-        ),
-      condition:
-        config.settings.thinkingStyle.updateInterval !==
-          DEFAULT_SETTINGS.thinkingStyle.updateInterval &&
-        (ccInstInfo.version == null ||
-          compareVersions(ccInstInfo.version, '2.1.27') < 0),
-    },
-    'thinker-symbol-width': {
-      fn: c =>
-        writeThinkerSymbolWidthLocation(
-          c,
-          Math.max(...config.settings.thinkingStyle.phases.map(p => p.length)) +
-            1
-        ),
       condition:
         JSON.stringify(config.settings.thinkingStyle.phases) !==
         JSON.stringify(DEFAULT_SETTINGS.thinkingStyle.phases),
@@ -1509,10 +1286,6 @@ export const applyCustomization = async (
         !!config.settings.subagentModels &&
         JSON.stringify(config.settings.subagentModels) !==
           JSON.stringify(DEFAULT_SETTINGS.subagentModels),
-    },
-    'thinking-visibility': {
-      fn: c => writeThinkingVisibility(c),
-      condition: config.settings.misc?.expandThinkingBlocks ?? true,
     },
     'hide-startup-banner': {
       fn: c => writeHideStartupBanner(c),
@@ -1577,10 +1350,6 @@ export const applyCustomization = async (
     'suppress-native-installer-warning': {
       fn: c => writeSuppressNativeInstallerWarning(c),
       condition: !!config.settings.misc?.suppressNativeInstallerWarning,
-    },
-    'model-at-effort': {
-      fn: c => writeModelAtEffort(c),
-      condition: config.settings.misc?.modelAtEffort ?? true,
     },
     'filter-scroll-escape-sequences': {
       fn: c => writeScrollEscapeSequenceFilter(c),
@@ -1658,29 +1427,9 @@ export const applyCustomization = async (
       condition: !!config.settings.misc?.webFetchUserAgent,
     },
     // Features
-    'complexity-router': {
-      fn: c => writeComplexityRouter(c, config.settings.complexityRouter),
-      condition: config.settings.complexityRouter.enabled,
-    },
-    'fable-plan': {
-      fn: c => writeFablePlan(c, config.settings.fablePlan),
-      condition: config.settings.fablePlan.enabled,
-    },
-    'complexity-router-models': {
-      fn: c => writeComplexityRouterModels(c),
-      condition: config.settings.complexityRouter.enabled,
-    },
-    'allow-custom-agent-models': {
-      fn: c => writeAllowCustomAgentModels(c),
-      condition: !!config.settings.misc?.allowCustomAgentModels,
-    },
     'unlock-responsive-mode': {
       fn: c => writeResponsiveMode(c),
       condition: !!config.settings.misc?.unlockResponsiveMode,
-    },
-    'worktree-mode': {
-      fn: c => writeWorktreeMode(c),
-      condition: !!config.settings.misc?.enableWorktreeMode,
     },
     'session-memory': {
       fn: c => writeSessionMemory(c),
@@ -1704,10 +1453,6 @@ export const applyCustomization = async (
       fn: c => writeDreamMode(c),
       condition: !!config.settings.misc?.enableDreamMode,
     },
-    'lean-memory-types': {
-      fn: c => writeLeanMemoryTypes(c),
-      condition: !!config.settings.misc?.enableLeanMemoryTypes,
-    },
     toolsets: {
       fn: c =>
         writeToolsets(
@@ -1721,29 +1466,9 @@ export const applyCustomization = async (
         config.settings.toolsets && config.settings.toolsets.length > 0
       ),
     },
-    'mcp-non-blocking': {
-      fn: c => writeMcpNonBlocking(c),
-      condition:
-        !!config.settings.misc?.mcpConnectionNonBlocking &&
-        (ccInstInfo.version == null ||
-          compareVersions(ccInstInfo.version, '2.1.85') < 0),
-    },
     'mcp-batch-size': {
       fn: c => writeMcpBatchSize(c, config.settings.misc!.mcpServerBatchSize!),
       condition: !!config.settings.misc?.mcpServerBatchSize,
-    },
-    'user-message-display': {
-      fn: c => writeUserMessageDisplay(c, config.settings.userMessageDisplay!),
-      // Runs on native installs too: the memoized-child pattern matches the
-      // Bun-bundled cli.js (verified on CC 2.1.165 darwin-arm64), and the
-      // replacement is a self-contained, balanced createElement expression, so
-      // it survives native repack. (Was NPM-only — that gate silently disabled
-      // the border when the install moved nvm/NPM → mise/native.)
-      condition: !!(
-        config.settings.userMessageDisplay &&
-        JSON.stringify(config.settings.userMessageDisplay) !==
-          JSON.stringify(DEFAULT_SETTINGS.userMessageDisplay)
-      ),
     },
     'input-pattern-highlighters': {
       fn: c =>
@@ -1755,12 +1480,6 @@ export const applyCustomization = async (
         config.settings.inputPatternHighlighters &&
         config.settings.inputPatternHighlighters.length > 0
       ),
-    },
-    'conversation-title': {
-      fn: c => writeConversationTitle(c),
-      condition:
-        (config.settings.misc?.enableConversationTitle ?? true) &&
-        !ccInstInfo.nativeInstallationPath,
     },
     'voice-mode': {
       fn: c =>

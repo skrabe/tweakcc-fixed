@@ -628,15 +628,16 @@ const findAssetModule = (
   assetPath: string,
   baselineTrimmed: string,
   baselineUnescapedTrimmed: string,
-  contentIndex: Map<string, string[]>
+  getContentIndex: () => Map<string, string[]>
 ): string | null => {
+  if (graph.modules.some(m => m.name === assetPath)) return assetPath;
+  const contentIndex = getContentIndex();
   const byContent = contentIndex.get(baselineTrimmed);
   if (byContent && byContent.length === 1) return byContent[0];
   if (baselineUnescapedTrimmed !== baselineTrimmed) {
     const byUnescaped = contentIndex.get(baselineUnescapedTrimmed);
     if (byUnescaped && byUnescaped.length === 1) return byUnescaped[0];
   }
-  if (graph.modules.some(m => m.name === assetPath)) return assetPath;
   const base = path.posix.basename(assetPath);
   const direct = graph.modules.find(
     m =>
@@ -852,7 +853,13 @@ export const applyAotSystemPromptsAndReminders = async (params: {
 
   const { exact: scIndex, trimmed: trimmedScIndex } =
     buildNonAtomStringConstantIndices(view);
-  const assetContentIndex = buildAssetContentIndex(graph);
+  let cachedAssetContentIndex: Map<string, string[]> | null = null;
+  const getAssetContentIndex = (): Map<string, string[]> => {
+    if (!cachedAssetContentIndex) {
+      cachedAssetContentIndex = buildAssetContentIndex(graph);
+    }
+    return cachedAssetContentIndex;
+  };
   const loadedCatalogue = stringsFileOverride
     ? { stringsFile: stringsFileOverride, error: null }
     : await loadStringsFileForAot(ccVersion, strictCatalogue);
@@ -885,14 +892,20 @@ export const applyAotSystemPromptsAndReminders = async (params: {
   }
   const catalogCount = promptById.size;
 
-  const claimSets = stringsFile
-    ? buildCatalogClaimSets(
-        stringsFile.prompts,
-        scIndex,
-        trimmedScIndex,
-        effectivePlatform
-      )
-    : new Map<number, Set<string>>();
+  let cachedClaimSets: Map<number, Set<string>> | null = null;
+  const getClaimSets = (): Map<number, Set<string>> => {
+    if (!cachedClaimSets) {
+      cachedClaimSets = stringsFile
+        ? buildCatalogClaimSets(
+            stringsFile.prompts,
+            scIndex,
+            trimmedScIndex,
+            effectivePlatform
+          )
+        : new Map<number, Set<string>>();
+    }
+    return cachedClaimSets;
+  };
   const claimedByApplied = new Set<number>();
 
   let allMdFiles: string[] = [];
@@ -906,6 +919,50 @@ export const applyAotSystemPromptsAndReminders = async (params: {
 
   const mdFiles = allMdFiles.filter(f => !f.startsWith('inline-'));
   const inlineMdFiles = allMdFiles.filter(f => f.startsWith('inline-'));
+
+  const candidateMdEntries: Array<{
+    filename: string;
+    promptId: string;
+    catalogPrompt: StringsPrompt;
+  }> = [];
+  for (const filename of mdFiles) {
+    const promptId = filename.slice(0, -3);
+    if (shadowSet.has(promptId)) continue;
+    if (patchFilter && !patchFilter.includes(promptId)) continue;
+    const catalogPrompt = promptById.get(promptId);
+    if (!catalogPrompt) continue;
+    if (
+      catalogPrompt.platforms &&
+      catalogPrompt.platforms.length > 0 &&
+      !catalogPrompt.platforms.includes(effectivePlatform)
+    ) {
+      continue;
+    }
+    candidateMdEntries.push({ filename, promptId, catalogPrompt });
+  }
+
+  const loadedRawMd = new Array<string | null>(candidateMdEntries.length).fill(
+    null
+  );
+  if (candidateMdEntries.length > 0) {
+    let readCursor = 0;
+    const workerCount = Math.min(48, candidateMdEntries.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (readCursor < candidateMdEntries.length) {
+          const idx = readCursor++;
+          try {
+            loadedRawMd[idx] = await fs.readFile(
+              path.join(promptsDir, candidateMdEntries[idx].filename),
+              'utf8'
+            );
+          } catch {
+            loadedRawMd[idx] = null;
+          }
+        }
+      })
+    );
+  }
 
   const deferredMultiClaimCommits: PlannedPromptCommit[] = [];
 
@@ -931,27 +988,10 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     });
   };
 
-  for (const filename of mdFiles) {
-    const promptId = filename.slice(0, -3);
-    if (shadowSet.has(promptId)) continue;
-    if (patchFilter && !patchFilter.includes(promptId)) continue;
-
-    const catalogPrompt = promptById.get(promptId);
-    if (!catalogPrompt) continue;
-    if (
-      catalogPrompt.platforms &&
-      catalogPrompt.platforms.length > 0 &&
-      !catalogPrompt.platforms.includes(effectivePlatform)
-    ) {
-      continue;
-    }
-
-    let rawMd: string;
-    try {
-      rawMd = await fs.readFile(path.join(promptsDir, filename), 'utf8');
-    } catch {
-      continue;
-    }
+  for (let entryIdx = 0; entryIdx < candidateMdEntries.length; entryIdx++) {
+    const rawMd = loadedRawMd[entryIdx];
+    if (rawMd === null) continue;
+    const { promptId, catalogPrompt } = candidateMdEntries[entryIdx];
 
     const md = parseMarkdownPrompt(rawMd);
     const baseline = reconstructContentFromPieces(
@@ -978,7 +1018,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         catalogPrompt.asset,
         baselineTrimmed,
         baselineUnescapedTrimmed,
-        assetContentIndex
+        getAssetContentIndex
       );
       const mod = modName
         ? graph.modules.find(m => m.name === modName)
@@ -1046,7 +1086,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         originalInBinary,
         overrideTrimmed
       );
-      const claimants = claimSets.get(cid);
+      const claimants = getClaimSets().get(cid);
       if (claimants && claimants.size > 1) {
         deferredMultiClaimCommits.push({
           promptId,
@@ -1178,7 +1218,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         return `template chunk #${chunkIdx} not uniquely present in AOT string pool`;
       }
       const { cid, matchedViaTrim, matchedSource } = resolved;
-      const claimants = claimSets.get(cid);
+      const claimants = getClaimSets().get(cid);
       if (claimants && claimants.size > 1) needsMultiClaimCheck = true;
       if (claimedByApplied.has(cid) || planned.has(cid)) {
         return `template chunk #${chunkIdx} shares AOT string-pool entry — skipped for safety`;
@@ -1200,7 +1240,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
 
     if (droppableAlignment) {
       for (const [sIdx, litCid] of droppableAlignment.droppedLiteralCids) {
-        const claimants = claimSets.get(litCid);
+        const claimants = getClaimSets().get(litCid);
         if (claimants && claimants.size > 1) needsMultiClaimCheck = true;
         if (claimedByApplied.has(litCid) || planned.has(litCid)) {
           abortReason = `dropped slot #${sIdx} literal shares AOT string-pool entry — skipped for safety`;
@@ -1281,7 +1321,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
             abortReason = `slot #${sIdx} literal not uniquely present in AOT string pool`;
             break;
           }
-          const claimants = claimSets.get(cid);
+          const claimants = getClaimSets().get(cid);
           if (claimants && claimants.size > 1) needsMultiClaimCheck = true;
           if (claimedByApplied.has(cid) || planned.has(cid)) {
             abortReason = `slot #${sIdx} literal shares AOT string-pool entry — skipped for safety`;
@@ -1352,7 +1392,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
             safe = false;
             break;
           }
-          const claimants = claimSets.get(cid);
+          const claimants = getClaimSets().get(cid);
           if (!claimants || claimants.size <= 1) continue;
           for (const otherId of claimants) {
             const otherCommit = eligible.get(otherId);
@@ -1546,7 +1586,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       const prSplit = splitByMustachePlaceholders(normDefault);
       if (prSplit.slots.length === 0) {
         const cid = resolveUniqueCid(normDefault, scIndex);
-        const claimants = cid !== null ? claimSets.get(cid) : undefined;
+        const claimants = cid !== null ? getClaimSets().get(cid) : undefined;
         if (
           cid !== null &&
           (!claimants || claimants.size <= 1) &&
@@ -1579,7 +1619,8 @@ export const applyAotSystemPromptsAndReminders = async (params: {
               break;
             }
             const cid = resolveUniqueCid(prSplit.chunks[i], scIndex);
-            const claimants = cid !== null ? claimSets.get(cid) : undefined;
+            const claimants =
+              cid !== null ? getClaimSets().get(cid) : undefined;
             if (
               cid === null ||
               (claimants && claimants.size > 1) ||

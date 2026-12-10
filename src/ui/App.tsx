@@ -4,13 +4,10 @@ import { MainView } from './components/MainView';
 import { ThemesView } from './components/ThemesView';
 import { ThinkingVerbsView } from './components/ThinkingVerbsView';
 import { ThinkingStyleView } from './components/ThinkingStyleView';
-import { UserMessageDisplayView } from './components/UserMessageDisplayView';
 import { InputPatternHighlightersView } from './components/InputPatternHighlightersView';
 import { MiscView } from './components/MiscView';
 import { ToolsetsView } from './components/ToolsetsView';
 import { SubagentModelsView } from './components/SubagentModelsView';
-import { ComplexityRouterView } from './components/ComplexityRouterView';
-import { FablePlanView } from './components/FablePlanView';
 import { BrowserBridgeView } from './components/BrowserBridgeView';
 import { ClaudeMdAltNamesView } from './components/ClaudeMdAltNamesView';
 import { SystemRemindersView } from './components/SystemRemindersView';
@@ -135,12 +132,10 @@ Please reapply your changes by running \`${invocationCommand} --apply\`.`,
       case MainMenuItem.THEMES:
       case MainMenuItem.THINKING_VERBS:
       case MainMenuItem.THINKING_STYLE:
-      case MainMenuItem.USER_MESSAGE_DISPLAY:
       case MainMenuItem.INPUT_PATTERN_HIGHLIGHTERS:
       case MainMenuItem.MISC:
       case MainMenuItem.TOOLSETS:
       case MainMenuItem.SUBAGENT_MODELS:
-      case MainMenuItem.COMPLEXITY_ROUTER:
       case MainMenuItem.CLAUDE_MD_ALT_NAMES:
       case MainMenuItem.SYSTEM_REMINDERS:
       case MainMenuItem.SKILLS:
@@ -218,6 +213,7 @@ Please reapply your changes by running \`${invocationCommand} --apply\`.`,
             showPiebaldAnnouncement={showPiebaldAnnouncement}
             changesApplied={config.changesApplied}
             invocationCommand={invocationCommand}
+            hasCliFile={!!startupCheckInfo.ccInstInfo?.cliPath}
           />
         ) : currentView === MainMenuItem.THEMES ? (
           <ThemesView onBack={handleBack} />
@@ -225,8 +221,6 @@ Please reapply your changes by running \`${invocationCommand} --apply\`.`,
           <ThinkingVerbsView onBack={handleBack} />
         ) : currentView === MainMenuItem.THINKING_STYLE ? (
           <ThinkingStyleView onBack={handleBack} />
-        ) : currentView === MainMenuItem.USER_MESSAGE_DISPLAY ? (
-          <UserMessageDisplayView onBack={handleBack} />
         ) : currentView === MainMenuItem.INPUT_PATTERN_HIGHLIGHTERS ? (
           <InputPatternHighlightersView onBack={handleBack} />
         ) : currentView === MainMenuItem.MISC ? (
@@ -235,10 +229,6 @@ Please reapply your changes by running \`${invocationCommand} --apply\`.`,
           <ToolsetsView onBack={handleBack} />
         ) : currentView === MainMenuItem.SUBAGENT_MODELS ? (
           <SubagentModelsView onBack={handleBack} />
-        ) : currentView === MainMenuItem.COMPLEXITY_ROUTER ? (
-          <ComplexityRouterView onBack={handleBack} />
-        ) : currentView === MainMenuItem.FABLE_PLAN ? (
-          <FablePlanView onBack={handleBack} />
         ) : currentView === MainMenuItem.CLAUDE_MD_ALT_NAMES ? (
           <ClaudeMdAltNamesView onBack={handleBack} />
         ) : currentView === MainMenuItem.SYSTEM_REMINDERS ? (
