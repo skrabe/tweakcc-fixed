@@ -107,8 +107,203 @@ const ORIG_ANTHROPIC_BASE_URL = process.env.ANTHROPIC_BASE_URL;
 const ORIG_PROXY_ENV_VAL = CFG.proxyEnvKey ? process.env[CFG.proxyEnvKey] : undefined;
 const ORIG_MODEL_CAPABILITIES = process.env.CLAUDE_CODE_MODEL_CAPABILITIES;
 const CLAUDE_JSON_PATH = path.join(os.homedir(), '.claude.json');
+const ORIG_PROCESS_ENV = process.env;
 let boundProxyUrl = null;
+let boundProxyPort = 0;
+let activeUpstreamBase = undefined;
+let invalidUpstreamBase = null;
 let injectedModelCapsValue = null;
+
+const isValidHttpUpstreamUrl = (candidate) => {
+  if (!candidate) return false;
+  try {
+    const parsed = new URL(candidate);
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      Boolean(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+};
+
+const isSelfProxyUrl = (candidate) => {
+  if (!candidate || !boundProxyUrl) return false;
+  if (candidate === boundProxyUrl) return true;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const effectivePort =
+      parsed.port || (parsed.protocol === 'https:' ? '443' : '80');
+    if (!boundProxyPort || effectivePort !== String(boundProxyPort)) {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase().replace(/\\.+$/, '');
+    return (
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host === '0.0.0.0' ||
+      host.startsWith('127.') ||
+      host === '[::1]' ||
+      host === '::1' ||
+      host === '[::]' ||
+      /^\\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\\]$/.test(host)
+    );
+  } catch {
+    return false;
+  }
+};
+
+if (
+  typeof ORIG_ANTHROPIC_BASE_URL === 'string' &&
+  ORIG_ANTHROPIC_BASE_URL.trim().length > 0
+) {
+  const trimmedOrig = ORIG_ANTHROPIC_BASE_URL.trim();
+  if (isValidHttpUpstreamUrl(trimmedOrig)) {
+    activeUpstreamBase = trimmedOrig;
+  } else {
+    invalidUpstreamBase = trimmedOrig;
+  }
+}
+
+const hasConfiguredUpstream = () =>
+  activeUpstreamBase !== undefined || invalidUpstreamBase !== null;
+
+const applyBaseUrlWrite = (val) => {
+  if (val === undefined || val === null || String(val).trim() === '') {
+    activeUpstreamBase = undefined;
+    invalidUpstreamBase = null;
+    delete ORIG_PROCESS_ENV.ANTHROPIC_BASE_URL;
+    return true;
+  }
+  const trimmed = String(val).trim();
+  if (isSelfProxyUrl(trimmed)) {
+    if (boundProxyUrl && hasConfiguredUpstream()) {
+      ORIG_PROCESS_ENV.ANTHROPIC_BASE_URL = boundProxyUrl;
+    } else {
+      delete ORIG_PROCESS_ENV.ANTHROPIC_BASE_URL;
+    }
+    return true;
+  }
+  if (!isValidHttpUpstreamUrl(trimmed)) {
+    activeUpstreamBase = undefined;
+    invalidUpstreamBase = trimmed;
+    if (boundProxyUrl) {
+      ORIG_PROCESS_ENV.ANTHROPIC_BASE_URL = boundProxyUrl;
+    }
+    return true;
+  }
+  activeUpstreamBase = trimmed;
+  invalidUpstreamBase = null;
+  if (boundProxyUrl) {
+    ORIG_PROCESS_ENV.ANTHROPIC_BASE_URL = boundProxyUrl;
+  }
+  return true;
+};
+
+const syncDirectEnvWrite = () => {
+  if (!boundProxyUrl) return;
+  const raw = ORIG_PROCESS_ENV.ANTHROPIC_BASE_URL;
+  if (typeof raw === 'string' && raw !== boundProxyUrl) {
+    applyBaseUrlWrite(raw);
+  } else if (raw === undefined && hasConfiguredUpstream()) {
+    activeUpstreamBase = undefined;
+    invalidUpstreamBase = null;
+  }
+};
+
+const resolveUpstreamTarget = () => {
+  syncDirectEnvWrite();
+  if (invalidUpstreamBase !== null) {
+    return { error: 'Invalid ANTHROPIC_BASE_URL: ' + invalidUpstreamBase };
+  }
+  if (activeUpstreamBase !== undefined) {
+    if (isSelfProxyUrl(activeUpstreamBase)) {
+      return { error: 'ANTHROPIC_BASE_URL points to tweakcc loopback proxy' };
+    }
+    return { base: activeUpstreamBase.replace(/\\/+$/, '') };
+  }
+  return { base: 'https://api.anthropic.com' };
+};
+
+const installAnthropicBaseUrlHook = (proxyUrl) => {
+  if (hasConfiguredUpstream()) {
+    ORIG_PROCESS_ENV.ANTHROPIC_BASE_URL = proxyUrl;
+  } else if (ORIG_ANTHROPIC_BASE_URL !== undefined) {
+    delete ORIG_PROCESS_ENV.ANTHROPIC_BASE_URL;
+  }
+  try {
+    const envProxy = new Proxy(ORIG_PROCESS_ENV, {
+      get(target, prop) {
+        if (prop === 'ANTHROPIC_BASE_URL') {
+          syncDirectEnvWrite();
+          return hasConfiguredUpstream() ? proxyUrl : undefined;
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+      set(target, prop, value) {
+        if (prop === 'ANTHROPIC_BASE_URL') {
+          return applyBaseUrlWrite(value);
+        }
+        target[prop] = value;
+        return true;
+      },
+      defineProperty(target, prop, descriptor) {
+        if (prop === 'ANTHROPIC_BASE_URL' && descriptor && 'value' in descriptor) {
+          return applyBaseUrlWrite(descriptor.value);
+        }
+        return Reflect.defineProperty(target, prop, descriptor);
+      },
+      deleteProperty(target, prop) {
+        if (prop === 'ANTHROPIC_BASE_URL') {
+          activeUpstreamBase = undefined;
+          invalidUpstreamBase = null;
+        }
+        return delete target[prop];
+      },
+      has(target, prop) {
+        if (prop === 'ANTHROPIC_BASE_URL') {
+          syncDirectEnvWrite();
+          return hasConfiguredUpstream();
+        }
+        return prop in target;
+      },
+      getOwnPropertyDescriptor(target, prop) {
+        if (prop === 'ANTHROPIC_BASE_URL') {
+          syncDirectEnvWrite();
+          if (!hasConfiguredUpstream()) return undefined;
+          return {
+            configurable: true,
+            enumerable: true,
+            writable: true,
+            value: proxyUrl,
+          };
+        }
+        return Object.getOwnPropertyDescriptor(target, prop);
+      },
+    });
+    Object.defineProperty(process, 'env', {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value: envProxy,
+    });
+    if (typeof Bun !== 'undefined') {
+      try {
+        Object.defineProperty(Bun, 'env', {
+          configurable: true,
+          enumerable: true,
+          writable: true,
+          value: envProxy,
+        });
+      } catch {}
+    }
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 const applyModelCapabilitiesEnv = () => {
   const caps = CFG.modelCapabilities || [];
@@ -142,11 +337,16 @@ const scrubbedEnv = (env) => {
       else src[CFG.proxyEnvKey] = ORIG_PROXY_ENV_VAL;
     }
   }
-  if (boundProxyUrl) {
-    if (inherited || src.ANTHROPIC_BASE_URL === boundProxyUrl) {
-      if (ORIG_ANTHROPIC_BASE_URL === undefined) delete src.ANTHROPIC_BASE_URL;
-      else src.ANTHROPIC_BASE_URL = ORIG_ANTHROPIC_BASE_URL;
-    }
+  syncDirectEnvWrite();
+  if (boundProxyUrl && src.ANTHROPIC_BASE_URL === boundProxyUrl) {
+    const restored =
+      activeUpstreamBase !== undefined
+        ? activeUpstreamBase
+        : invalidUpstreamBase !== null
+          ? invalidUpstreamBase
+          : undefined;
+    if (restored === undefined) delete src.ANTHROPIC_BASE_URL;
+    else src.ANTHROPIC_BASE_URL = restored;
   }
   if (injectedModelCapsValue !== null) {
     if (inherited || src.CLAUDE_CODE_MODEL_CAPABILITIES === injectedModelCapsValue) {
@@ -1546,7 +1746,6 @@ const startAuthenticatedLoopbackProxy = () => {
   }
   const token = crypto.randomBytes(32).toString('hex');
   const tokenPrefix = '/' + token;
-  const upstreamBase = (ORIG_ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\\/+$/, '');
   const rawFetch = NATIVE_FETCH;
   if (!rawFetch) return null;
 
@@ -1560,7 +1759,23 @@ const startAuthenticatedLoopbackProxy = () => {
         return new Response('Forbidden', { status: 403 });
       }
       const upstreamPath = url.pathname.slice(tokenPrefix.length) + url.search;
-      const targetUrl = upstreamBase + upstreamPath;
+      const resolvedUpstream = resolveUpstreamTarget();
+      if (resolvedUpstream.error) {
+        return new Response(
+          JSON.stringify({
+            type: 'error',
+            error: {
+              type: 'invalid_request_error',
+              message: resolvedUpstream.error,
+            },
+          }),
+          {
+            status: 502,
+            headers: { 'content-type': 'application/json' },
+          }
+        );
+      }
+      const targetUrl = resolvedUpstream.base + upstreamPath;
 
       const fwdHeaders = new Headers(req.headers);
       fwdHeaders.delete('host');
@@ -1749,12 +1964,11 @@ const startAuthenticatedLoopbackProxy = () => {
   });
 
   if (typeof server.unref === 'function') server.unref();
+  boundProxyPort = server.port;
   const proxyUrl = 'http://127.0.0.1:' + server.port + tokenPrefix;
   boundProxyUrl = proxyUrl;
   process.env[CFG.proxyEnvKey] = proxyUrl;
-  if (ORIG_ANTHROPIC_BASE_URL !== undefined) {
-    process.env.ANTHROPIC_BASE_URL = proxyUrl;
-  }
+  installAnthropicBaseUrlHook(proxyUrl);
   return proxyUrl;
 };
 

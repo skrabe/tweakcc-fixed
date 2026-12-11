@@ -1277,6 +1277,301 @@ console.log('NOPROXY_OK');
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('resolves ANTHROPIC_BASE_URL dynamically when set after preload boot and blocks self-loop URLs', async () => {
+    let hasBun = false;
+    try {
+      execFileSync('bun', ['--version'], { stdio: 'ignore' });
+      hasBun = true;
+    } catch {
+      hasBun = false;
+    }
+    if (!hasBun) return;
+
+    const hits: Array<{ server: string; path: string; body: string }> = [];
+    const makeServer = (label: string) =>
+      new Promise<{ server: http.Server; url: string }>(resolve => {
+        const srv = http.createServer((req, res) => {
+          let body = '';
+          req.on('data', chunk => {
+            body += chunk;
+          });
+          req.on('end', () => {
+            hits.push({ server: label, path: req.url ?? '', body });
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ ok: true, server: label }));
+          });
+        });
+        srv.listen(0, '127.0.0.1', () => {
+          const addr = srv.address();
+          const port = typeof addr === 'object' && addr ? addr.port : 0;
+          resolve({ server: srv, url: `http://127.0.0.1:${port}` });
+        });
+      });
+
+    const srvA = await makeServer('late-a');
+    const srvB = await makeServer('late-b');
+    const srvOrig = await makeServer('orig');
+    const tmpDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'aot-preload-dynbase-')
+    );
+    try {
+      const preloadFile = path.join(tmpDir, 'preload.mjs');
+      await fs.writeFile(
+        preloadFile,
+        generateAotPreloadSource({
+          ...sampleConfig,
+          growthBookFlags: {},
+          webFetchUserAgent: null,
+        }),
+        'utf8'
+      );
+      const runnerLate = path.join(tmpDir, 'runner-late.mjs');
+      await fs.writeFile(
+        runnerLate,
+        `
+const proxyUrl = process.env.APIConnectionTimeoutError;
+if (!proxyUrl) throw new Error('proxy not bound');
+if (process.env.ANTHROPIC_BASE_URL !== undefined) {
+  throw new Error('expected ANTHROPIC_BASE_URL to start unset, got ' + process.env.ANTHROPIC_BASE_URL);
+}
+if (Reflect.ownKeys(process.env).includes('ANTHROPIC_BASE_URL')) {
+  throw new Error('expected ANTHROPIC_BASE_URL absent from ownKeys when unset/empty at boot');
+}
+process.env.ANTHROPIC_BASE_URL = ${JSON.stringify(srvA.url + '/')};
+if (process.env.ANTHROPIC_BASE_URL !== proxyUrl) {
+  throw new Error('expected ANTHROPIC_BASE_URL getter to return proxyUrl after late set, got ' + process.env.ANTHROPIC_BASE_URL);
+}
+if (!Reflect.ownKeys(process.env).includes('ANTHROPIC_BASE_URL')) {
+  throw new Error('expected ANTHROPIC_BASE_URL in ownKeys after late set');
+}
+const r1 = await (await fetch(process.env.ANTHROPIC_BASE_URL + '/v1/messages?beta=true', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({
+    model: 'claude-opus-5-5',
+    tools: [{ name: 'Bash', description: 'Run bash' }],
+    messages: [],
+  }),
+})).json();
+if (r1.server !== 'late-a') throw new Error('expected late-a, got ' + JSON.stringify(r1));
+
+const child = Bun.spawnSync(['node', '-e', 'console.log(JSON.stringify({b:process.env.ANTHROPIC_BASE_URL||null,p:process.env.APIConnectionTimeoutError||null}))']);
+const childOut = JSON.parse(child.stdout.toString('utf8'));
+if (childOut.b !== ${JSON.stringify(srvA.url + '/')} || childOut.p !== null) {
+  throw new Error('expected late ANTHROPIC_BASE_URL preserved in child env: ' + JSON.stringify(childOut));
+}
+
+Bun.env.ANTHROPIC_BASE_URL = ${JSON.stringify(srvB.url)};
+const r2 = await (await fetch(process.env.ANTHROPIC_BASE_URL + '/v1/messages', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({
+    model: 'claude-opus-5-5',
+    tools: [{ name: 'Bash', description: 'Run bash' }],
+    messages: [],
+  }),
+})).json();
+if (r2.server !== 'late-b') throw new Error('expected late-b via Bun.env, got ' + JSON.stringify(r2));
+
+Object.defineProperty(process.env, 'ANTHROPIC_BASE_URL', {
+  configurable: true,
+  enumerable: true,
+  writable: true,
+  value: ${JSON.stringify(srvA.url)},
+});
+const r3 = await (await fetch(process.env.ANTHROPIC_BASE_URL + '/v1/messages', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ model: 'claude-opus-5-5', messages: [] }),
+})).json();
+if (r3.server !== 'late-a') throw new Error('expected late-a via defineProperty, got ' + JSON.stringify(r3));
+
+process.env.ANTHROPIC_BASE_URL = 'not-a-url';
+const badLate = await fetch(proxyUrl + '/v1/messages', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ model: 'claude-opus-5-5', messages: [] }),
+});
+if (badLate.status !== 502) throw new Error('expected 502 for invalid late URL, got ' + badLate.status);
+
+process.env.ANTHROPIC_BASE_URL = '';
+if (process.env.ANTHROPIC_BASE_URL !== undefined || Reflect.ownKeys(process.env).includes('ANTHROPIC_BASE_URL')) {
+  throw new Error('expected clearing ANTHROPIC_BASE_URL to restore unset state');
+}
+console.log('DYN_LATE_OK');
+`,
+        'utf8'
+      );
+
+      const runnerGuard = path.join(tmpDir, 'runner-guard.mjs');
+      await fs.writeFile(
+        runnerGuard,
+        `
+const proxyUrl = process.env.APIConnectionTimeoutError;
+const parsed = new URL(proxyUrl);
+for (const selfUrl of [
+  proxyUrl,
+  parsed.origin,
+  'http://localhost:' + parsed.port + '/foo',
+  'http://localhost.:' + parsed.port + '/foo',
+  'http://sub.localhost.:' + parsed.port,
+  'http://127.0.0.2:' + parsed.port,
+  'http://[::1]:' + parsed.port,
+  'http://[::ffff:127.0.0.1]:' + parsed.port,
+  'http://0.0.0.0:' + parsed.port,
+]) {
+  process.env.ANTHROPIC_BASE_URL = selfUrl;
+  const r = await (await fetch(proxyUrl + '/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model: 'claude-opus-5-5', messages: [] }),
+  })).json();
+  if (r.server !== 'orig') throw new Error('expected self-loop guard to keep orig for ' + selfUrl + ', got ' + JSON.stringify(r));
+}
+for (const badUrl of ['not-a-url', 'ftp://example.com']) {
+  process.env.ANTHROPIC_BASE_URL = badUrl;
+  const resp = await fetch(proxyUrl + '/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model: 'claude-opus-5-5', messages: [] }),
+  });
+  if (resp.status !== 502) throw new Error('expected 502 for invalid URL ' + badUrl + ', got ' + resp.status);
+}
+console.log('DYN_GUARD_OK');
+`,
+        'utf8'
+      );
+
+      const spyFile = path.join(tmpDir, 'spy-fetch.mjs');
+      await fs.writeFile(
+        spyFile,
+        `
+const realFetch = globalThis.fetch.bind(globalThis);
+globalThis.__capturedUpstreams = [];
+globalThis.fetch = function(input, init) {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url || '';
+  if (url.startsWith('https://api.anthropic.com/')) {
+    globalThis.__capturedUpstreams.push(url);
+    return Promise.resolve(new Response(JSON.stringify({ ok: true, server: 'default-anthropic' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }));
+  }
+  return realFetch(input, init);
+};
+`,
+        'utf8'
+      );
+
+      const runnerClear = path.join(tmpDir, 'runner-clear.mjs');
+      await fs.writeFile(
+        runnerClear,
+        `
+const proxyUrl = process.env.APIConnectionTimeoutError;
+process.env.ANTHROPIC_BASE_URL = ${JSON.stringify(srvB.url)};
+delete process.env.ANTHROPIC_BASE_URL;
+const r = await (await fetch(proxyUrl + '/v1/messages', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ model: 'claude-opus-5-5', messages: [] }),
+})).json();
+if (r.server !== 'default-anthropic') {
+  throw new Error('clearing ANTHROPIC_BASE_URL should fall back to api.anthropic.com, not boot URL: ' + JSON.stringify(r));
+}
+const child = Bun.spawnSync(['node', '-e', 'console.log(JSON.stringify({b:process.env.ANTHROPIC_BASE_URL??null}))']);
+if (JSON.parse(child.stdout.toString('utf8')).b !== null) {
+  throw new Error('cleared ANTHROPIC_BASE_URL leaked to child');
+}
+console.log('DYN_CLEAR_OK');
+`,
+        'utf8'
+      );
+
+      const runnerInvalidBoot = path.join(tmpDir, 'runner-invalid-boot.mjs');
+      await fs.writeFile(
+        runnerInvalidBoot,
+        `
+const proxyUrl = process.env.APIConnectionTimeoutError;
+const resp = await fetch(proxyUrl + '/v1/messages', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ model: 'claude-opus-5-5', messages: [] }),
+});
+if (resp.status !== 502) throw new Error('expected 502 for invalid boot URL, got ' + resp.status);
+console.log('DYN_BADBOOT_OK');
+`,
+        'utf8'
+      );
+
+      const execFileAsync = promisify(execFile);
+      const lateRes = await execFileAsync(
+        'bun',
+        ['--preload', preloadFile, runnerLate],
+        {
+          encoding: 'utf8',
+          timeout: 10000,
+          env: { ...process.env, ANTHROPIC_BASE_URL: '' },
+        }
+      );
+      expect(lateRes.stdout).toContain('DYN_LATE_OK');
+
+      const guardRes = await execFileAsync(
+        'bun',
+        ['--preload', preloadFile, runnerGuard],
+        {
+          encoding: 'utf8',
+          timeout: 10000,
+          env: { ...process.env, ANTHROPIC_BASE_URL: srvOrig.url },
+        }
+      );
+      expect(guardRes.stdout).toContain('DYN_GUARD_OK');
+
+      const clearRes = await execFileAsync(
+        'bun',
+        ['--preload', spyFile, '--preload', preloadFile, runnerClear],
+        {
+          encoding: 'utf8',
+          timeout: 10000,
+          env: { ...process.env, ANTHROPIC_BASE_URL: srvOrig.url },
+        }
+      );
+      expect(clearRes.stdout).toContain('DYN_CLEAR_OK');
+
+      const badBootRes = await execFileAsync(
+        'bun',
+        ['--preload', preloadFile, runnerInvalidBoot],
+        {
+          encoding: 'utf8',
+          timeout: 10000,
+          env: { ...process.env, ANTHROPIC_BASE_URL: 'ftp://bad-boot.example' },
+        }
+      );
+      expect(badBootRes.stdout).toContain('DYN_BADBOOT_OK');
+
+      expect(hits.map(h => h.server)).toEqual([
+        'late-a',
+        'late-b',
+        'late-a',
+        'orig',
+        'orig',
+        'orig',
+        'orig',
+        'orig',
+        'orig',
+        'orig',
+        'orig',
+        'orig',
+      ]);
+      expect(hits[0].body).toContain('Use fff files');
+      expect(hits[1].body).toContain('Use fff files');
+    } finally {
+      srvA.server.close();
+      srvB.server.close();
+      srvOrig.server.close();
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('AOT prompt claim sets, targetPlatform, and strict validation', () => {
