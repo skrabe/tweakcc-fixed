@@ -26,6 +26,13 @@ describe('checkReleaseMeta', () => {
     expect(r.code).toBe(0);
   });
 
+  it('passes when supportedClaudeCode is newer than legacy data/prompts files', () => {
+    const r = run({ version: '2.11.1', supportedClaudeCode: '2.1.345' }, [
+      '2.1.340',
+    ]);
+    expect(r.code).toBe(0);
+  });
+
   it('compares versions numerically, not lexically', () => {
     const r = run({ version: '1.0.0', supportedClaudeCode: '2.1.99' }, [
       '2.1.99',

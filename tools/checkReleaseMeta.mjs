@@ -38,7 +38,14 @@ const newest = versions[versions.length - 1];
 
 const errors = [];
 if (!newest) errors.push('no data/prompts/prompts-X.Y.Z.json found');
-else if (pkg.supportedClaudeCode !== newest)
+else if (
+  typeof pkg.supportedClaudeCode !== 'string' ||
+  !/^\d+\.\d+\.\d+$/.test(pkg.supportedClaudeCode)
+)
+  errors.push(
+    `package.json supportedClaudeCode is ${JSON.stringify(pkg.supportedClaudeCode)}, expected X.Y.Z`
+  );
+else if (cmpVer(pkg.supportedClaudeCode, newest) < 0)
   errors.push(
     `package.json supportedClaudeCode is ${JSON.stringify(pkg.supportedClaudeCode)}, but the newest prompts file is ${newest}`
   );
