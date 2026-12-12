@@ -16,6 +16,7 @@ const loadAotInternals = async () => {
     import { readAotBunSection } from ${aotUrl('binaryPack.ts')};
     import { parseAotGraphFromSection, TWEAKCC_PRELOAD_MODULE_PATH } from ${aotUrl('bunGraph.ts')};
     import { AotImageView, AOT_ARCHITECTURE } from ${aotUrl('image.ts')};
+    import { extractVersionFromAotImage } from ${aotUrl('inspect.ts')};
     import { buildSummarizeFromHerePatch } from ${aotUrl('codePatches.ts')};
 
     const binPath = process.argv[2];
@@ -33,6 +34,7 @@ const loadAotInternals = async () => {
       const pSec = readAotBunSection(pristinePath).sectionData;
       const pGraph = parseAotGraphFromSection(pSec);
       const pView = new AotImageView(pGraph.compiledProgram.imageBytes);
+      const pVersion = extractVersionFromAotImage(pView);
       const expected = buildSummarizeFromHerePatch(pView);
       const patchedCode = view.codeBytes();
       const allNopped = expected.codePatches.every(cp =>
@@ -40,6 +42,7 @@ const loadAotInternals = async () => {
       );
       branchPatched = {
         architecture: view.header.architecture === AOT_ARCHITECTURE.ARM64 ? 'arm64' : 'x64',
+        version: pVersion,
         branchOffsets: expected.branchOffsets,
         allNopped,
       };
@@ -112,8 +115,26 @@ const runRewindSmoke = async () => {
     process.exit(1);
   }
   if (branchPatched) {
+    const verParts =
+      typeof branchPatched.version === 'string'
+        ? branchPatched.version.split('.').map(Number)
+        : null;
+    const expectsThree =
+      verParts &&
+      verParts.length === 3 &&
+      verParts.every(Number.isFinite) &&
+      (verParts[0] > 2 ||
+        (verParts[0] === 2 &&
+          (verParts[1] > 1 || (verParts[1] === 1 && verParts[2] >= 346))));
+    const minBranches = expectsThree ? 3 : 2;
+    if (branchPatched.branchOffsets.length < minBranches) {
+      console.error(
+        `rewindSmoke: FAIL — expected at least ${minBranches} summarize-from-here branches for CC ${branchPatched.version ?? 'unknown'}, got ${branchPatched.branchOffsets.length}`
+      );
+      process.exit(1);
+    }
     console.log(
-      `rewindSmoke: native branch patch verified (${branchPatched.architecture}, offsets=${branchPatched.branchOffsets.join(',')})`
+      `rewindSmoke: native branch patch verified (${branchPatched.architecture}, cc=${branchPatched.version ?? 'unknown'}, count=${branchPatched.branchOffsets.length}, offsets=${branchPatched.branchOffsets.join(',')})`
     );
   }
 

@@ -33,7 +33,7 @@ export interface ProxyRedirectPatch {
 
 export interface SummarizeFromHerePatch {
   codePatches: Array<{ offset: number; data: Buffer }>;
-  branchOffsets: [number, number];
+  branchOffsets: number[];
   functionIndex: number;
 }
 
@@ -514,6 +514,90 @@ const isArm64UnconditionalForwardBranch = (ins: number): boolean => {
   return simm26 > 0;
 };
 
+type Arm64SelectOperand =
+  | { kind: 'stack'; baseReg: number; offset: number; rd: number }
+  | { kind: 'reg'; srcReg: number; rd: number };
+
+const decodeArm64SelectOperand = (ins: number): Arm64SelectOperand | null => {
+  const unscaledOp = (ins & 0xffe00c00) >>> 0;
+  if (unscaledOp === 0xf8400000) {
+    const baseReg = (ins >>> 5) & 31;
+    if (baseReg !== 31 && baseReg !== 29) return null;
+    const imm9 = (ins >>> 12) & 0x1ff;
+    return {
+      kind: 'stack',
+      baseReg,
+      offset: imm9 >= 256 ? imm9 - 512 : imm9,
+      rd: ins & 31,
+    };
+  }
+  const scaledOp = (ins & 0xffc00000) >>> 0;
+  if (scaledOp === 0xf9400000) {
+    const baseReg = (ins >>> 5) & 31;
+    if (baseReg !== 31 && baseReg !== 29) return null;
+    return {
+      kind: 'stack',
+      baseReg,
+      offset: ((ins >>> 10) & 0xfff) * 8,
+      rd: ins & 31,
+    };
+  }
+  if ((ins & 0xffe0ffe0) >>> 0 === 0xaa0003e0) {
+    return {
+      kind: 'reg',
+      srcReg: (ins >>> 16) & 31,
+      rd: ins & 31,
+    };
+  }
+  return null;
+};
+
+const sameArm64SelectSource = (
+  a: Arm64SelectOperand,
+  b: Arm64SelectOperand
+): boolean => {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'stack' && b.kind === 'stack') {
+    return a.baseReg === b.baseReg && a.offset === b.offset;
+  }
+  return a.kind === 'reg' && b.kind === 'reg' && a.srcReg === b.srcReg;
+};
+
+const decodeArm64SelectPair = (
+  code: Buffer,
+  cbzPc: number,
+  targetPc: number
+): { thenOp: Arm64SelectOperand; elseOp: Arm64SelectOperand } | null => {
+  if (targetPc - cbzPc !== 12 || targetPc + 4 > code.length) return null;
+  const bIns = code.readUInt32LE(cbzPc + 8);
+  if ((bIns & 0xfc000000) >>> 0 !== 0x14000000) return null;
+  const imm26 = bIns & 0x03ffffff;
+  const simm26 = imm26 >= 0x02000000 ? imm26 - 0x04000000 : imm26;
+  if (simm26 !== 2) return null;
+  const thenOp = decodeArm64SelectOperand(code.readUInt32LE(cbzPc + 4));
+  const elseOp = decodeArm64SelectOperand(code.readUInt32LE(targetPc));
+  if (!thenOp || !elseOp || thenOp.rd !== elseOp.rd) return null;
+  if (sameArm64SelectSource(thenOp, elseOp)) return null;
+  return { thenOp, elseOp };
+};
+
+const hasArm64CallInRange = (
+  code: Buffer,
+  startOff: number,
+  endOff: number
+): boolean => {
+  for (let pc = startOff; pc + 4 <= endOff; pc += 4) {
+    const ins = code.readUInt32LE(pc);
+    if (
+      (ins & 0xfc000000) >>> 0 === 0x94000000 ||
+      (ins & 0xfffffc1f) >>> 0 === 0xd63f0000
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const scanArm64Uint32LoadOffsets = (
   code: Buffer,
   startOff: number,
@@ -751,7 +835,8 @@ const buildArm64SummarizeFromHere = (
   }
 
   const branches: Array<{ cbzPc: number; targetPc: number }> = [];
-  for (let pc = target.compactStartPc; pc + 8 <= target.failedPc; pc += 4) {
+  let unmatchedSpillLoads = 0;
+  for (let pc = target.compactStartPc; pc + 4 <= target.failedPc; pc += 4) {
     const acc = decodeArm64StackAccess(code.readUInt32LE(pc));
     if (
       !acc ||
@@ -763,71 +848,127 @@ const buildArm64SummarizeFromHere = (
       continue;
     }
     const cbzPc = pc + 4;
+    if (cbzPc + 4 > target.failedPc) {
+      unmatchedSpillLoads++;
+      continue;
+    }
     const cbzIns = code.readUInt32LE(cbzPc);
     const cbzOp = (cbzIns & 0x7f000000) >>> 0;
-    if (cbzOp !== 0x34000000 || (cbzIns & 31) !== acc.rt) continue;
+    if (cbzOp !== 0x34000000 || (cbzIns & 31) !== acc.rt) {
+      unmatchedSpillLoads++;
+      continue;
+    }
     const imm19 = (cbzIns >>> 5) & 0x7ffff;
     const simm19 = imm19 >= 0x40000 ? imm19 - 0x80000 : imm19;
     const targetPc = cbzPc + simm19 * 4;
     if (targetPc > cbzPc + 4 && targetPc <= target.failedPc) {
       branches.push({ cbzPc, targetPc });
+    } else {
+      unmatchedSpillLoads++;
     }
   }
 
-  if (branches.length !== 2) {
+  if (unmatchedSpillLoads > 0) {
     throw new Error(
-      `Expected exactly 2 ARM64 isUpTo cbz branches between compact_start and tengu_partial_compact_failed, found ${branches.length}`
+      `Found ${unmatchedSpillLoads} unmatched ARM64 isUpTo spill load(s) between compact_start and tengu_partial_compact_failed`
     );
   }
 
-  const [b1, b2] = branches;
+  if (branches.length !== 2 && branches.length !== 3) {
+    throw new Error(
+      `Expected 2 or 3 ARM64 isUpTo cbz branches between compact_start and tengu_partial_compact_failed, found ${branches.length}`
+    );
+  }
+
+  const selectBranches = branches.slice(0, -1);
+  const forkBranch = branches[branches.length - 1];
   const upFn = view.findFunctionContaining(target.upStartPc);
   const startFn = view.findFunctionContaining(target.compactStartPc);
-  const b1Fn = view.findFunctionContaining(b1.cbzPc);
-  const b2Fn = view.findFunctionContaining(b2.cbzPc);
+  const bFn = view.findFunctionContaining(branches[0].cbzPc);
+  const sameBranchFn = branches.every(
+    b => view.findFunctionContaining(b.cbzPc) === bFn
+  );
   const failedFn = view.findFunctionContaining(target.failedPc);
   const noSumFn = view.findFunctionContaining(target.noSummaryPc);
   if (
-    b1Fn !== b2Fn ||
+    !sameBranchFn ||
     upFn > startFn ||
-    startFn > b1Fn ||
-    b2Fn > failedFn ||
+    startFn > bFn ||
+    bFn > failedFn ||
     failedFn > noSumFn ||
     noSumFn - upFn > 6
   ) {
+    const branchFns = branches
+      .map(b => view.findFunctionContaining(b.cbzPc))
+      .join(',');
     throw new Error(
-      `ARM64 summarize-from-here anchors span unexpected functions (${upFn},${startFn},${b1Fn},${b2Fn},${failedFn},${noSumFn})`
+      `ARM64 summarize-from-here anchors span unexpected functions (${upFn},${startFn},[${branchFns}],${failedFn},${noSumFn})`
     );
   }
 
-  const b1Span = b1.targetPc - b1.cbzPc;
-  if (
-    b1Span < 8 ||
-    b1Span > 48 ||
-    !isArm64UnconditionalForwardBranch(code.readUInt32LE(b1.targetPc - 4))
-  ) {
-    throw new Error(
-      `Unexpected ARM64 first summarize-from-here branch shape (span=${b1Span})`
+  for (let i = 0; i < selectBranches.length; i++) {
+    const sb = selectBranches[i];
+    const span = sb.targetPc - sb.cbzPc;
+    if (
+      span < 8 ||
+      span > 48 ||
+      !isArm64UnconditionalForwardBranch(code.readUInt32LE(sb.targetPc - 4)) ||
+      hasArm64CallInRange(code, sb.cbzPc + 4, sb.targetPc - 4) ||
+      scanArm64Uint32LoadOffsets(code, sb.cbzPc + 4, sb.targetPc, forkSid)
+        .length > 0
+    ) {
+      throw new Error(
+        `Unexpected ARM64 summarize-from-here select branch #${i + 1} shape (span=${span})`
+      );
+    }
+  }
+
+  if (selectBranches.length === 2) {
+    const p0 = decodeArm64SelectPair(
+      code,
+      selectBranches[0].cbzPc,
+      selectBranches[0].targetPc
     );
+    const p1 = decodeArm64SelectPair(
+      code,
+      selectBranches[1].cbzPc,
+      selectBranches[1].targetPc
+    );
+    if (
+      !p0 ||
+      !p1 ||
+      !sameArm64SelectSource(p0.thenOp, p1.thenOp) ||
+      !sameArm64SelectSource(p0.elseOp, p1.elseOp)
+    ) {
+      throw new Error(
+        'ARM64 summarize-from-here select branches do not select matching (j, H) operands in order'
+      );
+    }
   }
 
   if (
-    !isArm64UnconditionalForwardBranch(code.readUInt32LE(b2.targetPc - 4)) ||
-    scanArm64Uint32LoadOffsets(code, b2.cbzPc + 4, b2.targetPc, forkSid)
-      .length === 0
+    !isArm64UnconditionalForwardBranch(
+      code.readUInt32LE(forkBranch.targetPc - 4)
+    ) ||
+    scanArm64Uint32LoadOffsets(
+      code,
+      forkBranch.cbzPc + 4,
+      forkBranch.targetPc,
+      forkSid
+    ).length === 0
   ) {
     throw new Error(
-      'ARM64 second summarize-from-here branch did not reference forkContextMessages'
+      'ARM64 final summarize-from-here branch did not reference forkContextMessages'
     );
   }
 
   return {
-    codePatches: [
-      { offset: b1.cbzPc, data: Buffer.from(ARM64_NOP) },
-      { offset: b2.cbzPc, data: Buffer.from(ARM64_NOP) },
-    ],
-    branchOffsets: [b1.cbzPc, b2.cbzPc],
-    functionIndex: b1Fn,
+    codePatches: branches.map(b => ({
+      offset: b.cbzPc,
+      data: Buffer.from(ARM64_NOP),
+    })),
+    branchOffsets: branches.map(b => b.cbzPc),
+    functionIndex: bFn,
   };
 };
 
@@ -1084,6 +1225,121 @@ const matchX86TestSelfAndJe = (
   return null;
 };
 
+type X86SelectOperand =
+  | {
+      kind: 'stack';
+      base: 'rbp' | 'rsp';
+      disp: number;
+      dstReg: number;
+      endPc: number;
+    }
+  | { kind: 'reg'; srcReg: number; dstReg: number; endPc: number };
+
+const decodeX86SelectMov64 = (
+  code: Buffer,
+  pc: number,
+  end: number
+): X86SelectOperand | null => {
+  if (pc + 3 > end) return null;
+  const rex = code[pc];
+  if (rex < 0x48 || rex > 0x4f) return null;
+  if ((rex & 0x02) !== 0) return null;
+  const rexR = (rex & 0x04) !== 0 ? 8 : 0;
+  const rexB = (rex & 0x01) !== 0 ? 8 : 0;
+  const op = code[pc + 1];
+  const modrm = code[pc + 2];
+  const mod = (modrm >>> 6) & 3;
+  const reg = ((modrm >>> 3) & 7) | rexR;
+  const rm = modrm & 7;
+
+  if (mod === 3) {
+    const rmReg = rm | rexB;
+    if (op === 0x89) {
+      return { kind: 'reg', srcReg: reg, dstReg: rmReg, endPc: pc + 3 };
+    }
+    if (op === 0x8b) {
+      return { kind: 'reg', srcReg: rmReg, dstReg: reg, endPc: pc + 3 };
+    }
+    return null;
+  }
+
+  if (op !== 0x8b || rexB !== 0) return null;
+  if (rm === 5 && mod === 1 && pc + 4 <= end) {
+    return {
+      kind: 'stack',
+      base: 'rbp',
+      disp: code.readInt8(pc + 3),
+      dstReg: reg,
+      endPc: pc + 4,
+    };
+  }
+  if (rm === 5 && mod === 2 && pc + 7 <= end) {
+    return {
+      kind: 'stack',
+      base: 'rbp',
+      disp: code.readInt32LE(pc + 3),
+      dstReg: reg,
+      endPc: pc + 7,
+    };
+  }
+  if (rm === 4 && pc + 4 <= end && code[pc + 3] === 0x24) {
+    if (mod === 1 && pc + 5 <= end) {
+      return {
+        kind: 'stack',
+        base: 'rsp',
+        disp: code.readInt8(pc + 4),
+        dstReg: reg,
+        endPc: pc + 5,
+      };
+    }
+    if (mod === 2 && pc + 8 <= end) {
+      return {
+        kind: 'stack',
+        base: 'rsp',
+        disp: code.readInt32LE(pc + 4),
+        dstReg: reg,
+        endPc: pc + 8,
+      };
+    }
+  }
+  return null;
+};
+
+const sameX86SelectSource = (
+  a: X86SelectOperand,
+  b: X86SelectOperand
+): boolean => {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'stack' && b.kind === 'stack') {
+    return a.base === b.base && a.disp === b.disp;
+  }
+  return a.kind === 'reg' && b.kind === 'reg' && a.srcReg === b.srcReg;
+};
+
+const decodeX86SelectPair = (
+  code: Buffer,
+  jeEnd: number,
+  targetPc: number,
+  limit: number
+): { thenOp: X86SelectOperand; elseOp: X86SelectOperand } | null => {
+  const thenOp = decodeX86SelectMov64(code, jeEnd, targetPc);
+  if (!thenOp) return null;
+  let jmpTarget = -1;
+  if (thenOp.endPc + 2 === targetPc && code[thenOp.endPc] === 0xeb) {
+    const rel8 = code.readInt8(thenOp.endPc + 1);
+    if (rel8 > 0) jmpTarget = targetPc + rel8;
+  } else if (thenOp.endPc + 5 === targetPc && code[thenOp.endPc] === 0xe9) {
+    const rel32 = code.readInt32LE(thenOp.endPc + 1);
+    if (rel32 > 0) jmpTarget = targetPc + rel32;
+  }
+  if (jmpTarget <= targetPc || jmpTarget > limit) return null;
+  const elseOp = decodeX86SelectMov64(code, targetPc, jmpTarget);
+  if (!elseOp || elseOp.endPc !== jmpTarget) return null;
+  if (thenOp.dstReg !== elseOp.dstReg) return null;
+  if (sameX86SelectSource(thenOp, elseOp)) return null;
+  return { thenOp, elseOp };
+};
+
 const isX86ForwardJmpBefore = (
   code: Buffer,
   regionStart: number,
@@ -1231,6 +1487,7 @@ const buildX86SummarizeFromHere = (
   }
 
   const branches: Array<{ jePc: number; jeLen: number; targetPc: number }> = [];
+  let unmatchedSpillLoads = 0;
   for (let pc = target.compactStartPc; pc < target.failedPc; pc++) {
     const load = decodeX86StackMov(code, pc, target.failedPc, 0x8b);
     if (!load) continue;
@@ -1253,64 +1510,108 @@ const buildX86SummarizeFromHere = (
     if (branch && branch.targetPc <= target.failedPc) {
       branches.push(branch);
       pc = branch.jePc + branch.jeLen - 1;
+    } else {
+      unmatchedSpillLoads++;
+      pc = load.endPc - 1;
     }
   }
 
-  if (branches.length !== 2) {
+  if (unmatchedSpillLoads > 0) {
     throw new Error(
-      `Expected exactly 2 x86_64 isUpTo je branches between compact_start and tengu_partial_compact_failed, found ${branches.length}`
+      `Found ${unmatchedSpillLoads} unmatched x86_64 isUpTo spill load(s) between compact_start and tengu_partial_compact_failed`
     );
   }
 
-  const [b1, b2] = branches;
+  if (branches.length !== 2 && branches.length !== 3) {
+    throw new Error(
+      `Expected 2 or 3 x86_64 isUpTo je branches between compact_start and tengu_partial_compact_failed, found ${branches.length}`
+    );
+  }
+
+  const selectBranches = branches.slice(0, -1);
+  const forkBranch = branches[branches.length - 1];
   const upFn = view.findFunctionContaining(target.upEndPc);
   const startFn = view.findFunctionContaining(target.compactStartPc);
-  const b1Fn = view.findFunctionContaining(b1.jePc);
-  const b2Fn = view.findFunctionContaining(b2.jePc);
+  const bFn = view.findFunctionContaining(branches[0].jePc);
+  const sameBranchFn = branches.every(
+    b => view.findFunctionContaining(b.jePc) === bFn
+  );
   const failedFn = view.findFunctionContaining(target.failedPc);
   const noSumFn = view.findFunctionContaining(target.noSummaryPc);
   if (
-    b1Fn !== b2Fn ||
+    !sameBranchFn ||
     upFn > startFn ||
-    startFn > b1Fn ||
-    b2Fn > failedFn ||
+    startFn > bFn ||
+    bFn > failedFn ||
     failedFn > noSumFn ||
     noSumFn - upFn > 6
   ) {
+    const branchFns = branches
+      .map(b => view.findFunctionContaining(b.jePc))
+      .join(',');
     throw new Error(
-      `x86_64 summarize-from-here anchors span unexpected functions (${upFn},${startFn},${b1Fn},${b2Fn},${failedFn},${noSumFn})`
+      `x86_64 summarize-from-here anchors span unexpected functions (${upFn},${startFn},[${branchFns}],${failedFn},${noSumFn})`
     );
   }
 
-  const b1JeEnd = b1.jePc + b1.jeLen;
-  const b1Span = b1.targetPc - b1JeEnd;
-  if (
-    b1Span < 4 ||
-    b1Span > 40 ||
-    !isX86ForwardJmpBefore(code, b1JeEnd, b1.targetPc)
-  ) {
-    throw new Error(
-      `Unexpected x86_64 first summarize-from-here branch shape (span=${b1Span})`
-    );
+  for (let i = 0; i < selectBranches.length; i++) {
+    const sb = selectBranches[i];
+    const sbJeEnd = sb.jePc + sb.jeLen;
+    const span = sb.targetPc - sbJeEnd;
+    if (
+      span < 4 ||
+      span > 40 ||
+      !isX86ForwardJmpBefore(code, sbJeEnd, sb.targetPc) ||
+      hasX86MovImm32(code, sbJeEnd, sb.targetPc, forkSid)
+    ) {
+      throw new Error(
+        `Unexpected x86_64 summarize-from-here select branch #${i + 1} shape (span=${span})`
+      );
+    }
   }
 
-  const b2JeEnd = b2.jePc + b2.jeLen;
+  if (selectBranches.length === 2) {
+    const p0 = decodeX86SelectPair(
+      code,
+      selectBranches[0].jePc + selectBranches[0].jeLen,
+      selectBranches[0].targetPc,
+      target.failedPc
+    );
+    const p1 = decodeX86SelectPair(
+      code,
+      selectBranches[1].jePc + selectBranches[1].jeLen,
+      selectBranches[1].targetPc,
+      target.failedPc
+    );
+    if (
+      !p0 ||
+      !p1 ||
+      !sameX86SelectSource(p0.thenOp, p1.thenOp) ||
+      !sameX86SelectSource(p0.elseOp, p1.elseOp)
+    ) {
+      throw new Error(
+        'x86_64 summarize-from-here select branches do not select matching (j, H) operands in order'
+      );
+    }
+  }
+
+  const forkJeEnd = forkBranch.jePc + forkBranch.jeLen;
   if (
-    !isX86ForwardJmpBefore(code, b2JeEnd, b2.targetPc) ||
-    !hasX86MovImm32(code, b2JeEnd, b2.targetPc, forkSid)
+    !isX86ForwardJmpBefore(code, forkJeEnd, forkBranch.targetPc) ||
+    !hasX86MovImm32(code, forkJeEnd, forkBranch.targetPc, forkSid)
   ) {
     throw new Error(
-      'x86_64 second summarize-from-here branch did not reference forkContextMessages'
+      'x86_64 final summarize-from-here branch did not reference forkContextMessages'
     );
   }
 
   return {
-    codePatches: [
-      { offset: b1.jePc, data: Buffer.alloc(b1.jeLen, 0x90) },
-      { offset: b2.jePc, data: Buffer.alloc(b2.jeLen, 0x90) },
-    ],
-    branchOffsets: [b1.jePc, b2.jePc],
-    functionIndex: b1Fn,
+    codePatches: branches.map(b => ({
+      offset: b.jePc,
+      data: Buffer.alloc(b.jeLen, 0x90),
+    })),
+    branchOffsets: branches.map(b => b.jePc),
+    functionIndex: bFn,
   };
 };
 

@@ -1853,6 +1853,12 @@ describe('buildAnthropicProxyRedirectPatch', () => {
 describe('buildSummarizeFromHerePatch', () => {
   const buildArm64Fixture = (opts?: {
     extraBranch?: boolean;
+    extraSelectBranch?: boolean;
+    extraSelectBranchCount?: number;
+    reverseExtraSelectOperands?: boolean;
+    unrelatedExtraSelectOperands?: boolean;
+    unmatchedSpillLoad?: boolean;
+    selectBranchHasCall?: boolean;
     omitForkSid?: boolean;
     omitCompare?: boolean;
   }) => {
@@ -1880,12 +1886,43 @@ describe('buildSummarizeFromHerePatch', () => {
     emit(0x52800000 | (10 << 5) | 0);
     emit(0xd503201f);
 
+    if (opts?.unmatchedSpillLoad) {
+      emit(0xb84dc3e1);
+      emit(0xd503201f);
+    }
+
+    const extraSelectCount =
+      opts?.extraSelectBranchCount ?? (opts?.extraSelectBranch ? 1 : 0);
+    const extraSelectPcs: number[] = [];
+    for (let i = 0; i < extraSelectCount; i++) {
+      emit(0xb84dc3e1);
+      extraSelectPcs.push(pc);
+      emit(0x34000061);
+      if (opts?.selectBranchHasCall) {
+        emit(0x94000010);
+      } else if (opts?.reverseExtraSelectOperands) {
+        emit(0xf9409fe0);
+      } else if (opts?.unrelatedExtraSelectOperands) {
+        emit(0xf84c83e0);
+      } else {
+        emit(0xf84d03e0);
+      }
+      emit(0x14000002);
+      if (opts?.reverseExtraSelectOperands) {
+        emit(0xf84d03e0);
+      } else if (opts?.unrelatedExtraSelectOperands) {
+        emit(0xf940a3e0);
+      } else {
+        emit(0xf9409fe0);
+      }
+    }
+
     emit(0xb84dc3e0);
     const cbz1Pc = pc;
     emit(0x34000060);
-    emit(0xd503201f);
+    emit(0xf84d03f5);
     emit(0x14000002);
-    emit(0xd503201f);
+    emit(0xf9409ff5);
 
     if (opts?.extraBranch) {
       emit(0xb84dc3e0);
@@ -1926,10 +1963,10 @@ describe('buildSummarizeFromHerePatch', () => {
       fn0Start: 0x40,
       fn0End: pc,
     });
-    return { view: new AotImageView(raw), cbz1Pc, cbz2Pc };
+    return { view: new AotImageView(raw), extraSelectPcs, cbz1Pc, cbz2Pc };
   };
 
-  it('patches exactly both ARM64 isUpTo cbz branches to NOP', () => {
+  it('patches both ARM64 isUpTo cbz branches in 2-branch layout to NOP', () => {
     const { view, cbz1Pc, cbz2Pc } = buildArm64Fixture();
     const res = buildSummarizeFromHerePatch(view);
     expect(res.branchOffsets).toEqual([cbz1Pc, cbz2Pc]);
@@ -1939,19 +1976,71 @@ describe('buildSummarizeFromHerePatch', () => {
     }
   });
 
-  it('refuses ARM64 images with missing compare, unexpected branch count, or missing forkContextMessages', () => {
+  it('patches all three ARM64 isUpTo cbz branches in 3-branch (CC 2.1.346+) layout to NOP', () => {
+    const { view, extraSelectPcs, cbz1Pc, cbz2Pc } = buildArm64Fixture({
+      extraSelectBranch: true,
+    });
+    const res = buildSummarizeFromHerePatch(view);
+    expect(res.branchOffsets).toEqual([...extraSelectPcs, cbz1Pc, cbz2Pc]);
+    expect(res.codePatches).toHaveLength(3);
+    for (const cp of res.codePatches) {
+      expect(cp.data.toString('hex')).toBe('1f2003d5');
+    }
+  });
+
+  it('refuses ARM64 images with missing compare, mismatched select pairs, unmatched spill loads, unexpected branch count/shape, or missing forkContextMessages', () => {
     expect(() =>
       buildSummarizeFromHerePatch(buildArm64Fixture({ omitCompare: true }).view)
     ).toThrow(/Could not trace ARM64 "up_to" comparison/);
     expect(() =>
       buildSummarizeFromHerePatch(buildArm64Fixture({ extraBranch: true }).view)
-    ).toThrow(/Expected exactly 2 ARM64 isUpTo cbz branches/);
+    ).toThrow(/Unexpected ARM64 summarize-from-here select branch/);
+    expect(() =>
+      buildSummarizeFromHerePatch(
+        buildArm64Fixture({
+          extraSelectBranch: true,
+          selectBranchHasCall: true,
+        }).view
+      )
+    ).toThrow(/Unexpected ARM64 summarize-from-here select branch/);
+    expect(() =>
+      buildSummarizeFromHerePatch(
+        buildArm64Fixture({
+          extraSelectBranch: true,
+          reverseExtraSelectOperands: true,
+        }).view
+      )
+    ).toThrow(/do not select matching \(j, H\) operands/);
+    expect(() =>
+      buildSummarizeFromHerePatch(
+        buildArm64Fixture({
+          extraSelectBranch: true,
+          unrelatedExtraSelectOperands: true,
+        }).view
+      )
+    ).toThrow(/do not select matching \(j, H\) operands/);
+    expect(() =>
+      buildSummarizeFromHerePatch(
+        buildArm64Fixture({ unmatchedSpillLoad: true }).view
+      )
+    ).toThrow(/unmatched ARM64 isUpTo spill load/);
+    expect(() =>
+      buildSummarizeFromHerePatch(
+        buildArm64Fixture({ extraSelectBranchCount: 2 }).view
+      )
+    ).toThrow(/Expected 2 or 3 ARM64 isUpTo cbz branches/);
     expect(() =>
       buildSummarizeFromHerePatch(buildArm64Fixture({ omitForkSid: true }).view)
     ).toThrow(/did not reference forkContextMessages/);
   });
 
   const buildX86Fixture = (opts?: {
+    extraSelectBranch?: boolean;
+    extraSelectBranchCount?: number;
+    reverseExtraSelectOperands?: boolean;
+    unrelatedExtraSelectOperands?: boolean;
+    unmatchedSpillLoad?: boolean;
+    malformedExtraBranch?: boolean;
     omitForkSid?: boolean;
     forkSidAsDispOnly?: boolean;
     omitCompare?: boolean;
@@ -1989,9 +2078,42 @@ describe('buildSummarizeFromHerePatch', () => {
 
     emitBytes([0x41, 0x8b, 0x4d, 0xc4, 0x85, 0xc9, 0x74, 0x02, 0x90, 0x90]);
 
+    if (opts?.unmatchedSpillLoad) {
+      emitBytes([0x8b, 0x45, 0xc4, 0x90]);
+    }
+
+    const extraSelectCount =
+      opts?.extraSelectBranchCount ?? (opts?.extraSelectBranch ? 1 : 0);
+    const extraSelectPcs: number[] = [];
+    for (let i = 0; i < extraSelectCount; i++) {
+      emitBytes([0x8b, 0x45, 0xc4, 0x85, 0xc0]);
+      extraSelectPcs.push(pc);
+      if (opts?.reverseExtraSelectOperands) {
+        emitBytes([
+          0x74, 0x05, 0x48, 0x89, 0xdf, 0xeb, 0x04, 0x48, 0x8b, 0x7d, 0xb8,
+        ]);
+      } else if (opts?.unrelatedExtraSelectOperands) {
+        emitBytes([
+          0x74, 0x06, 0x48, 0x8b, 0x7d, 0xb0, 0xeb, 0x03, 0x48, 0x89, 0xf7,
+        ]);
+      } else {
+        emitBytes([
+          0x74, 0x06, 0x48, 0x8b, 0x7d, 0xb8, 0xeb, 0x03, 0x48, 0x89, 0xdf,
+        ]);
+      }
+    }
+
     emitBytes([0x8b, 0x45, 0xc4, 0x85, 0xc0]);
     const je1Pc = pc;
-    emitBytes([0x74, 0x06, 0x90, 0x90, 0x90, 0x90, 0xeb, 0x02, 0x90, 0x90]);
+    emitBytes([
+      0x74, 0x06, 0x48, 0x8b, 0x7d, 0xb8, 0xeb, 0x03, 0x48, 0x89, 0xdf,
+    ]);
+
+    if (opts?.malformedExtraBranch) {
+      emitBytes([
+        0x8b, 0x45, 0xc4, 0x85, 0xc0, 0x74, 0x04, 0x90, 0x90, 0x90, 0x90,
+      ]);
+    }
 
     emitBytes([0x8b, 0x4d, 0xc4, 0x85, 0xc9]);
     const je2Pc = pc;
@@ -2024,10 +2146,10 @@ describe('buildSummarizeFromHerePatch', () => {
       fn0Start: 0x80,
       fn0End: pc,
     });
-    return { view: new AotImageView(raw), je1Pc, je2Pc };
+    return { view: new AotImageView(raw), extraSelectPcs, je1Pc, je2Pc };
   };
 
-  it('patches exactly both x86_64 isUpTo je branches to NOPs while ignoring REX.B r13 loads', () => {
+  it('patches both x86_64 isUpTo je branches in 2-branch layout to NOPs while ignoring REX.B r13 loads', () => {
     const { view, je1Pc, je2Pc } = buildX86Fixture();
     const res = buildSummarizeFromHerePatch(view);
     expect(res.branchOffsets).toEqual([je1Pc, je2Pc]);
@@ -2037,10 +2159,53 @@ describe('buildSummarizeFromHerePatch', () => {
     }
   });
 
-  it('refuses x86_64 images missing compare or forkContextMessages mov imm32', () => {
+  it('patches all three x86_64 isUpTo je branches in 3-branch (CC 2.1.346+) layout to NOPs', () => {
+    const { view, extraSelectPcs, je1Pc, je2Pc } = buildX86Fixture({
+      extraSelectBranch: true,
+    });
+    const res = buildSummarizeFromHerePatch(view);
+    expect(res.branchOffsets).toEqual([...extraSelectPcs, je1Pc, je2Pc]);
+    expect(res.codePatches).toHaveLength(3);
+    for (const cp of res.codePatches) {
+      expect(cp.data.toString('hex')).toBe('9090');
+    }
+  });
+
+  it('refuses x86_64 images missing compare, with mismatched select pairs, unmatched spill loads, unexpected branch count/shape, or missing forkContextMessages mov imm32', () => {
     expect(() =>
       buildSummarizeFromHerePatch(buildX86Fixture({ omitCompare: true }).view)
     ).toThrow(/Could not trace x86_64 "up_to" comparison/);
+    expect(() =>
+      buildSummarizeFromHerePatch(
+        buildX86Fixture({ malformedExtraBranch: true }).view
+      )
+    ).toThrow(/Unexpected x86_64 summarize-from-here select branch/);
+    expect(() =>
+      buildSummarizeFromHerePatch(
+        buildX86Fixture({
+          extraSelectBranch: true,
+          reverseExtraSelectOperands: true,
+        }).view
+      )
+    ).toThrow(/do not select matching \(j, H\) operands/);
+    expect(() =>
+      buildSummarizeFromHerePatch(
+        buildX86Fixture({
+          extraSelectBranch: true,
+          unrelatedExtraSelectOperands: true,
+        }).view
+      )
+    ).toThrow(/do not select matching \(j, H\) operands/);
+    expect(() =>
+      buildSummarizeFromHerePatch(
+        buildX86Fixture({ unmatchedSpillLoad: true }).view
+      )
+    ).toThrow(/unmatched x86_64 isUpTo spill load/);
+    expect(() =>
+      buildSummarizeFromHerePatch(
+        buildX86Fixture({ extraSelectBranchCount: 2 }).view
+      )
+    ).toThrow(/Expected 2 or 3 x86_64 isUpTo je branches/);
     expect(() =>
       buildSummarizeFromHerePatch(buildX86Fixture({ omitForkSid: true }).view)
     ).toThrow(/did not reference forkContextMessages/);
