@@ -16,8 +16,13 @@ permissions:
 jobs:
   meta:
     runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - uses: actions/setup-node@v5
         with:
@@ -26,50 +31,155 @@ jobs:
       - name: Check release metadata
         run: node tools/checkReleaseMeta.mjs
 
+      - name: Plan build or asset reuse
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          hash_inputs() {
+            local h1 h2 h3
+            h1=$(git rev-parse --verify --quiet "$1:tools/rg-fff/Cargo.toml" || true)
+            h2=$(git rev-parse --verify --quiet "$1:tools/rg-fff/Cargo.lock" || true)
+            h3=$(git rev-parse --verify --quiet "$1:tools/rg-fff/src" || true)
+            if [ -n "$h1" ] && [ -n "$h2" ] && [ -n "$h3" ]; then
+              printf '%s:%s:%s' "$h1" "$h2" "$h3"
+            fi
+          }
+
+          cur_hash=$(hash_inputs HEAD)
+          if [ -z "$cur_hash" ]; then
+            echo "ERROR: could not hash tools/rg-fff inputs at HEAD" >&2
+            exit 1
+          fi
+
+          required=(
+            rg-fff-x86_64-unknown-linux-musl
+            rg-fff-x86_64-unknown-linux-musl.sha256
+            rg-fff-aarch64-unknown-linux-musl
+            rg-fff-aarch64-unknown-linux-musl.sha256
+            rg-fff-aarch64-apple-darwin
+            rg-fff-aarch64-apple-darwin.sha256
+          )
+
+          reuse_tag=""
+          while IFS= read -r tag; do
+            [ -n "$tag" ] || continue
+            [ "$tag" = "${GITHUB_REF_NAME:-}" ] && continue
+            tag_hash=$(hash_inputs "$tag")
+            [ "$tag_hash" = "$cur_hash" ] || continue
+            assets=$(gh release view "$tag" --repo "${{ github.repository }}" --json isDraft,assets --jq 'select(.isDraft | not) | .assets[] | select(.size > 0) | .name' 2>/dev/null || true)
+            [ -n "$assets" ] || continue
+            all_present=1
+            for f in "${required[@]}"; do
+              if ! printf '%s\n' "$assets" | grep -Fxq "$f"; then
+                all_present=0
+                break
+              fi
+            done
+            if [ "$all_present" -eq 1 ]; then
+              reuse_tag="$tag"
+              break
+            fi
+          done < <(git tag --list --sort=-v:refname 'v*')
+
+          if [ -n "$reuse_tag" ]; then
+            echo "Reusing verified rg-fff assets from $reuse_tag ($cur_hash)"
+            matrix=$(jq -cn --arg tag "$reuse_tag" '{include:[{mode:"reuse",target:("reuse-" + $tag),os:"ubuntu-latest",zig:false,reuse_tag:$tag}]}')
+          else
+            echo "Building rg-fff assets from source ($cur_hash)"
+            matrix=$(jq -cn '{include:[{mode:"build",target:"x86_64-unknown-linux-musl",os:"ubuntu-latest",zig:true,reuse_tag:""},{mode:"build",target:"aarch64-unknown-linux-musl",os:"ubuntu-latest",zig:true,reuse_tag:""},{mode:"build",target:"aarch64-apple-darwin",os:"macos-15",zig:false,reuse_tag:""}]}')
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.target }}
     needs: meta
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - target: x86_64-unknown-linux-musl
-            os: ubuntu-latest
-            zig: true
-          - target: aarch64-unknown-linux-musl
-            os: ubuntu-latest
-            zig: true
-          - target: aarch64-apple-darwin
-            os: macos-15
-            zig: false
+      matrix: ${{ fromJson(needs.meta.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v5
 
+      - name: Download and verify reused binaries
+        if: matrix.mode == 'reuse'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="tools/rg-fff/reused"
+          mkdir -p "$dir"
+          gh release download "${{ matrix.reuse_tag }}" --repo "${{ github.repository }}" --dir "$dir" --clobber \
+            -p 'rg-fff-x86_64-unknown-linux-musl' \
+            -p 'rg-fff-x86_64-unknown-linux-musl.sha256' \
+            -p 'rg-fff-aarch64-unknown-linux-musl' \
+            -p 'rg-fff-aarch64-unknown-linux-musl.sha256' \
+            -p 'rg-fff-aarch64-apple-darwin' \
+            -p 'rg-fff-aarch64-apple-darwin.sha256'
+
+          for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin; do
+            bin="$dir/rg-fff-$target"
+            sha="$bin.sha256"
+            test -s "$bin"
+            test -s "$sha"
+            want=$(awk '{print tolower($1); exit}' "$sha")
+            got=$(sha256sum "$bin" | awk '{print tolower($1)}')
+            if [ -z "$want" ] || [ "$want" != "$got" ]; then
+              echo "ERROR: checksum mismatch for $bin (want=$want got=$got)" >&2
+              exit 1
+            fi
+            magic=$(od -An -tx1 -N4 "$bin" | tr -d ' \n')
+            case "$target" in
+              *-linux-*)
+                test "$magic" = "7f454c46"
+                ;;
+              *-apple-darwin)
+                test "$magic" = "cffaedfe" || test "$magic" = "cafebabe"
+                ;;
+            esac
+          done
+          ls -la "$dir"
+
+      - name: Attach reused assets to release
+        if: matrix.mode == 'reuse'
+        uses: softprops/action-gh-release@v2
+        with:
+          fail_on_unmatched_files: true
+          files: |
+            tools/rg-fff/reused/rg-fff-x86_64-unknown-linux-musl
+            tools/rg-fff/reused/rg-fff-x86_64-unknown-linux-musl.sha256
+            tools/rg-fff/reused/rg-fff-aarch64-unknown-linux-musl
+            tools/rg-fff/reused/rg-fff-aarch64-unknown-linux-musl.sha256
+            tools/rg-fff/reused/rg-fff-aarch64-apple-darwin
+            tools/rg-fff/reused/rg-fff-aarch64-apple-darwin.sha256
+
       - name: Install Rust
+        if: matrix.mode == 'build'
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
 
       - name: Setup Zig (Linux cross-compile)
-        if: matrix.zig
+        if: matrix.mode == 'build' && matrix.zig
         uses: mlugg/setup-zig@v2
 
       - name: Install cargo-zigbuild
-        if: matrix.zig
+        if: matrix.mode == 'build' && matrix.zig
         run: cargo install cargo-zigbuild
 
       - name: Build (zigbuild)
-        if: matrix.zig
+        if: matrix.mode == 'build' && matrix.zig
         working-directory: tools/rg-fff
-        run: cargo zigbuild --release --target ${{ matrix.target }}
+        run: cargo zigbuild --locked --release --target ${{ matrix.target }}
 
       - name: Build (native)
-        if: ${{ !matrix.zig }}
+        if: matrix.mode == 'build' && !matrix.zig
         working-directory: tools/rg-fff
-        run: cargo build --release --target ${{ matrix.target }}
+        run: cargo build --locked --release --target ${{ matrix.target }}
 
       - name: Package binary + checksum
+        if: matrix.mode == 'build'
         working-directory: tools/rg-fff
         run: |
           set -euo pipefail
@@ -80,6 +190,7 @@ jobs:
           ls -la "$out" "$out.sha256"
 
       - name: Attach to release
+        if: matrix.mode == 'build'
         uses: softprops/action-gh-release@v2
         with:
           fail_on_unmatched_files: true
