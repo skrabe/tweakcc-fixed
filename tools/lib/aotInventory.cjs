@@ -238,41 +238,82 @@ const locateBunSectionFast = (fd, fileSize) => {
     if (32 + sizeofcmds > fileSize) return null;
     const cmds = Buffer.alloc(sizeofcmds);
     if (fs.readSync(fd, cmds, 0, sizeofcmds, 32) < sizeofcmds) return null;
+    const readName = at =>
+      cmds
+        .subarray(at, at + 16)
+        .toString('latin1')
+        .replace(/\0+$/, '');
+    const segments = [];
     let pos = 0;
     for (let i = 0; i < ncmds && pos + 8 <= sizeofcmds; i++) {
       const cmd = cmds.readUInt32LE(pos);
       const cmdsize = cmds.readUInt32LE(pos + 4);
       if (cmdsize < 8 || pos + cmdsize > sizeofcmds) break;
       if (cmd === LC_SEGMENT_64 && cmdsize >= 72) {
-        const segname = cmds
-          .subarray(pos + 8, pos + 24)
-          .toString('latin1')
-          .replace(/\0+$/, '');
-        if (segname === '__BUN') {
-          const nsects = cmds.readUInt32LE(pos + 64);
-          let sectPos = pos + 72;
-          for (let s = 0; s < nsects && sectPos + 80 <= pos + cmdsize; s++) {
-            const sectname = cmds
-              .subarray(sectPos, sectPos + 16)
-              .toString('latin1')
-              .replace(/\0+$/, '');
-            if (sectname === '__bun') {
-              const size = Number(cmds.readBigUInt64LE(sectPos + 40));
-              const offset = cmds.readUInt32LE(sectPos + 48);
-              const alignPow = cmds.readUInt32LE(sectPos + 52);
-              return {
-                offset,
-                size,
-                pageAlign: Math.max(16384, 1 << alignPow),
-              };
-            }
-            sectPos += 80;
-          }
+        const nsects = cmds.readUInt32LE(pos + 64);
+        const sections = [];
+        for (let s = 0; s < nsects; s++) {
+          const sp = pos + 72 + s * 80;
+          if (sp + 80 > pos + cmdsize) break;
+          sections.push({
+            name: readName(sp),
+            size: Number(cmds.readBigUInt64LE(sp + 40)),
+            offset: cmds.readUInt32LE(sp + 48),
+            alignPow: cmds.readUInt32LE(sp + 52),
+          });
         }
+        segments.push({
+          name: readName(pos + 8),
+          fileoff: Number(cmds.readBigUInt64LE(pos + 40)),
+          filesize: Number(cmds.readBigUInt64LE(pos + 48)),
+          sections,
+        });
       }
       pos += cmdsize;
     }
-    return null;
+    const bunSeg = segments.find(s => s.name === '__BUN');
+    if (!bunSeg) return null;
+    const single = bunSeg.sections.find(s => s.name === '__bun');
+    if (single) {
+      return {
+        offset: single.offset,
+        size: single.size,
+        pageAlign: Math.max(16384, 1 << single.alignPow),
+      };
+    }
+    const pieces = [];
+    for (const [segName, sectName] of [
+      ['__BUN', '__bun_data'],
+      ['__BUN_CODE', '__bun_code'],
+      ['__BUN_DATA', '__bun_data'],
+    ]) {
+      const seg = segments.find(s => s.name === segName);
+      if (!seg || seg.sections.length !== 1) return null;
+      const sec = seg.sections[0];
+      if (
+        sec.name !== sectName ||
+        sec.offset !== seg.fileoff ||
+        sec.size > seg.filesize
+      ) {
+        return null;
+      }
+      const prev = pieces[pieces.length - 1];
+      if (
+        prev &&
+        (prev.sec.size !== prev.seg.filesize ||
+          seg.fileoff !== prev.seg.fileoff + prev.seg.filesize)
+      ) {
+        return null;
+      }
+      pieces.push({ seg, sec });
+    }
+    const first = pieces[0].sec;
+    const last = pieces[2].sec;
+    return {
+      offset: first.offset,
+      size: last.offset + last.size - first.offset,
+      pageAlign: Math.max(16384, 1 << first.alignPow),
+    };
   }
 
   if (hdr.subarray(0, 4).equals(ELF_MAGIC) && hdr[4] === 2 && hdr[5] === 1) {

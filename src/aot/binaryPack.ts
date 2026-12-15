@@ -74,50 +74,137 @@ export interface AotSectionLocation {
   pageAlign: number;
 }
 
+interface MachoSectionCmd {
+  pos: number;
+  name: string;
+  addr: bigint;
+  size: number;
+  offset: number;
+  alignPow: number;
+}
+
+interface MachoSegmentCmd {
+  pos: number;
+  cmdsize: number;
+  name: string;
+  vmaddr: bigint;
+  vmsize: bigint;
+  fileoff: number;
+  filesize: number;
+  sections: MachoSectionCmd[];
+}
+
+interface MachoBunPiece {
+  seg: MachoSegmentCmd;
+  sec: MachoSectionCmd;
+}
+
+type MachoBunLayout =
+  | { kind: 'single'; pieces: [MachoBunPiece] }
+  | { kind: 'split'; pieces: [MachoBunPiece, MachoBunPiece, MachoBunPiece] };
+
+const MACHO_SPLIT_BUN_PIECES = [
+  ['__BUN', '__bun_data'],
+  ['__BUN_CODE', '__bun_code'],
+  ['__BUN_DATA', '__bun_data'],
+] as const;
+
+const readFixedName = (buf: Buffer, at: number): string =>
+  buf
+    .subarray(at, at + 16)
+    .toString('latin1')
+    .replace(/\0+$/, '');
+
+const readMachoSegmentCmds = (
+  cmds: Buffer,
+  ncmds: number
+): MachoSegmentCmd[] => {
+  const segments: MachoSegmentCmd[] = [];
+  let pos = 0;
+  for (let i = 0; i < ncmds && pos + 8 <= cmds.length; i++) {
+    const cmd = cmds.readUInt32LE(pos);
+    const cmdsize = cmds.readUInt32LE(pos + 4);
+    if (cmdsize < 8 || pos + cmdsize > cmds.length) break;
+    if (cmd === LC_SEGMENT_64 && cmdsize >= 72) {
+      const nsects = cmds.readUInt32LE(pos + 64);
+      const sections: MachoSectionCmd[] = [];
+      for (let s = 0; s < nsects; s++) {
+        const sp = pos + 72 + s * 80;
+        if (sp + 80 > pos + cmdsize) break;
+        sections.push({
+          pos: sp,
+          name: readFixedName(cmds, sp),
+          addr: cmds.readBigUInt64LE(sp + 32),
+          size: Number(cmds.readBigUInt64LE(sp + 40)),
+          offset: cmds.readUInt32LE(sp + 48),
+          alignPow: cmds.readUInt32LE(sp + 52),
+        });
+      }
+      segments.push({
+        pos,
+        cmdsize,
+        name: readFixedName(cmds, pos + 8),
+        vmaddr: cmds.readBigUInt64LE(pos + 24),
+        vmsize: cmds.readBigUInt64LE(pos + 32),
+        fileoff: Number(cmds.readBigUInt64LE(pos + 40)),
+        filesize: Number(cmds.readBigUInt64LE(pos + 48)),
+        sections,
+      });
+    }
+    pos += cmdsize;
+  }
+  return segments;
+};
+
+const findMachoBunLayout = (
+  segments: readonly MachoSegmentCmd[]
+): MachoBunLayout | null => {
+  const bunSeg = segments.find(s => s.name === '__BUN');
+  if (!bunSeg) return null;
+  const single = bunSeg.sections.find(s => s.name === '__bun');
+  if (single) return { kind: 'single', pieces: [{ seg: bunSeg, sec: single }] };
+
+  const pieces: MachoBunPiece[] = [];
+  for (const [segName, sectName] of MACHO_SPLIT_BUN_PIECES) {
+    const seg = segments.find(s => s.name === segName);
+    if (!seg || seg.sections.length !== 1) return null;
+    const sec = seg.sections[0];
+    if (sec.name !== sectName) return null;
+    if (sec.offset !== seg.fileoff || sec.addr !== seg.vmaddr) return null;
+    if (seg.vmsize !== BigInt(seg.filesize)) return null;
+    if (sec.size > seg.filesize) return null;
+    const prev = pieces[pieces.length - 1];
+    if (prev) {
+      if (prev.sec.size !== prev.seg.filesize) return null;
+      if (seg.fileoff !== prev.seg.fileoff + prev.seg.filesize) return null;
+      if (seg.vmaddr !== prev.seg.vmaddr + prev.seg.vmsize) return null;
+    }
+    pieces.push({ seg, sec });
+  }
+  return {
+    kind: 'split',
+    pieces: [pieces[0], pieces[1], pieces[2]],
+  };
+};
+
+const machoBunLocation = (layout: MachoBunLayout): AotSectionLocation => {
+  const first = layout.pieces[0].sec;
+  const last = layout.pieces[layout.pieces.length - 1].sec;
+  return {
+    format: 'MachO',
+    sectionOffset: first.offset,
+    sectionSize: last.offset + last.size - first.offset,
+    sectionVaddr: first.addr,
+    pageAlign: Math.max(AOT_MIN_PAGE_SIZE, 1 << first.alignPow),
+  };
+};
+
 const findMachoBunSectionInCmds = (
   cmds: Buffer,
   ncmds: number
 ): AotSectionLocation | null => {
-  const sizeofcmds = cmds.length;
-  let pos = 0;
-  for (let i = 0; i < ncmds && pos + 8 <= sizeofcmds; i++) {
-    const cmd = cmds.readUInt32LE(pos);
-    const cmdsize = cmds.readUInt32LE(pos + 4);
-    if (cmdsize < 8 || pos + cmdsize > sizeofcmds) break;
-    if (cmd === LC_SEGMENT_64 && cmdsize >= 72) {
-      const segname = cmds
-        .subarray(pos + 8, pos + 24)
-        .toString('latin1')
-        .replace(/\0+$/, '');
-      if (segname === '__BUN') {
-        const nsects = cmds.readUInt32LE(pos + 64);
-        let sectPos = pos + 72;
-        for (let s = 0; s < nsects && sectPos + 80 <= pos + cmdsize; s++) {
-          const sectname = cmds
-            .subarray(sectPos, sectPos + 16)
-            .toString('latin1')
-            .replace(/\0+$/, '');
-          if (sectname === '__bun') {
-            const addr = cmds.readBigUInt64LE(sectPos + 32);
-            const size = Number(cmds.readBigUInt64LE(sectPos + 40));
-            const offset = cmds.readUInt32LE(sectPos + 48);
-            const alignPow = cmds.readUInt32LE(sectPos + 52);
-            const pageAlign = Math.max(AOT_MIN_PAGE_SIZE, 1 << alignPow);
-            return {
-              format: 'MachO',
-              sectionOffset: offset,
-              sectionSize: size,
-              sectionVaddr: addr,
-              pageAlign,
-            };
-          }
-          sectPos += 80;
-        }
-      }
-    }
-    pos += cmdsize;
-  }
-  return null;
+  const layout = findMachoBunLayout(readMachoSegmentCmds(cmds, ncmds));
+  return layout ? machoBunLocation(layout) : null;
 };
 
 const findMachoBunSection = (fd: number): AotSectionLocation | null => {
@@ -889,6 +976,8 @@ const tryRepackAotMachOFast = (
   sectionChunks: readonly Buffer[],
   sectionLength: number,
   aotOffsetInSection: number,
+  aotCodeOffset: number,
+  aotExecutableSize: number,
   outputPath: string,
   preloadedInput?: Buffer
 ): boolean => {
@@ -924,28 +1013,13 @@ const tryRepackAotMachOFast = (
       readExact(fd!, cmds, 32, 'Mach-O load commands');
     }
 
-    interface SegInfo {
-      cmdPos: number;
-      cmdsize: number;
-      name: string;
-      vmaddr: bigint;
-      vmsize: bigint;
-      fileoff: number;
-      filesize: number;
-      nsects: number;
-    }
-
-    const segments: SegInfo[] = [];
-    let bunSeg: SegInfo | null = null;
-    let bunSecPos = -1;
-    let bunSecAlignPow = 14;
-    let linkeditSeg: SegInfo | null = null;
     let symtabPos = -1;
     let symoff = 0;
     let nsyms = 0;
     let stroff = 0;
     let dysymtabPos = -1;
     const linkeditDataCmdPositions: number[] = [];
+    let chainedFixupsPos = -1;
     const dyldInfoPositions: number[] = [];
 
     let hasSectionRelocs = false;
@@ -957,45 +1031,13 @@ const tryRepackAotMachOFast = (
 
       if (cmd === LC_SEGMENT_64) {
         if (cmdsize < 72) return false;
-        const name = cmds
-          .subarray(pos + 8, pos + 24)
-          .toString('latin1')
-          .replace(/\0+$/, '');
-        const seg: SegInfo = {
-          cmdPos: pos,
-          cmdsize,
-          name,
-          vmaddr: cmds.readBigUInt64LE(pos + 24),
-          vmsize: cmds.readBigUInt64LE(pos + 32),
-          fileoff: Number(cmds.readBigUInt64LE(pos + 40)),
-          filesize: Number(cmds.readBigUInt64LE(pos + 48)),
-          nsects: cmds.readUInt32LE(pos + 64),
-        };
-        if (72 + seg.nsects * 80 > cmdsize) return false;
-        for (let s = 0; s < seg.nsects; s++) {
+        const nsects = cmds.readUInt32LE(pos + 64);
+        if (72 + nsects * 80 > cmdsize) return false;
+        for (let s = 0; s < nsects; s++) {
           const sp = pos + 72 + s * 80;
           const reloff = cmds.readUInt32LE(sp + 56);
           const nreloc = cmds.readUInt32LE(sp + 60);
           if (nreloc > 0 || reloff > 0) hasSectionRelocs = true;
-        }
-        segments.push(seg);
-        if (name === '__BUN') {
-          bunSeg = seg;
-          if (seg.nsects !== 1) return false;
-          const sp = pos + 72;
-          if (sp + 80 > pos + cmdsize) return false;
-          const sectname = cmds
-            .subarray(sp, sp + 16)
-            .toString('latin1')
-            .replace(/\0+$/, '');
-          if (sectname !== '__bun') return false;
-          const secOff = cmds.readUInt32LE(sp + 48);
-          const secAddr = cmds.readBigUInt64LE(sp + 32);
-          if (secOff !== seg.fileoff || secAddr !== seg.vmaddr) return false;
-          bunSecPos = sp;
-          bunSecAlignPow = cmds.readUInt32LE(sp + 52);
-        } else if (name === '__LINKEDIT') {
-          linkeditSeg = seg;
         }
       } else if (cmd === LC_SYMTAB) {
         if (cmdsize < 24) return false;
@@ -1009,6 +1051,7 @@ const tryRepackAotMachOFast = (
       } else if (MACHO_LINKEDIT_DATA_CMDS.has(cmd)) {
         if (cmdsize < 16) return false;
         linkeditDataCmdPositions.push(pos);
+        if (cmd === LC_DYLD_CHAINED_FIXUPS) chainedFixupsPos = pos;
       } else if (cmd === LC_DYLD_INFO || cmd === LC_DYLD_INFO_ONLY) {
         if (cmdsize < 48) return false;
         dyldInfoPositions.push(pos);
@@ -1019,49 +1062,86 @@ const tryRepackAotMachOFast = (
       pos += cmdsize;
     }
 
-    if (!bunSeg || !linkeditSeg || bunSecPos < 0) return false;
+    const segments = readMachoSegmentCmds(cmds, ncmds);
+    const layout = findMachoBunLayout(segments);
+    const linkeditSeg = segments.find(s => s.name === '__LINKEDIT');
+    if (!layout || !linkeditSeg) return false;
 
-    const oldBunEnd = bunSeg.fileoff + bunSeg.filesize;
+    const firstPiece = layout.pieces[0];
+    const lastPiece = layout.pieces[layout.pieces.length - 1];
+    if (layout.kind === 'single') {
+      if (firstPiece.seg.sections.length !== 1) return false;
+      if (
+        firstPiece.sec.offset !== firstPiece.seg.fileoff ||
+        firstPiece.sec.addr !== firstPiece.seg.vmaddr
+      ) {
+        return false;
+      }
+    }
+    const spanFileoff = firstPiece.seg.fileoff;
+    const spanVmaddr = firstPiece.seg.vmaddr;
+
+    const oldBunEnd = lastPiece.seg.fileoff + lastPiece.seg.filesize;
     const oldLinkeditOff = linkeditSeg.fileoff;
     const oldLinkeditEnd = oldLinkeditOff + linkeditSeg.filesize;
     if (oldLinkeditOff !== oldBunEnd || oldLinkeditEnd !== fileSize) {
       return false;
     }
-    if (linkeditSeg.vmaddr !== bunSeg.vmaddr + bunSeg.vmsize) return false;
+    if (linkeditSeg.vmaddr !== lastPiece.seg.vmaddr + lastPiece.seg.vmsize) {
+      return false;
+    }
 
+    const bunSegs = new Set(layout.pieces.map(p => p.seg));
     for (const seg of segments) {
-      if (seg === bunSeg || seg === linkeditSeg) continue;
-      if (seg.filesize > 0 && seg.fileoff + seg.filesize > bunSeg.fileoff) {
+      if (bunSegs.has(seg) || seg === linkeditSeg) continue;
+      if (seg.filesize > 0 && seg.fileoff + seg.filesize > spanFileoff) {
         return false;
       }
-      if (seg.vmsize > 0n && seg.vmaddr + seg.vmsize > bunSeg.vmaddr) {
+      if (seg.vmsize > 0n && seg.vmaddr + seg.vmsize > spanVmaddr) {
         return false;
       }
     }
 
-    const pageAlign = Math.max(AOT_MIN_PAGE_SIZE, 1 << bunSecAlignPow);
-    if ((bunSeg.fileoff + aotOffsetInSection) % AOT_MIN_PAGE_SIZE !== 0) {
+    const pageAlign = Math.max(AOT_MIN_PAGE_SIZE, 1 << firstPiece.sec.alignPow);
+    if ((spanFileoff + aotOffsetInSection) % AOT_MIN_PAGE_SIZE !== 0) {
       return false;
     }
     if (
-      (bunSeg.vmaddr + BigInt(aotOffsetInSection)) %
-        BigInt(AOT_MIN_PAGE_SIZE) !==
+      (spanVmaddr + BigInt(aotOffsetInSection)) % BigInt(AOT_MIN_PAGE_SIZE) !==
       0n
     ) {
       return false;
     }
 
+    const oldSpanFilesize = oldBunEnd - spanFileoff;
     const minAligned = alignUp(sectionLength, pageAlign);
-    const newBunFilesize = Math.max(bunSeg.filesize, minAligned);
-    const delta = newBunFilesize - bunSeg.filesize;
+    const newSpanFilesize = Math.max(oldSpanFilesize, minAligned);
+    const delta = newSpanFilesize - oldSpanFilesize;
     if (delta > 0 && hasSectionRelocs) return false;
     const newLinkeditOff = oldLinkeditOff + delta;
     if (delta < 0 || newLinkeditOff + linkeditSeg.filesize > 0xffffffff) {
       return false;
     }
-    padLen = newBunFilesize - sectionLength;
-    bunSegOff = bunSeg.fileoff;
-    bunSegVmaddr = bunSeg.vmaddr;
+
+    const codeStart = aotOffsetInSection + aotCodeOffset;
+    const codeEnd = codeStart + aotExecutableSize;
+    if (layout.kind === 'split') {
+      if (
+        codeStart % pageAlign !== 0 ||
+        codeEnd % pageAlign !== 0 ||
+        codeStart <= 0 ||
+        codeStart >= codeEnd ||
+        codeEnd >= sectionLength ||
+        aotExecutableSize !== layout.pieces[1].seg.filesize ||
+        layout.pieces.some(p => 1 << p.sec.alignPow > pageAlign)
+      ) {
+        return false;
+      }
+    }
+
+    padLen = newSpanFilesize - sectionLength;
+    bunSegOff = spanFileoff;
+    bunSegVmaddr = spanVmaddr;
 
     if (preloadedInput) {
       const prefixLen = Math.min(bunSegOff, 32 + sizeofcmds);
@@ -1075,6 +1155,25 @@ const tryRepackAotMachOFast = (
       readExact(fd!, headPrefix, 0, 'Mach-O head');
       linkedit = Buffer.allocUnsafe(linkeditSeg.filesize);
       readExact(fd!, linkedit, oldLinkeditOff, 'Mach-O __LINKEDIT');
+    }
+
+    if (layout.kind === 'split' && chainedFixupsPos >= 0) {
+      const dataoff = cmds.readUInt32LE(chainedFixupsPos + 8);
+      const datasize = cmds.readUInt32LE(chainedFixupsPos + 12);
+      const rel = dataoff - oldLinkeditOff;
+      if (rel < 0 || datasize < 28 || rel + datasize > linkedit.length) {
+        return false;
+      }
+      const startsAt = rel + linkedit.readUInt32LE(rel + 4);
+      if (startsAt + 4 > rel + datasize) return false;
+      const segCount = linkedit.readUInt32LE(startsAt);
+      if (startsAt + 4 + segCount * 4 > rel + datasize) return false;
+      for (const piece of layout.pieces) {
+        const idx = segments.indexOf(piece.seg);
+        if (idx < segCount && linkedit.readUInt32LE(startsAt + 4 + idx * 4)) {
+          return false;
+        }
+      }
     }
 
     if (delta > 0 && symtabPos >= 0 && nsyms > 0 && symoff >= oldLinkeditOff) {
@@ -1096,25 +1195,55 @@ const tryRepackAotMachOFast = (
       return true;
     };
 
-    headPrefix.writeBigUInt64LE(BigInt(sectionLength), 32 + bunSecPos + 40);
+    const writePiece = (
+      piece: MachoBunPiece,
+      start: number,
+      end: number,
+      sectEnd: number
+    ): void => {
+      const segAt = 32 + piece.seg.pos;
+      const sectAt = 32 + piece.sec.pos;
+      const vmaddr = spanVmaddr + BigInt(start);
+      headPrefix.writeBigUInt64LE(vmaddr, segAt + 24);
+      headPrefix.writeBigUInt64LE(BigInt(end - start), segAt + 32);
+      headPrefix.writeBigUInt64LE(BigInt(spanFileoff + start), segAt + 40);
+      headPrefix.writeBigUInt64LE(BigInt(end - start), segAt + 48);
+      headPrefix.writeBigUInt64LE(vmaddr, sectAt + 32);
+      headPrefix.writeBigUInt64LE(BigInt(sectEnd - start), sectAt + 40);
+      headPrefix.writeUInt32LE(spanFileoff + start, sectAt + 48);
+    };
+
+    if (layout.kind === 'split') {
+      const [dataHead, code, dataTail] = layout.pieces;
+      writePiece(dataHead, 0, codeStart, codeStart);
+      writePiece(code, codeStart, codeEnd, codeEnd);
+      writePiece(dataTail, codeEnd, newSpanFilesize, sectionLength);
+    } else {
+      headPrefix.writeBigUInt64LE(
+        BigInt(sectionLength),
+        32 + firstPiece.sec.pos + 40
+      );
+      if (delta > 0) {
+        headPrefix.writeBigUInt64LE(
+          firstPiece.seg.vmsize + BigInt(delta),
+          32 + firstPiece.seg.pos + 32
+        );
+        headPrefix.writeBigUInt64LE(
+          BigInt(newSpanFilesize),
+          32 + firstPiece.seg.pos + 48
+        );
+      }
+    }
 
     if (delta > 0) {
       const deltaBig = BigInt(delta);
       headPrefix.writeBigUInt64LE(
-        bunSeg.vmsize + deltaBig,
-        32 + bunSeg.cmdPos + 32
-      );
-      headPrefix.writeBigUInt64LE(
-        BigInt(newBunFilesize),
-        32 + bunSeg.cmdPos + 48
-      );
-      headPrefix.writeBigUInt64LE(
         linkeditSeg.vmaddr + deltaBig,
-        32 + linkeditSeg.cmdPos + 24
+        32 + linkeditSeg.pos + 24
       );
       headPrefix.writeBigUInt64LE(
         BigInt(newLinkeditOff),
-        32 + linkeditSeg.cmdPos + 40
+        32 + linkeditSeg.pos + 40
       );
 
       for (const lp of linkeditDataCmdPositions) {
@@ -1184,7 +1313,13 @@ const repackAotMachOLief = (
   const bunSeg = macho.getSegment('__BUN');
   if (!bunSeg) throw new Error('__BUN segment not found in Mach-O binary');
   const bunSec = bunSeg.getSection('__bun');
-  if (!bunSec) throw new Error('__bun section not found in Mach-O binary');
+  if (!bunSec) {
+    throw new Error(
+      macho.getSegment('__BUN_CODE')
+        ? 'Mach-O split __BUN/__BUN_CODE/__BUN_DATA layout failed fast repack preconditions'
+        : '__bun section not found in Mach-O binary'
+    );
+  }
 
   const sizeDiff = newSectionData.length - Number(bunSec.size);
   if (sizeDiff > 0) {
@@ -1233,6 +1368,8 @@ const repackAotMachO = (
   sectionChunks: readonly Buffer[],
   sectionLength: number,
   aotOffsetInSection: number,
+  aotCodeOffset: number,
+  aotExecutableSize: number,
   outputPath: string,
   preloadedInput?: Buffer
 ): void => {
@@ -1242,6 +1379,8 @@ const repackAotMachO = (
       sectionChunks,
       sectionLength,
       aotOffsetInSection,
+      aotCodeOffset,
+      aotExecutableSize,
       outputPath,
       preloadedInput
     )
@@ -1285,6 +1424,8 @@ export const repackAotBinary = (params: {
       sectionChunks,
       sectionLength,
       params.aotOffsetInSection,
+      params.aotCodeOffset,
+      params.aotExecutableSize,
       params.outputPath,
       params.preloadedInput
     );
