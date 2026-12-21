@@ -21,6 +21,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { probeModelEnvironmentArgs } from './lib/probeEnvironment.mjs';
 import { isMain } from './lib/isMain.mjs';
+import { TRUST_YES_SELECTED, isTrustDialog } from './lib/trustDialog.mjs';
 
 const args = process.argv.slice(2);
 const argOf = f => {
@@ -220,9 +221,7 @@ const main = () => {
   try {
     // A fresh cwd raises the workspace-trust dialog before the composer.
     const trust = waitFor(
-      p =>
-        /Is this a project you created or one you trust/i.test(p) ||
-        /shift\+tab to cycle/.test(p),
+      p => isTrustDialog(p) || /shift\+tab to cycle/.test(p),
       90000,
       'boot'
     );
@@ -231,7 +230,7 @@ const main = () => {
       console.log(trust.pane.split('\n').slice(-25).join('\n'));
       return 1;
     }
-    if (/Is this a project you created or one you trust/i.test(trust.pane)) {
+    if (isTrustDialog(trust.pane)) {
       // The dialog's DEFAULT selection is "No, exit", so a bare Enter quits CC
       // and leaves an empty pane that reads exactly like a boot crash. Move to
       // "Yes, I trust this folder" first. Verified on CC 2.1.251: the marker
@@ -243,13 +242,12 @@ const main = () => {
       // 2.1.252 that produced `[EXIT=` and a "process exited" verdict against a
       // binary whose interface was fine. Drive the marker onto the Yes row and
       // read it back before committing.
-      const YES_SELECTED = /❯\s*Yes, I trust this folder/;
       let onYes = false;
       for (let i = 0; i < 12 && !onYes; i += 1) {
         key('Down');
         const pane = capture();
         if (pane.includes('[EXIT=')) break;
-        onYes = YES_SELECTED.test(pane);
+        onYes = TRUST_YES_SELECTED.test(pane);
       }
       if (!onYes) {
         note(

@@ -39,6 +39,7 @@ import {
   probeModelEnvironmentArgs,
 } from './lib/probeEnvironment.mjs';
 import { isMain } from './lib/isMain.mjs';
+import { TRUST_YES_SELECTED, isTrustDialog } from './lib/trustDialog.mjs';
 
 const args = process.argv.slice(2);
 const argOf = f => {
@@ -283,9 +284,7 @@ const runProbe = async () => {
   };
   try {
     const trust = await waitFor(
-      p =>
-        /Is this a project you created or one you trust/i.test(p) ||
-        /shift\+tab to cycle/.test(p),
+      p => isTrustDialog(p) || /shift\+tab to cycle/.test(p),
       90000,
       'trust dialog or composer'
     );
@@ -294,14 +293,13 @@ const runProbe = async () => {
       console.log(trust.pane.split('\n').slice(-25).join('\n'));
       return { code: 1, verdict: 'fail' };
     }
-    if (/Is this a project you created or one you trust/i.test(trust.pane)) {
-      const YES = /❯\s*Yes, I trust this folder/;
+    if (isTrustDialog(trust.pane)) {
       let onYes = false;
       for (let i = 0; i < 12 && !onYes; i += 1) {
         await key('Down');
         const pane = capture();
         if (pane.includes('[EXIT=')) break;
-        onYes = YES.test(pane);
+        onYes = TRUST_YES_SELECTED.test(pane);
       }
       if (!onYes) {
         note(false, 'boot: could not select "Yes, I trust this folder"');
