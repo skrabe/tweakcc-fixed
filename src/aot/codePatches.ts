@@ -263,6 +263,46 @@ const scanX86MovImmCallInRange = (
   return sites;
 };
 
+const ARM64_RET = 0xd65f03c0;
+
+const hasArm64RetBetween = (code: Buffer, a: number, b: number): boolean => {
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
+  for (let pc = lo; pc + 4 <= hi; pc += 4) {
+    if (code.readUInt32LE(pc) === ARM64_RET) return true;
+  }
+  return false;
+};
+
+const findArm64ConstructorBaseSites = (
+  view: AotImageView,
+  code: Buffer,
+  whSite: Arm64ImmLoadSite,
+  baseUrlCid: number
+): Arm64ImmLoadSite[] => {
+  const wanted = new Set([baseUrlCid]);
+  const fn = view.findFunctionContaining(whSite.movzByteOffset);
+  const own = view.getFunctionRange(fn);
+  const ownSites = scanArm64MovzMovkInRange(code, own.start, own.end, wanted);
+  if (ownSites.length > 0) return ownSites;
+  const first = view.getFunctionRange(Math.max(0, fn - 1)).start;
+  const last = view.getFunctionRange(
+    Math.min(view.header.functionCount - 1, fn + 1)
+  ).end;
+  const neighborSites = scanArm64MovzMovkInRange(code, first, last, wanted);
+  if (
+    neighborSites.length === 1 &&
+    hasArm64RetBetween(
+      code,
+      neighborSites[0].movzByteOffset,
+      whSite.movzByteOffset
+    )
+  ) {
+    return [];
+  }
+  return neighborSites;
+};
+
 const buildArm64ProxyRedirect = (
   view: AotImageView,
   baseUrlCid: number,
@@ -287,21 +327,24 @@ const buildArm64ProxyRedirect = (
     fn: number;
     baseSite: Arm64ImmLoadSite;
   }> = [];
-  const seenFuncs = new Set<number>();
+  const seenBaseSites = new Set<number>();
 
   for (const whSite of webhookSites) {
-    const fn = view.findFunctionContaining(whSite.movzByteOffset);
-    if (seenFuncs.has(fn)) continue;
-    seenFuncs.add(fn);
-    const { start, end } = view.getFunctionRange(fn);
-    const baseSites = scanArm64MovzMovkInRange(
+    const baseSites = findArm64ConstructorBaseSites(
+      view,
       code,
-      start,
-      end,
-      new Set([baseUrlCid])
+      whSite,
+      baseUrlCid
     );
-    if (baseSites.length === 1) {
-      matchedFuncs.push({ fn, baseSite: baseSites[0] });
+    if (
+      baseSites.length === 1 &&
+      !seenBaseSites.has(baseSites[0].movzByteOffset)
+    ) {
+      seenBaseSites.add(baseSites[0].movzByteOffset);
+      matchedFuncs.push({
+        fn: view.findFunctionContaining(baseSites[0].movzByteOffset),
+        baseSite: baseSites[0],
+      });
     }
   }
 
@@ -354,12 +397,14 @@ const buildX86ProxyRedirect = (
     fn: number;
     baseSite: X86ImmLoadSite;
   }> = [];
-  const seenFuncs = new Set<number>();
+  const seenScans = new Set<string>();
+  const seenBaseSites = new Set<number>();
 
   for (const whSite of webhookSites) {
     const fn = view.findFunctionContaining(whSite.immByteOffset);
-    if (seenFuncs.has(fn)) continue;
-    seenFuncs.add(fn);
+    const scanKey = `${fn}:${whSite.callTarget}`;
+    if (seenScans.has(scanKey)) continue;
+    seenScans.add(scanKey);
     const { start, end } = view.getFunctionRange(fn);
     const baseSites = scanX86MovImmCallInRange(
       code,
@@ -368,7 +413,11 @@ const buildX86ProxyRedirect = (
       baseUrlCid,
       stubLimit
     ).filter(s => s.callTarget === whSite.callTarget);
-    if (baseSites.length === 1) {
+    if (
+      baseSites.length === 1 &&
+      !seenBaseSites.has(baseSites[0].immByteOffset)
+    ) {
+      seenBaseSites.add(baseSites[0].immByteOffset);
       matchedFuncs.push({ fn, baseSite: baseSites[0] });
     }
   }
@@ -885,16 +934,15 @@ const buildArm64SummarizeFromHere = (
   const upFn = view.findFunctionContaining(target.upStartPc);
   const startFn = view.findFunctionContaining(target.compactStartPc);
   const bFn = view.findFunctionContaining(branches[0].cbzPc);
-  const sameBranchFn = branches.every(
-    b => view.findFunctionContaining(b.cbzPc) === bFn
+  const lastBranchFn = view.findFunctionContaining(
+    branches[branches.length - 1].cbzPc
   );
   const failedFn = view.findFunctionContaining(target.failedPc);
   const noSumFn = view.findFunctionContaining(target.noSummaryPc);
   if (
-    !sameBranchFn ||
     upFn > startFn ||
     startFn > bFn ||
-    bFn > failedFn ||
+    lastBranchFn > failedFn ||
     failedFn > noSumFn ||
     noSumFn - upFn > 6
   ) {
@@ -1533,16 +1581,15 @@ const buildX86SummarizeFromHere = (
   const upFn = view.findFunctionContaining(target.upEndPc);
   const startFn = view.findFunctionContaining(target.compactStartPc);
   const bFn = view.findFunctionContaining(branches[0].jePc);
-  const sameBranchFn = branches.every(
-    b => view.findFunctionContaining(b.jePc) === bFn
+  const lastBranchFn = view.findFunctionContaining(
+    branches[branches.length - 1].jePc
   );
   const failedFn = view.findFunctionContaining(target.failedPc);
   const noSumFn = view.findFunctionContaining(target.noSummaryPc);
   if (
-    !sameBranchFn ||
     upFn > startFn ||
     startFn > bFn ||
-    bFn > failedFn ||
+    lastBranchFn > failedFn ||
     failedFn > noSumFn ||
     noSumFn - upFn > 6
   ) {

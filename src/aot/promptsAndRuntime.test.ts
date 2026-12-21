@@ -1830,6 +1830,80 @@ describe('buildAnthropicProxyRedirectPatch', () => {
     expect(res.codePatches[0].data.readUInt32LE(0)).toBe(2);
   });
 
+  const buildArm64SplitConstructor = (retBetween: boolean) => {
+    const code = Buffer.alloc(512);
+    const fnStart = 0x100;
+    const fnSplit = 0x140;
+    const baseMovz = fnSplit - 16;
+    code.writeUInt32LE(0xd2800000, baseMovz);
+    code.writeUInt32LE(0xf2a00000, baseMovz + 4);
+    if (retBetween) code.writeUInt32LE(0xd65f03c0, baseMovz + 8);
+    code.writeUInt32LE(0xd2800021, fnSplit);
+    code.writeUInt32LE(0xf2a00001, fnSplit + 4);
+    const filler = Array.from({ length: 0x10000 - 2 }, (_, i) => `f${i}`);
+    const raw = buildSyntheticCodePatchImage({
+      architecture: AOT_ARCHITECTURE.ARM64,
+      strings: [
+        'ANTHROPIC_BASE_URL',
+        'ANTHROPIC_WEBHOOK_SIGNING_KEY',
+        ...filler,
+        'APIConnectionTimeoutError',
+      ],
+      code,
+      fn0Start: fnStart,
+      fn0End: fnSplit,
+    });
+    return { view: new AotImageView(raw), baseMovz };
+  };
+
+  it('finds ANTHROPIC_BASE_URL in the preceding chunk when the ARM64 constructor is split (CC 2.1.353+)', () => {
+    const { view, baseMovz } = buildArm64SplitConstructor(false);
+    const res = buildAnthropicProxyRedirectPatch(view);
+    expect(res.proxyEnvCid).toBe(0x10000);
+    expect(res.functionIndex).toBe(0);
+    expect(res.codePatches.map(p => p.offset)).toEqual([
+      baseMovz,
+      baseMovz + 4,
+    ]);
+    expect(res.codePatches[0].data.readUInt32LE(0)).toBe(0xd2800000);
+    expect(res.codePatches[1].data.readUInt32LE(0)).toBe(0xf2a00020);
+  });
+
+  it('refuses a split ARM64 constructor when a ret separates the two loads', () => {
+    const { view } = buildArm64SplitConstructor(true);
+    expect(() => buildAnthropicProxyRedirectPatch(view)).toThrow(/found 0/);
+  });
+
+  it('checks every x86_64 webhook stub in a function, independent of load order', () => {
+    const code = Buffer.alloc(512);
+    const stubA = 0x20;
+    const stubB = 0x40;
+    const fnStart = 0x100;
+    const emitLoad = (at: number, cid: number, stub: number): number => {
+      code[at] = 0xbf;
+      code.writeUInt32LE(cid, at + 1);
+      code[at + 5] = 0xe8;
+      code.writeInt32LE(stub - (at + 10), at + 6);
+      return at + 1;
+    };
+    emitLoad(fnStart, 1, stubA);
+    emitLoad(fnStart + 10, 1, stubB);
+    const baseImmOff = emitLoad(fnStart + 20, 0, stubB);
+    const raw = buildSyntheticCodePatchImage({
+      architecture: AOT_ARCHITECTURE.X86_64,
+      strings: [
+        'ANTHROPIC_BASE_URL',
+        'ANTHROPIC_WEBHOOK_SIGNING_KEY',
+        'APIConnectionTimeoutError',
+      ],
+      code,
+      fn0Start: fnStart,
+      fn0End: 0x180,
+    });
+    const res = buildAnthropicProxyRedirectPatch(new AotImageView(raw));
+    expect(res.codePatches[0].offset).toBe(baseImmOff);
+  });
+
   it('refuses unknown architectures loudly', () => {
     const raw = buildSyntheticCodePatchImage({
       architecture: 99,
@@ -1861,6 +1935,7 @@ describe('buildSummarizeFromHerePatch', () => {
     selectBranchHasCall?: boolean;
     omitForkSid?: boolean;
     omitCompare?: boolean;
+    splitBeforeForkBranch?: boolean;
   }) => {
     const code = Buffer.alloc(512);
     let pc = 0x40;
@@ -1930,6 +2005,7 @@ describe('buildSummarizeFromHerePatch', () => {
       emit(0xd503201f);
     }
 
+    const forkBranchLoadPc = pc;
     emit(0xb84dc3e0);
     const cbz2Pc = pc;
     emit(0x34000080);
@@ -1961,7 +2037,7 @@ describe('buildSummarizeFromHerePatch', () => {
       identifiers: ['forkContextMessages'],
       code,
       fn0Start: 0x40,
-      fn0End: pc,
+      fn0End: opts?.splitBeforeForkBranch ? forkBranchLoadPc : pc,
     });
     return { view: new AotImageView(raw), extraSelectPcs, cbz1Pc, cbz2Pc };
   };
@@ -1986,6 +2062,18 @@ describe('buildSummarizeFromHerePatch', () => {
     for (const cp of res.codePatches) {
       expect(cp.data.toString('hex')).toBe('1f2003d5');
     }
+  });
+
+  it('patches ARM64 isUpTo branches split across adjacent functions (CC 2.1.353+)', () => {
+    const { view, extraSelectPcs, cbz1Pc, cbz2Pc } = buildArm64Fixture({
+      extraSelectBranch: true,
+      splitBeforeForkBranch: true,
+    });
+    expect(view.findFunctionContaining(cbz1Pc)).toBe(0);
+    expect(view.findFunctionContaining(cbz2Pc)).toBe(1);
+    const res = buildSummarizeFromHerePatch(view);
+    expect(res.branchOffsets).toEqual([...extraSelectPcs, cbz1Pc, cbz2Pc]);
+    expect(res.functionIndex).toBe(0);
   });
 
   it('refuses ARM64 images with missing compare, mismatched select pairs, unmatched spill loads, unexpected branch count/shape, or missing forkContextMessages', () => {

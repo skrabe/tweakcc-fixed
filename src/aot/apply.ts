@@ -1147,7 +1147,7 @@ export const applyAotCustomization = async (
   );
   if (failedBinaryPatches.length > 0) {
     throw new Error(
-      `Refusing to repack Bun AOT binary: ${failedBinaryPatches.length} patch(es) failed (${failedBinaryPatches.map(r => r.id).join(', ')}). The live binary was left unchanged.`
+      `Refusing to repack Bun AOT binary: ${failedBinaryPatches.length} patch(es) failed (${failedBinaryPatches.map(r => r.id).join(', ')}). The live binary was left unchanged.\n${failedBinaryPatches.map(r => `  ${r.id}: ${r.details ?? 'no details'}`).join('\n')}`
     );
   }
 
