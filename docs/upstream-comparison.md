@@ -34,13 +34,3 @@ The [pinned upstream registry](https://github.com/Piebald-AI/tweakcc/blob/925d13
 ## Main and npm
 
 [npm v2.9.23](https://github.com/skrabe/tweakcc-fixed/tree/86d7ba6ab4a9b3feaad65ef531be73d878a25d52) supports the same Claude Code catalogue. Main adds the `empty-environment` patch, moves FFF guidance from the system prompt to the final Bash description, and cleans stale copies from restored prompts. It has no new package version yet.
-
-## Refreshing the README counts
-
-```sh
-git fetch upstream main
-node tools/readmeStats.mjs 2.1.317
-node tools/readmeStats.mjs 2.1.317 --write
-```
-
-Use a version present in both repositories. The generator rejects an older upstream catalogue instead of comparing it under a newer version label. It records the fetched upstream commit alongside the counts. Feature comparisons above need a source review when either registry changes.

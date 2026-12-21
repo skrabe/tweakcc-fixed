@@ -1,16 +1,26 @@
-# tweakcc-fixed
+<h1 align="center">tweakcc-fixed</h1>
 
-Patch Claude Code's prompts, UI and tools. A fork of [Piebald's tweakcc](https://github.com/Piebald-AI/tweakcc) with Bun AOT binary patching, fff filename search, rewind fixes and editable runtime reminders.
+<p align="center">
+  Patch your installed Claude Code: prompts, reminders, UI and hidden features.<br>
+  A fork of <a href="https://github.com/Piebald-AI/tweakcc">Piebald's tweakcc</a> that keeps up with current Claude Code.
+</p>
 
-[![npm](https://img.shields.io/npm/v/tweakcc-fixed?color=cb3837&label=npm&style=flat-square)](https://www.npmjs.com/package/tweakcc-fixed)
-[![Claude Code](https://img.shields.io/badge/Claude%20Code-2.1.336-d97757?style=flat-square)](https://github.com/anthropics/claude-code)
-[![license](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+<p align="center">
+  <a href="https://www.npmjs.com/package/tweakcc-fixed"><img alt="npm" src="https://img.shields.io/npm/v/tweakcc-fixed?color=cb3837&label=npm&style=flat-square"></a>
+  <a href="https://github.com/anthropics/claude-code"><img alt="Supported Claude Code version" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fskrabe%2Ftweakcc-fixed%2Fmain%2Fpackage.json&query=%24.supportedClaudeCode&label=Claude%20Code&color=d97757&style=flat-square"></a>
+  <img alt="Platforms: macOS and Linux" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-4c8bf5?style=flat-square">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></a>
+</p>
 
-[Install](#install) · [Fork additions](#fork-additions) · [Prompt editing](#prompt-editing) · [Build from source](#build-from-source)
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#ready-made-prompts">Ready-made prompts</a> ·
+  <a href="#prompt-editing">Prompt editing</a> ·
+  <a href="#build-from-source">Build from source</a>
+</p>
 
 ## Install
-
-Requires Node.js 20+ and pnpm. Supports npm and native Claude Code installations; the tested target is 2.1.336.
 
 ```sh
 pnpm dlx tweakcc-fixed@latest            # open the settings UI
@@ -18,64 +28,67 @@ pnpm dlx tweakcc-fixed@latest --apply    # apply saved settings
 pnpm dlx tweakcc-fixed@latest --restore  # restore the original binary
 ```
 
-Restart Claude Code after applying. Claude Code updates replace the patched binary, so reapply after an update. Settings and overrides stay in `~/.tweakcc/`.
+Needs Node.js 20+. Restart Claude Code after applying.
 
-These docs describe main. npm v2.9.23 predates the Bash-description FFF note and empty Environment cleanup; [build from source](#build-from-source) to use those changes.
+> [!IMPORTANT]
+> A Claude Code update removes the patches. Run `--apply` again; your settings stay in `~/.tweakcc/`.
 
-## Fork additions
+## Features
 
-Defaults below are for a new config. Existing settings are kept.
+| Feature                                                               | What it does                                                          | Default        |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------- | -------------- |
+| **Prompt overrides**                                                  | Replace any system prompt or tool description with your own Markdown  | Stock          |
+| **Dynamic reminders**                                                 | Edit per-turn messages and MCP servers' instruction blocks            | Stock          |
+| **Rewind fixes**                                                      | Summarize from the selected rewind point, and label rewinds correctly | On             |
+| **[fff search](docs/fff-search.md)**                                  | Fuzzy filename discovery and fuzzy `@` completion                     | Off            |
+| **Compact at high effort**                                            | Write compaction summaries at high reasoning effort                   | Off            |
+| **Output-style reminders**                                            | Give a custom output style its own reminder with `turn-reminder:`     | Off            |
+| **Dream mode**                                                        | Unlock `/dream` and auto-dream                                        | Off            |
+| **Responsive mode**                                                   | Unlock the bundled plugin; enable it in `/plugin`                     | Off            |
+| **Themes and spinners**                                               | Custom themes, thinking verbs and spinner                             | Stock          |
+| **[Browser bridge](https://github.com/skrabe/claude-browser-bridge)** | Install it from the **Better Claude in Chrome** menu                  | Manual install |
 
-| Feature                                                           | What it does                                                                                                                                   | Default                 |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| [fff search](docs/fff-search.md)                                  | Fuzzy filename discovery through `fff files`, fuzzy `@` completion, and optional learning from file reads. Grep and Glob keep native behavior. | Off; experimental       |
-| [Everything Glob](src/patches/everythingGlob.ts)                  | Windows only. Glob lists files from [Everything](https://www.voidtools.com/) (needs `es.exe`). Files in excluded folders silently go missing.  | Off                     |
-| [Dynamic reminders](src/patches/systemReminderOverrides.ts)       | Edit per-turn messages and individual MCP servers' instruction blocks in Markdown.                                                             | Stock text until edited |
-| [Browser bridge](https://github.com/skrabe/claude-browser-bridge) | Install, repair or remove the bridge from the **Better Claude in Chrome** menu. Extension setup is a separate step.                            | Manual install          |
-| [Dream mode](src/patches/dreamMode.ts)                            | Expose bundled dream mode (`/dream` and auto-dream). Native settings still control automatic dreaming.                                         | Off                     |
-| [Responsive mode](src/patches/responsiveMode.ts)                  | Expose the bundled responsive-mode plugin; enable it separately in `/plugin`.                                                                  | Off                     |
-| [Output-style reminders](src/patches/outputStyleTurnReminder.ts)  | Set custom reminder text with `turn-reminder:` in an output style's frontmatter.                                                               | Off                     |
-| [Rewind fixes](src/patches/fixSummarizeFromHere.ts)               | Summarize from the selected rewind point and label deliberate rewinds correctly.                                                               | On                      |
-| [Compact at high effort](src/patches/compactionHighEffort.ts)     | Write the compaction summary at high reasoning effort whatever effort the session uses.                                                        | Off                     |
+`--list-patches` shows all 64 patches.
 
-Empty reminder cleanup always runs. Main also removes empty Environment scaffolding and stale FFF notes from restored prompts.
+<details>
+<summary>25 patches don't work on Claude Code 2.1.340 and later yet</summary>
 
-Upstream provides the themes, spinners, thinking text, toolsets, subagent model selection and other base customization. Both projects support native prompt overrides. Their patch lists differ; see the [versioned comparison](docs/upstream-comparison.md) for upstream controls this fork doesn't include.
+<br>
 
-<!-- coverage:start -->
+`toolsets` `input-pattern-highlighters` `input-box-border` `input-chevron-color` `input-cursor-color` `thinker-format` `thinker-symbol-mirror` `shimmer-style` `session-color` `hide-startup-banner` `hide-startup-clawd` `verbose-property` `token-count-rounding` `statusline-update-throttle` `suppress-rate-limit-options` `suppress-rate-limit-warning` `increase-file-read-limit` `context-limit` `mcp-batch-size` `keybinding-customization` `remember-skill` `auto-accept-plan-mode` `allow-sudo-bypass-permissions` `skip-skill-shell-validation` `everything-glob`
 
-|                           | tweakcc-fixed | upstream |
-| ------------------------- | :-----------: | :------: |
-| Prompt sites (CC 2.1.336) |    22,097     |  1,406   |
-| Unique prompt IDs         |    20,643     |  1,406   |
-| Patches                   |      64       |    63    |
+</details>
 
-Same Claude Code 2.1.336 catalogue, compared with [upstream bfb37d91](https://github.com/Piebald-AI/tweakcc/tree/bfb37d913fd0568d2d7073f7cc452c83a92691d6). Counts describe source inventory; active prompts depend on model, tools and settings.
+## Ready-made prompts
 
-<!-- coverage:end -->
+**[lobotomized-claude-code](https://github.com/skrabe/lobotomized-claude-code)** is the prompt set I use every day. It cuts Claude Code's prompts down to what the model needs to do the work.
 
-Refresh this table from a checkout with `git fetch upstream main`, then `node tools/readmeStats.mjs 2.1.340 --write`. When upstream has no catalogue for that version yet, it compares the newest one both sides have.
+|                          |                                                                           |
+| ------------------------ | ------------------------------------------------------------------------- |
+| **No security paranoia** | Repeated cautions and security warnings are removed as far as they can go |
+| **No nagging**           | Completion reminders and offers to use unrelated features are gone        |
+| **Shorter instructions** | Agent, Skill, shell and scheduling prompts are trimmed                    |
+| **Nothing breaks**       | Tool arguments and result formats stay documented                         |
+
+**[Install it →](https://github.com/skrabe/lobotomized-claude-code#install)**
 
 ## Prompt editing
 
-| Path                               | Contents                                                                        |
-| ---------------------------------- | ------------------------------------------------------------------------------- |
-| `~/.tweakcc/config.json`           | Patch switches, UI preferences and model settings                               |
-| `~/.tweakcc/system-prompts/*.md`   | System prompts, tool descriptions, bundled references and other named fragments |
-| `~/.tweakcc/system-reminders/*.md` | Dynamic reminders and MCP instruction overrides                                 |
-
-Use the prompt screens in the UI, or edit the files directly. Keep their metadata and variable bindings intact, then check and apply:
+| Path                                       | Contents                               |
+| ------------------------------------------ | -------------------------------------- |
+| `~/.tweakcc/config.json`                   | Patch switches and UI settings         |
+| `~/.tweakcc/system-prompts/*.md`           | Prompt and tool-description overrides  |
+| `~/.tweakcc/system-prompts/baselines.json` | The stock text each override replaces  |
+| `~/.tweakcc/system-reminders/*.md`         | Reminder and MCP instruction overrides |
 
 ```sh
 pnpm dlx tweakcc-fixed@latest --validate-system-prompts
 pnpm dlx tweakcc-fixed@latest --apply
 ```
 
-[lobotomized-claude-code](https://github.com/skrabe/lobotomized-claude-code) supplies ready-made overrides for Opus 5.5 and Fable 5.1. Its [clean Opus fixture](https://github.com/skrabe/lobotomized-claude-code/blob/main/docs/measurements.md) measured 22.6% fewer characters in system blocks and tool descriptions than stock. Token counts and task quality weren't measured.
+Layer your own overrides on top of a shared set with `--overlay-dir <dir>` or `settings.overlayDirs`.
 
 ## Build from source
-
-Use Node.js 24 and pnpm 11+ for development.
 
 ```sh
 git clone https://github.com/skrabe/tweakcc-fixed
@@ -84,10 +97,6 @@ pnpm install --frozen-lockfile
 pnpm build
 node dist/index.mjs --apply
 ```
-
-`--list-patches --json` lists registered patch IDs. `--apply --patches <id,...>` applies selected patches plus required cleanup. Prompt data comes from `data/prompts/` in a checkout; packaged releases fetch it from their own GitHub release tag.
-
-Code patches change Claude Code's JavaScript. Prompt overrides replace embedded text. For native installations, tweakcc extracts the JavaScript, patches it and repacks the binary with affected bytecode cleared. `--restore` uses the saved original.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development and test commands.
 
