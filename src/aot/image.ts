@@ -655,6 +655,43 @@ export interface RebuiltAotImageChunks {
 
 const SINGLE_ZERO_BYTE = Buffer.alloc(1);
 
+export const layOutSections = (params: {
+  headerSize: number;
+  oldRanges: readonly AotSectionRange[];
+  sizes: readonly number[];
+  oldCodeOffset: number;
+  pageAlign: number;
+}): { ranges: AotSectionRange[]; codeOffset: number } => {
+  const { headerSize, oldRanges, sizes, oldCodeOffset, pageAlign } = params;
+  const lastResized = sizes.reduce(
+    (last, size, i) => (size === oldRanges[i].size ? last : i),
+    -1
+  );
+  const ranges: AotSectionRange[] = [];
+  let cursor = alignUp(headerSize, AOT_SECTION_ALIGNMENT);
+  for (let i = 0; i <= lastResized; i++) {
+    const alignment =
+      i === AOT_IMAGE_SECTION.MethodTable && sizes[i] > 0
+        ? pageAlign
+        : AOT_SECTION_ALIGNMENT;
+    cursor = alignUp(cursor, alignment);
+    ranges.push({ offset: cursor, size: sizes[i] });
+    cursor += sizes[i];
+  }
+  const oldStart =
+    lastResized + 1 < oldRanges.length
+      ? oldRanges[lastResized + 1].offset
+      : oldCodeOffset;
+  const shift =
+    lastResized === -1 || cursor <= oldStart
+      ? 0
+      : alignUp(cursor - oldStart, pageAlign);
+  for (let i = lastResized + 1; i < oldRanges.length; i++) {
+    ranges.push({ offset: oldRanges[i].offset + shift, size: sizes[i] });
+  }
+  return { ranges, codeOffset: oldCodeOffset + shift };
+};
+
 export const rebuildAotImageChunks = (
   view: AotImageView,
   mutations: AotImageMutations,
@@ -891,22 +928,16 @@ export const rebuildAotImageChunks = (
     else sectionSizes.push(view.header.sections[i].size);
   }
 
-  const newRanges: AotSectionRange[] = [];
-  let cursor = alignUp(h.headerSize, AOT_SECTION_ALIGNMENT);
-  for (let i = 0; i < h.numSections; i++) {
-    const alignment =
-      i === AOT_IMAGE_SECTION.MethodTable && sectionSizes[i] > 0
-        ? pageAlign
-        : AOT_SECTION_ALIGNMENT;
-    cursor = alignUp(cursor, alignment);
-    newRanges.push({ offset: cursor, size: sectionSizes[i] });
-    cursor += sectionSizes[i];
-  }
-
-  const newCodeOffset = alignUp(cursor, pageAlign);
+  const oldCodeOffset = Number(h.codeOffset);
+  const { ranges: newRanges, codeOffset: newCodeOffset } = layOutSections({
+    headerSize: h.headerSize,
+    oldRanges: h.sections,
+    sizes: sectionSizes,
+    oldCodeOffset,
+    pageAlign,
+  });
   const targetAddress = mutations.targetAddress ?? h.address;
 
-  const oldCodeOffset = Number(h.codeOffset);
   const codeTail = view.raw.subarray(oldCodeOffset);
   const newTotalSize = alignUp(newCodeOffset + codeTail.length, pageAlign);
   const executableSize = Number(h.executableSize);

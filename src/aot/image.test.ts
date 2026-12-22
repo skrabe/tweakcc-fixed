@@ -8,6 +8,7 @@ import {
   AOT_IMAGE_SECTION,
   AOT_STRING_FLAG,
   AotImageView,
+  layOutSections,
   rebuildAotImage,
 } from './image';
 import {
@@ -244,6 +245,49 @@ describe('WTF RapidHash', () => {
     expect(enc.is16Bit).toBe(true);
     expect(enc.length).toBe(1);
     expect(enc.bytes.length).toBe(2);
+  });
+});
+
+describe('layOutSections', () => {
+  const oldRanges = [
+    { offset: 592, size: 1000 },
+    { offset: 1600, size: 5000 },
+    { offset: 6608, size: 700 },
+    { offset: 7312, size: 300 },
+  ];
+  const layOut = (sizes: number[], pageAlign = 16384) =>
+    layOutSections({
+      headerSize: 584,
+      oldRanges,
+      sizes,
+      oldCodeOffset: 16384,
+      pageAlign,
+    });
+  const oldSizes = oldRanges.map(r => r.size);
+
+  it('changes nothing when no section changes size', () => {
+    expect(layOut(oldSizes)).toEqual({ ranges: oldRanges, codeOffset: 16384 });
+  });
+
+  it('moves everything after the last resized section as far as the code', () => {
+    for (const size of [5001, 5016, 9000, 40000]) {
+      for (const page of [4096, 16384, 65536]) {
+        const { ranges, codeOffset } = layOut([1000, size, 700, 300], page);
+        const shift = codeOffset - 16384;
+        expect(shift % page).toBe(0);
+        expect(ranges[2].offset - oldRanges[2].offset).toBe(shift);
+        expect(ranges[3].offset - oldRanges[3].offset).toBe(shift);
+        expect(ranges[2].offset).toBeGreaterThanOrEqual(
+          ranges[1].offset + size
+        );
+      }
+    }
+  });
+
+  it('leaves the rest in place when a section shrinks', () => {
+    const { ranges, codeOffset } = layOut([1000, 400, 700, 300]);
+    expect(codeOffset).toBe(16384);
+    expect(ranges.slice(2)).toEqual(oldRanges.slice(2));
   });
 });
 
