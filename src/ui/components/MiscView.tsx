@@ -433,33 +433,6 @@ export function MiscView({ onSubmit }: MiscViewProps) {
           ]
         : []),
       {
-        id: 'enableVoiceMode',
-        title: 'Enable voice mode (/voice command)',
-        description:
-          'Force-enable the /voice command by bypassing the tengu_amber_quartz feature gate.',
-        getValue: () => settings.misc?.enableVoiceMode ?? false,
-        toggle: () => {
-          updateSettings(settings => {
-            ensureMisc();
-            settings.misc!.enableVoiceMode = !settings.misc!.enableVoiceMode;
-          });
-        },
-      },
-      {
-        id: 'enableVoiceConciseOutput',
-        title: 'Enable concise output for voice mode',
-        description:
-          'Enable the concise-output prompt used for voice interactions. Only applies when voice mode is enabled.',
-        getValue: () => settings.misc?.enableVoiceConciseOutput ?? true,
-        toggle: () => {
-          updateSettings(settings => {
-            ensureMisc();
-            settings.misc!.enableVoiceConciseOutput =
-              !settings.misc!.enableVoiceConciseOutput;
-          });
-        },
-      },
-      {
         id: 'enableChannelsMode',
         title: 'Enable channels mode (MCP channel notifications)',
         description:
@@ -797,7 +770,7 @@ export function MiscView({ onSubmit }: MiscViewProps) {
         id: 'autoModeClassifierModel',
         title: 'Auto-mode classifier model',
         description:
-          'Pin auto-mode bash safety classifier to a fixed model. Default routes to your main-loop model (e.g. Opus 4.7), which gets denied as "temporarily unavailable" when that model is congested. Sonnet/Haiku have more headroom and the binary XML classifier task fits either.',
+          'Choose the model that checks commands in auto mode. Only affects checks that run on your computer (CLAUDE_CODE_AUTO_MODE_SERVER=0); by default the server does them.',
         getValue: () => settings.misc?.autoModeClassifierModel ?? 'default',
         getDisplayValue: () =>
           getAutoModeClassifierModelDisplay(

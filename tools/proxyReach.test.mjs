@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { applyProxyPromptRule } from '../src/aot/preloadRuntime';
 import { unseenRules } from './proxyReach.mjs';
 
-const rule = (id, anchor) => ({ id, chunks: [anchor, 'tail'], anchorIndex: 0 });
+const rule = (id, chunks) => ({
+  id,
+  chunks,
+  anchorIndex: 0,
+  outChunks: ['Shorter.'],
+  outSlotIndices: [],
+  trimBulletOnEmpty: false,
+});
+
+const unseen = (rules, requests) =>
+  unseenRules({ rules, applyRule: applyProxyPromptRule }, requests);
 
 describe('unseenRules', () => {
   const request = {
@@ -26,12 +37,12 @@ describe('unseenRules', () => {
 
   it('accepts text the proxy can reach', () => {
     expect(
-      unseenRules(
+      unseen(
         [
-          rule('system', 'Text in the system prompt.'),
-          rule('tool', 'Text in a tool description.'),
-          rule('param', 'Text in a parameter.'),
-          rule('context', 'Text in context.'),
+          rule('system', ['Text in the system ', '.']),
+          rule('tool', ['Text in a tool ', '.']),
+          rule('param', ['Text in a parameter.']),
+          rule('context', ['Text in context.']),
         ],
         [request]
       )
@@ -40,10 +51,19 @@ describe('unseenRules', () => {
 
   it('reports text that only appears where the proxy never looks', () => {
     expect(
-      unseenRules(
-        [rule('result', 'Text in a result.'), rule('none', 'Text nowhere.')],
+      unseen(
+        [
+          rule('result', ['Text in a result.']),
+          rule('none', ['Text nowhere.']),
+        ],
         [request]
       )
     ).toEqual(['result', 'none']);
+  });
+
+  it('reports a rule whose opening is there but whose end is not', () => {
+    expect(
+      unseen([rule('half', ['Text in the ', ' that ends here.'])], [request])
+    ).toEqual(['half']);
   });
 });

@@ -1,8 +1,14 @@
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
+import { splitTemplateByInterpolations } from '../src/aot/prompts';
 import {
   findEditsThatDidNotLand,
   readEmbeddedProxy,
 } from './lib/editsLand.mjs';
+
+const splitInTools = createRequire(import.meta.url)(
+  './lib/aotInventory.cjs'
+).splitTemplateByInterpolations;
 
 const STOCK = 'Always double-check every single thing that you do here.';
 const EDIT = 'Check the result once, against the goal of the task.';
@@ -96,6 +102,31 @@ describe('findEditsThatDidNotLand', () => {
     ).toEqual([]);
   });
 
+  it('catches backslashes that were doubled on the way', () => {
+    const stock = `Match files with '\\.(ts|js)$' and nothing else.`;
+    const body = stock.replace('nothing else', 'skip the rest');
+    expect(
+      run({ body, before: [stock], after: [body], pieces: [stock] }).problems
+    ).toEqual([]);
+    const doubled = body.replaceAll('\\', '\\\\');
+    expect(
+      run({
+        body: doubled,
+        before: [stock],
+        after: [doubled],
+        pieces: [stock],
+      }).problems.map(p => p.problem)
+    ).toContain('escape characters reached the program');
+  });
+
+  it('catches a backslash that got lost on the way', () => {
+    const body = `{"command": "grep -E '\\\\.(ts|js)$'"}`;
+    expect(problemOf({ body, after: [body] })).toBeUndefined();
+    expect(
+      problemOf({ body, after: [body.replaceAll('\\\\', '\\')] })
+    ).toContain('not in the program');
+  });
+
   it('skips edits that belong to another platform', () => {
     expect(
       run({ after: [STOCK], extra: { platforms: ['linux'] } }).checked
@@ -140,6 +171,24 @@ describe('findEditsThatDidNotLand', () => {
     it('reports an edit that needs a rule but has none', () => {
       expect(problemOf(templated)).toContain('not in the program');
     });
+  });
+});
+
+describe('splitTemplateByInterpolations', () => {
+  it('splits a template the same way as the patcher', () => {
+    for (const text of [
+      'plain',
+      'a ${B} c',
+      'a \\${B} \\`c\\`',
+      'C:\\\\${DIR}\\\\x',
+      '\\$ → $ and \\\\$ too',
+      '${A?`x \\`y\\` ${B}`:""} z',
+      'broken ${A',
+    ]) {
+      expect(splitInTools(text), text).toEqual(
+        splitTemplateByInterpolations(text)
+      );
+    }
   });
 });
 

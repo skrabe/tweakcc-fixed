@@ -26,8 +26,10 @@ import {
 import {
   generateAotPreloadSource,
   type AotPreloadRuntimeConfig,
+  applyProxyPromptRule,
 } from './preloadRuntime';
 import {
+  isReliableProxyRule,
   makeOverrideDecoder,
   applyAotSystemPromptsAndReminders,
   splitByMustachePlaceholders,
@@ -36,6 +38,7 @@ import {
   validateAotSystemPrompts,
 } from './prompts';
 import type { ParsedAotGraph } from './bunGraph';
+import { findMissingTrigger } from './requestTriggers';
 import type { StringsFile } from '../systemPromptSync';
 import {
   decodeDataWordStringConstant,
@@ -320,6 +323,11 @@ describe('DataTable DataWord & version indication', () => {
   });
 });
 
+const seededRandom = (seed: number) => () => {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  return seed / 2 ** 32;
+};
+
 describe('makeOverrideDecoder', () => {
   const decode = (override: string, original: string) =>
     makeOverrideDecoder(override, original)(override);
@@ -328,9 +336,53 @@ describe('makeOverrideDecoder', () => {
     expect(decode('Run \\`ls\\` in \\${HOME}.', 'Use \\`ls\\`.')).toBe(
       'Run `ls` in ${HOME}.'
     );
-    expect(decode('"\\\\n" joins \\`a\\`', '"\\\\n" and \\`a\\`')).toBe(
-      '"\\n" joins `a`'
+    expect(
+      decode('Then use "\\\\n" between \\`a\\`', 'Use "\\\\n" between \\`a\\`')
+    ).toBe('Then use "\\n" between `a`');
+  });
+
+  it('sends backslashes as written unless they were copied from source', () => {
+    const json = '{"command": "grep -E \'\\\\.(ts|js)$\'"}';
+    const source = json.replaceAll('\\', '\\\\');
+    expect(decode(`Hooks: ${json}`, `All hooks: ${source}`)).toBe(
+      `Hooks: ${json}`
     );
+    expect(decode(`Hooks: ${source}`, `All hooks: ${source}`)).toBe(
+      `Hooks: ${json}`
+    );
+    expect(decode('Share \\\\server\\x', 'No backslashes here.')).toBe(
+      'Share \\\\server\\x'
+    );
+  });
+
+  it('returns any original text unchanged, in plain or in source form', () => {
+    const random = seededRandom(5);
+    const atoms = [
+      '\\',
+      '\\\\',
+      '`',
+      '${A}',
+      '"',
+      '\n',
+      ' ',
+      '\\n',
+      'a.b',
+      '$',
+    ];
+    for (let round = 0; round < 3000; round++) {
+      const plain = Array.from(
+        { length: 1 + Math.floor(random() * 12) },
+        () => atoms[Math.floor(random() * atoms.length)]
+      ).join('');
+      const source = plain
+        .replaceAll('\\', '\\\\')
+        .replaceAll('`', '\\`')
+        .replaceAll('${', '\\${');
+      expect(decode(source, source)).toBe(plain);
+      if (!/\\(?:`|\$\{)/.test(plain)) {
+        expect(decode(plain, source)).toBe(plain);
+      }
+    }
   });
 
   it('leaves plain text and real backslashes alone', () => {
@@ -338,6 +390,132 @@ describe('makeOverrideDecoder', () => {
     expect(decode(plain, 'Match /\\\\s+PS1/ and \\`use\\`.')).toBe(plain);
     const mixed = 'Write `x` as \\`x\\` inside a template.';
     expect(decode(mixed, 'Write `x` as \\`x\\`.')).toBe(mixed);
+  });
+});
+
+describe('findMissingTrigger', () => {
+  const stock = 'You are a file search specialist for Claude Code. Search.';
+  const others = [
+    'You are a software architect and planning specialist for Claude Code.',
+    ' cc_is_subagent=true;',
+    '# Working as a subagent\nReport back.',
+  ];
+  const missing = (
+    strings: string[],
+    edits: Record<string, string> = {},
+    editedLine: string | null = null,
+    rewrittenOnTheWire: string[] = []
+  ) =>
+    findMissingTrigger({
+      id: 'subagent-models',
+      view: {
+        getStringConstantLookup: () => new Map(strings.map((t, i) => [t, i])),
+      } as unknown as AotImageView,
+      sentText: (_cid, text) => edits[text] ?? text,
+      editedLineOf: id => (id === 'agent-prompt-explore' ? editedLine : null),
+      rewrittenOnTheWire,
+    });
+
+  it('accepts a program that still sends every text the patch looks for', () => {
+    expect(missing([stock, ...others])).toBeNull();
+  });
+
+  it('names the text that is gone from the program', () => {
+    expect(missing([stock, ...others.slice(1)])).toContain(
+      'software architect'
+    );
+  });
+
+  it('follows a prompt edit, and reports one that removes the text', () => {
+    const edited = 'Find code fast and report where it is.';
+    const program = [stock, ...others];
+    expect(missing(program, { [stock]: edited })).toContain('file search');
+    expect(missing(program, { [stock]: edited }, edited)).toBeNull();
+    expect(missing(others, {}, edited, [`${edited} More.`])).toBeNull();
+  });
+});
+
+describe('isReliableProxyRule', () => {
+  const rule = (
+    chunks: string[],
+    outChunks: string[],
+    outSlotIndices: number[]
+  ) => ({
+    id: 'system-prompt-x',
+    chunks,
+    anchorIndex: chunks.reduce(
+      (best, c, i) => (c.length > chunks[best].length ? i : best),
+      0
+    ),
+    outChunks,
+    outSlotIndices,
+    trimBulletOnEmpty: false,
+  });
+  const render = (chunks: string[], values: string[]) =>
+    chunks.map((c, i) => c + (values[i] ?? '')).join('');
+
+  it('refuses to repeat a slot next to a fragment that a value can contain', () => {
+    const chunks = ['The failing line is at ', ':', '. Look there first.'];
+    expect(
+      isReliableProxyRule(rule(chunks, ['At ', ':', '. Look.'], [0, 1]))
+    ).toBe(true);
+    expect(
+      isReliableProxyRule(rule(chunks, ['At ', ':', '. Open ', '.'], [0, 1, 0]))
+    ).toBe(false);
+  });
+
+  it('leaves a prompt alone when a slot repeats its opening', () => {
+    const chunks = ['The task you were given is ', '. That is all of it.'];
+    const candidate = rule(chunks, ['Task: ', '.'], [0]);
+    const plain = render(chunks, ['fix it']);
+    const nested = render(chunks, [`to quote "${chunks[0]}"`]);
+    expect(applyProxyPromptRule(`${nested}\n${plain}`, candidate)).toBe(
+      `${nested}\nTask: fix it.`
+    );
+  });
+
+  it('rewrites a prompt exactly even when slots contain its short fragments', () => {
+    const random = seededRandom(11);
+    const pick = <T>(items: readonly T[]): T =>
+      items[Math.floor(random() * items.length)];
+    const texts = [
+      ...[':', ' ', '. ', ' (', ')', '\n', ' in ', '/', ', '],
+      ...[' and then continue with ', '\n\nWhen it is done, report '],
+    ];
+    const values = [
+      ...['', 'x', 'C:\\src\\main.ts:42', 'a: b (c). d/e, f', '\n\n', '$&'],
+    ];
+    let accepted = 0;
+    for (let round = 0; round < 20000; round++) {
+      const slotCount = 1 + Math.floor(random() * 4);
+      const chunks = [
+        'The task you were given is ',
+        ...Array.from({ length: slotCount - 1 }, () => pick(texts)),
+        pick(['. That is all of it.', '.', ' end']),
+      ];
+      const outSlotIndices =
+        random() < 0.5
+          ? Array.from({ length: slotCount }, (_, i) => i)
+          : Array.from({ length: Math.floor(random() * 4) }, () =>
+              Math.floor(random() * slotCount)
+            );
+      const outChunks = Array.from(
+        { length: outSlotIndices.length + 1 },
+        (_, i) => (random() < 0.6 ? (chunks[i] ?? '!') : pick(texts))
+      );
+      const candidate = rule(chunks, outChunks, outSlotIndices);
+      if (!isReliableProxyRule(candidate)) continue;
+      accepted++;
+      const slots = chunks.slice(1).map(() => pick(values) + pick(values));
+      const before = `Intro.\n${render(chunks, slots)}\nOutro.`;
+      const after = applyProxyPromptRule(before, candidate);
+      const wanted = render(
+        outChunks,
+        outSlotIndices.map(i => slots[i])
+      );
+      expect(after).toBe(`Intro.\n${wanted}\nOutro.`);
+    }
+    expect(accepted).toBeGreaterThan(1000);
   });
 });
 
@@ -352,7 +530,6 @@ describe('AOT preload runtime generation & safety invariants', () => {
       noGlobalCacheScope: true,
       stripEmptySystemReminders: true,
       emptyEnvironment: true,
-      claudemdContextOncePerConversation: true,
       suppressDeferredTools: true,
       suppressLineNumbers: true,
       outputStyleTurnReminder: true,
@@ -365,12 +542,12 @@ describe('AOT preload runtime generation & safety invariants', () => {
       },
       maxEffortDefault: false,
       disableAgentSummaries: true,
-      autoModeClassifierModel: null,
+      autoModeClassifierModel: 'claude-haiku-4-5',
       subagentModels: {
-        plan: 'claude-opus-5-5',
+        plan: 'claude-opus-4-8',
         explore: 'claude-haiku-4-5',
         generalPurpose: 'claude-sonnet-4-6',
-        exploreNeedles: ['Custom overridden explore persona'],
+        exploreNeedle: 'Custom overridden explore persona',
       },
       refusalFallback: {
         enabled: true,
@@ -385,29 +562,6 @@ describe('AOT preload runtime generation & safety invariants', () => {
         ownedProjectGuidance: ['Legacy project guidance'],
         injectBashGuidance: true,
       },
-      proxyReminderRules: [
-        {
-          id: 'opened-file-in-ide',
-          chunks: ['The user opened the file ', ' in the IDE.'],
-          slots: ['filename'],
-          state: 'suppressed',
-          replacement: '',
-        },
-        {
-          id: 'edited-text-file',
-          chunks: ['Note: ', ' changed on disk since you last read it.'],
-          slots: ['filename'],
-          state: 'override',
-          replacement: '{{filename}} changed externally.',
-        },
-        {
-          id: 'agent-listing',
-          chunks: [],
-          slots: [],
-          state: 'override',
-          replacement: '{{heading}}\n{{listing}}',
-        },
-      ],
       proxyPromptRules: [
         {
           id: 'system-prompt-fast-mode-environment-note',
@@ -817,7 +971,7 @@ const proxyResp = await fetch(proxyUrl + '/v1/messages', {
     system: [
       {
         type: 'text',
-        text: 'Core prompt Legacy project guidance\\n\\n\\nPreserved triple newline block.\\n\\n# Environment\\n - \\n - The most recent Claude models are the Claude 5 family. Model IDs — Opus 5.5. Default to the latest models.\\n - Fast mode for Claude Code switches the session to Claude Opus. Toggle with /fast.\\n\\nQuoted opening: Coordinator orchestrates engineering tasks cleanly. \\nUnrelated middle instruction.\\nCoordinator orchestrates engineering tasks cleanly. [WORKFLOW+SKILL] Long verbose examples mentioning extra text end here.',
+        text: 'Core prompt Legacy project guidance\\n\\n\\nPreserved triple newline block.\\n\\n# Environment\\n - \\n - The most recent Claude models are the Claude 5 family. Model IDs — Opus 5.5. Default to the latest models.\\n - Fast mode for Claude Code switches the session to Claude Opus. Toggle with /fast.\\n\\nQuoted opening: Coordinator orchestrates engineering tasks cleanly. \\nUnrelated middle instruction.\\nCoordinator orchestrates engineering tasks cleanly. [AMBIGUOUS] Long verbose examples mentioning extra text end here.\\nCoordinator orchestrates engineering tasks cleanly. [WORKFLOW+SKILL] Long verbose examples mentioning extra text end here.',
         cache_control: { type: 'ephemeral', scope: 'global' },
       },
     ],
@@ -897,6 +1051,7 @@ if (!received.system[0].text.includes('Core prompt \\n\\n\\nPreserved triple new
 if (
   !received.system[0].text.includes('Quoted opening: Coordinator orchestrates engineering tasks cleanly.') ||
   !received.system[0].text.includes('Unrelated middle instruction.') ||
+  !received.system[0].text.includes('cleanly. [AMBIGUOUS] Long verbose examples mentioning extra text end here.') ||
   !received.system[0].text.includes('Coordinator active. [WORKFLOW+SKILL] Ready.')
 ) {
   throw new Error('proxyPromptRules quoted-opening or partial trim failed: ' + received.system[0].text);
@@ -919,14 +1074,14 @@ if (
 ) {
   throw new Error('proxyPromptRules mutated const/enum literal values in input_schema: ' + JSON.stringify(received.tools[2].input_schema.properties));
 }
-if (received.messages[0].content.length !== 1 || received.messages[0].content[0].text !== '<system-reminder></system-reminder>') {
-  throw new Error('standalone user reminder prompt was not preserved or IDE reminder not suppressed: ' + JSON.stringify(received.messages[0].content));
+if (received.messages[0].content.length !== 2 || received.messages[0].content[1].text !== '<system-reminder></system-reminder>') {
+  throw new Error('user reminder prompts were not preserved: ' + JSON.stringify(received.messages[0].content));
 }
 if (received.messages[2].content[0].content !== 'const x = 1;\\nconst y = 2;') {
   throw new Error('Read line numbers not stripped: ' + JSON.stringify(received.messages[2].content[0]));
 }
-if (received.messages[2].content.length !== 5 || !received.messages[2].content[1].text.includes('bar.ts changed externally.')) {
-  throw new Error('empty reminder not stripped or edited-text-file rule failed: ' + JSON.stringify(received.messages[2].content));
+if (received.messages[2].content.length !== 5 || !received.messages[2].content[1].text.includes('Note: bar.ts changed on disk')) {
+  throw new Error('empty reminder not stripped or another reminder altered: ' + JSON.stringify(received.messages[2].content));
 }
 if (!received.messages[2].content[4].text.includes('Quoted by user: Fast mode for Claude Code switches the session to Claude Opus. Toggle with /fast. And Schedule resume in dynamic mode using <tick>')) {
   throw new Error('user message content was unexpectedly mutated by proxyPromptRules: ' + JSON.stringify(received.messages[2].content[4]));
@@ -938,11 +1093,11 @@ if (!received.messages[2].content[3].text.includes('Plain Style output style is 
   throw new Error('plain output style reminder was unexpectedly altered: ' + JSON.stringify(received.messages[2].content[3]));
 }
 const sysMsgText = received.messages[3].content[0].text;
-if (sysMsgText.includes('# Environment') || sysMsgText.includes('deferred tools') || sysMsgText.includes('launch multiple agents')) {
+if (sysMsgText.includes('# Environment') || sysMsgText.includes('deferred tools')) {
   throw new Error('role=system transforms failed: ' + sysMsgText);
 }
-if (!sysMsgText.includes('You are powered by Opus.')) {
-  throw new Error('role=system stripped model identity: ' + sysMsgText);
+if (!sysMsgText.includes('You are powered by Opus.') || !sysMsgText.includes('launch multiple agents')) {
+  throw new Error('role=system stripped unrelated text: ' + sysMsgText);
 }
 
 const compactResp = await fetch(proxyUrl + '/v1/messages', {
@@ -995,66 +1150,30 @@ if (agentSummaryResp.status !== 200 || !agentSummaryCt.includes('text/event-stre
   throw new Error('forked Opus agent summary SSE short-circuit failed: ' + agentSummaryResp.status + ' ' + agentSummaryCt + ' ' + agentSummaryText);
 }
 
-const exploreResp = await fetch(proxyUrl + '/v1/messages', {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({
-    model: 'claude-opus-5-5',
-    system: [{ type: 'text', text: 'Custom overridden explore persona for fast searches' }],
-    messages: [{ role: 'user', content: 'Find foo' }],
-  }),
-});
-const { received: exploreReceived } = await exploreResp.json();
-if (exploreReceived.model !== 'claude-haiku-4-5') {
-  throw new Error('explore subagent override failed: ' + exploreReceived.model);
-}
-
-const gpResp = await fetch(proxyUrl + '/v1/messages', {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({
-    model: 'claude-opus-5-5',
-    system: [{ type: 'text', text: 'You are a general-purpose agent for researching complex questions.' }],
-    messages: [{ role: 'user', content: 'Research bar' }],
-  }),
-});
-const { received: gpReceived } = await gpResp.json();
-if (gpReceived.model !== 'claude-sonnet-4-6') {
-  throw new Error('generalPurpose subagent override failed: ' + gpReceived.model);
-}
-
-const claudeMdHistory = {
-  model: 'claude-opus-5-5',
-  system: [{ type: 'text', text: 'Main prompt' }],
-  messages: [
-    {
-      role: 'user',
-      content: [
-        { type: 'text', text: '<system-reminder>\\nAs you answer the user\\'s questions, you can use the following context:\\n# Project Rules\\n</system-reminder>' },
-        { type: 'text', text: 'First turn' },
-      ],
-    },
-    { role: 'assistant', content: [{ type: 'text', text: 'OK' }] },
-    {
-      role: 'user',
-      content: [
-        { type: 'text', text: '<system-reminder>\\nAs you answer the user\\'s questions, you can use the following context:\\n# Project Rules\\n</system-reminder>' },
-        { type: 'text', text: 'Second turn' },
-      ],
-    },
-  ],
-};
-for (const turn of [1, 2]) {
-  const mdResp = await fetch(proxyUrl + '/v1/messages', {
+const header = 'x-anthropic-billing-header: cc_version=2.1.355.1; cc_entrypoint=cli;';
+const modelCases = [
+  ['Custom overridden explore persona for fast searches', 'claude-haiku-4-5'],
+  ['You are a file search specialist for Claude Code, and more.', 'claude-haiku-4-5'],
+  ['You are a software architect and planning specialist for Claude Code. Plan.', 'claude-opus-4-8'],
+  [header + ' cc_is_subagent=true;\\nMain prompt\\n\\n# Working as a subagent\\nReport back.', 'claude-sonnet-4-6'],
+  [header + ' cc_is_subagent=true;\\nYou are the custom tester persona.', 'claude-opus-5-5'],
+  [header + '\\nMain prompt that explains # Working as a subagent', 'claude-opus-5-5'],
+  [header + '\\nMain prompt. Classify the bugs, then ask the safety classifier.', 'claude-opus-5-5'],
+  ['You are a security monitor for autonomous AI coding agents.\\n\\n## Context', 'claude-haiku-4-5'],
+];
+for (const [system, expected] of modelCases) {
+  const resp = await fetch(proxyUrl + '/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(claudeMdHistory),
+    body: JSON.stringify({
+      model: 'claude-opus-5-5',
+      system: [{ type: 'text', text: system }],
+      messages: [{ role: 'user', content: 'Go' }],
+    }),
   });
-  const { received: mdRec } = await mdResp.json();
-  const hasFirst = mdRec.messages[0].content.some((b) => b.text && b.text.includes('# Project Rules'));
-  const hasDup = mdRec.messages[2].content.some((b) => b.text && b.text.includes('# Project Rules'));
-  if (!hasFirst || hasDup) {
-    throw new Error('claudemd per-request dedup failed on request ' + turn + ': ' + JSON.stringify({ hasFirst, hasDup }));
+  const { received: routed } = await resp.json();
+  if (routed.model !== expected) {
+    throw new Error('wrong model ' + routed.model + ' for: ' + system);
   }
 }
 
@@ -1238,7 +1357,7 @@ console.log('LIVE_PRELOAD_TEST_OK');
         }
       );
       expect(out).toContain('LIVE_PRELOAD_TEST_OK');
-      expect(upstreamRequests).toHaveLength(18);
+      expect(upstreamRequests).toHaveLength(22);
     } finally {
       mockUpstream.close();
       await fs.rm(tmpDir, { recursive: true, force: true });
@@ -2457,7 +2576,6 @@ describe('AOT preload GrowthBook object feature overrides', () => {
         noGlobalCacheScope: false,
         stripEmptySystemReminders: false,
         emptyEnvironment: false,
-        claudemdContextOncePerConversation: false,
         suppressDeferredTools: false,
         suppressLineNumbers: false,
         outputStyleTurnReminder: false,
@@ -2469,7 +2587,6 @@ describe('AOT preload GrowthBook object feature overrides', () => {
         subagentModels: null,
         refusalFallback: { enabled: false, routes: {} },
         fffInstructionHygiene: null,
-        proxyReminderRules: [],
       },
       webFetchUserAgent: null,
       processHooks: {

@@ -38,7 +38,7 @@ Needs Node.js 20+. Restart Claude Code after applying.
 | Feature                                                               | What it does                                                          | Default        |
 | --------------------------------------------------------------------- | --------------------------------------------------------------------- | -------------- |
 | **Prompt overrides**                                                  | Replace any system prompt or tool description with your own Markdown  | Stock          |
-| **Dynamic reminders**                                                 | Edit the messages Claude Code adds during a session                   | Stock          |
+| **Dynamic reminders**                                                 | Edit some of the messages Claude Code adds during a session           | Stock          |
 | **Rewind fixes**                                                      | Summarize from the selected rewind point, and label rewinds correctly | On             |
 | **[fff search](docs/fff-search.md)**                                  | Fuzzy filename discovery and fuzzy `@` completion                     | Off            |
 | **Compact at high effort**                                            | Write compaction summaries at high reasoning effort                   | Off            |
@@ -48,14 +48,14 @@ Needs Node.js 20+. Restart Claude Code after applying.
 | **Themes and spinners**                                               | Recolor the built-in themes, change thinking verbs and spinner        | Stock          |
 | **[Browser bridge](https://github.com/skrabe/claude-browser-bridge)** | Install it from the **Better Claude in Chrome** menu                  | Manual install |
 
-`--list-patches` shows all 63 patches.
+`--list-patches` shows all 61 patches.
 
 <details>
-<summary>25 patches don't work on Claude Code 2.1.340 and later yet</summary>
+<summary>26 patches don't work on Claude Code 2.1.340 and later yet</summary>
 
 <br>
 
-`toolsets` `input-pattern-highlighters` `input-box-border` `input-chevron-color` `input-cursor-color` `thinker-format` `thinker-symbol-mirror` `shimmer-style` `session-color` `hide-startup-banner` `hide-startup-clawd` `verbose-property` `token-count-rounding` `statusline-update-throttle` `suppress-rate-limit-options` `suppress-rate-limit-warning` `increase-file-read-limit` `context-limit` `mcp-batch-size` `keybinding-customization` `remember-skill` `auto-accept-plan-mode` `allow-sudo-bypass-permissions` `skip-skill-shell-validation` `everything-glob`
+`toolsets` `input-pattern-highlighters` `input-box-border` `input-chevron-color` `input-cursor-color` `thinker-format` `thinker-symbol-mirror` `shimmer-style` `session-color` `hide-startup-banner` `hide-startup-clawd` `hide-ctrl-g-to-edit` `verbose-property` `token-count-rounding` `statusline-update-throttle` `suppress-rate-limit-options` `suppress-rate-limit-warning` `increase-file-read-limit` `context-limit` `mcp-batch-size` `keybinding-customization` `remember-skill` `auto-accept-plan-mode` `allow-sudo-bypass-permissions` `skip-skill-shell-validation` `everything-glob`
 
 </details>
 

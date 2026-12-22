@@ -1,10 +1,13 @@
-export interface AotProxyReminderRule {
-  id: string;
-  chunks: string[];
-  slots: string[];
-  state: 'override' | 'suppressed';
-  replacement: string;
-}
+import {
+  AGENT_SUMMARY_TEXT,
+  CLASSIFIER_TEXT,
+  DEFERRED_TOOLS_TEXT,
+  EXPLORE_AGENT_TEXT,
+  GENERAL_AGENT_TEXT,
+  OUTPUT_STYLE_TEXT,
+  PLAN_AGENT_TEXT,
+  SUBAGENT_MARKER,
+} from './requestTriggers';
 
 export interface AotProxyPromptRule {
   id: string;
@@ -42,7 +45,6 @@ export interface AotPreloadRuntimeConfig {
     noGlobalCacheScope: boolean;
     stripEmptySystemReminders: boolean;
     emptyEnvironment: boolean;
-    claudemdContextOncePerConversation: boolean;
     suppressDeferredTools: boolean;
     suppressLineNumbers: boolean;
     outputStyleTurnReminder: boolean;
@@ -57,20 +59,19 @@ export interface AotPreloadRuntimeConfig {
     maxEffortDefault: boolean;
     disableAgentSummaries: boolean;
     autoModeClassifierModel: string | null;
+    classifierNeedle?: string | null;
     subagentModels: {
       plan: string | null;
       explore: string | null;
       generalPurpose: string | null;
-      planNeedles?: string[];
-      exploreNeedles?: string[];
-      generalPurposeNeedles?: string[];
+      planNeedle?: string | null;
+      exploreNeedle?: string | null;
     } | null;
     refusalFallback: {
       enabled: boolean;
       routes: Record<string, string[]>;
     };
     fffInstructionHygiene: AotFffInstructionHygieneConfig | null;
-    proxyReminderRules: AotProxyReminderRule[];
     proxyPromptRules?: AotProxyPromptRule[];
   };
   webFetchUserAgent: string | null;
@@ -87,7 +88,7 @@ export interface AotPreloadRuntimeConfig {
   };
 }
 
-const LINEAR_PROMPT_RULE_SOURCE = `const MAX_PROMPT_SLOT_LEN = 4096;
+const LINEAR_PROMPT_RULE_SOURCE = `const MAX_PROMPT_SLOT_LEN = 65536;
 
 const applyLinearPromptRule = (text, rule) => {
   if (typeof text !== 'string' || text.length === 0) return text;
@@ -107,6 +108,7 @@ const applyLinearPromptRule = (text, rule) => {
     const starts = new Array(chunks.length);
     starts[anchorIdx] = anchorPos;
     let ok = true;
+    let retryFrom = anchorPos + 1;
 
     for (let i = anchorIdx - 1; i >= 0; i--) {
       const c = chunks[i];
@@ -160,10 +162,11 @@ const applyLinearPromptRule = (text, rule) => {
       ) {
         ok = false;
       }
+      if (!ok) retryFrom = Math.max(retryFrom, spanEndCheck);
     }
 
     if (!ok) {
-      searchFrom = anchorPos + 1;
+      searchFrom = retryFrom;
       continue;
     }
 
@@ -827,46 +830,6 @@ const isStandaloneSystemReminderBlock = (text) => {
   );
 };
 
-const matchReminderTemplate = (inner, rule) => {
-  const chunks = rule.chunks || [];
-  const slots = rule.slots || [];
-  if (chunks.length === 0) return null;
-  const trimmed = inner.trim();
-  if (slots.length === 0) {
-    return trimmed === chunks[0].trim() ? {} : null;
-  }
-  const first = chunks[0];
-  if (first.length > 0 && !trimmed.startsWith(first)) return null;
-  let cursor = first.length;
-  const captured = {};
-  for (let i = 0; i < slots.length; i++) {
-    const nextChunk = chunks[i + 1] || '';
-    if (nextChunk.length === 0) {
-      if (i === slots.length - 1) {
-        captured[slots[i]] = trimmed.slice(cursor);
-        cursor = trimmed.length;
-      } else {
-        captured[slots[i]] = '';
-      }
-      continue;
-    }
-    const foundAt =
-      i === slots.length - 1
-        ? trimmed.lastIndexOf(nextChunk)
-        : trimmed.indexOf(nextChunk, cursor);
-    if (foundAt < cursor) return null;
-    captured[slots[i]] = trimmed.slice(cursor, foundAt);
-    cursor = foundAt + nextChunk.length;
-  }
-  if (cursor !== trimmed.length) return null;
-  return captured;
-};
-
-const renderReminderOverride = (template, captured) =>
-  template.replace(/\\{\\{([a-zA-Z0-9_]+)\\}\\}/g, (_, key) =>
-    Object.prototype.hasOwnProperty.call(captured, key) ? captured[key] : ''
-  );
-
 ${LINEAR_PROMPT_RULE_SOURCE}
 const applyProxyPromptRulesToText = (text) => {
   if (typeof text !== 'string' || text.length === 0) return text;
@@ -977,7 +940,7 @@ const loadCustomOutputStyleReminders = () => {
   return map;
 };
 
-const transformSystemReminderBlock = (text, seenClaudeMd, hasBashTool) => {
+const transformSystemReminderBlock = (text, hasBashTool) => {
   const trimmed = text.trim();
   let inner = trimmed.slice('<system-reminder>'.length, -'</system-reminder>'.length);
   const t = CFG.apiTransforms;
@@ -985,16 +948,8 @@ const transformSystemReminderBlock = (text, seenClaudeMd, hasBashTool) => {
   if (t.stripEmptySystemReminders && inner.trim().length === 0) {
     return null;
   }
-  if (t.suppressDeferredTools && inner.includes('The following deferred tools are now available')) {
+  if (t.suppressDeferredTools && inner.includes(${JSON.stringify(DEFERRED_TOOLS_TEXT)})) {
     return null;
-  }
-  if (
-    t.claudemdContextOncePerConversation &&
-    inner.includes('As you answer the user\\'s questions, you can use the following context:')
-  ) {
-    const sig = crypto.createHash('md5').update(inner).digest('hex');
-    if (seenClaudeMd.has(sig)) return null;
-    seenClaudeMd.add(sig);
   }
   if (t.outputStyleTurnReminder) {
     const osMatch = inner
@@ -1018,15 +973,6 @@ const transformSystemReminderBlock = (text, seenClaudeMd, hasBashTool) => {
     inner = inner.replace('search with grep and find', 'search following the Bash tool description');
     return '<system-reminder>' + inner + '</system-reminder>';
   }
-  for (const rule of t.proxyReminderRules || []) {
-    const matched = matchReminderTemplate(inner, rule);
-    if (matched !== null) {
-      if (rule.state === 'suppressed') return null;
-      const rendered = renderReminderOverride(rule.replacement, matched).trim();
-      if (rendered.length === 0) return null;
-      return '<system-reminder>\\n' + rendered + '\\n</system-reminder>';
-    }
-  }
   return text;
 };
 
@@ -1047,37 +993,7 @@ const transformRoleSystemText = (text) => {
     );
   }
 
-  for (const rule of t.proxyReminderRules || []) {
-    if (rule.id === 'agent-listing') {
-      if (rule.state === 'suppressed') {
-        out = out.replace(
-          /(?:^|\\n\\n)Available agent types for the Agent tool:[\\s\\S]*?(?=\\n\\n(?:# MCP Server Instructions|The following skills|# )|$)/g,
-          ''
-        );
-        out = out.replace(
-          /(?:^|\\n\\n)When you launch multiple agents for independent work[^\\n]*/g,
-          ''
-        );
-      } else if (!rule.replacement.includes('{{concurrency_note}}')) {
-        out = out.replace(
-          /(?:^|\\n\\n)When you launch multiple agents for independent work[^\\n]*/g,
-          ''
-        );
-      }
-    } else if (rule.id === 'mcp-instructions' && rule.state === 'suppressed') {
-      out = out.replace(
-        /(?:^|\\n\\n)# MCP Server Instructions[\\s\\S]*?(?=\\n\\n(?:The following skills|# (?!#))|$)/g,
-        ''
-      );
-    } else if (rule.id === 'skills-listing' && rule.state === 'suppressed') {
-      out = out.replace(
-        /(?:^|\\n\\n)The following skills are available for use with the Skill tool:[\\s\\S]*?(?=\\n\\n# |$)/g,
-        ''
-      );
-    }
-  }
-
-  if (t.outputStyleTurnReminder && out.includes(' output style is active.')) {
+  if (t.outputStyleTurnReminder && out.includes(${JSON.stringify(OUTPUT_STYLE_TEXT)})) {
     out = out.replace(/^([^\\n]+?) output style is active\\.\\s+([^\\n]+)$/gm, (full, styleName) => {
       const styles = loadCustomOutputStyleReminders();
       const custom = styles.get(styleName.trim().toLowerCase());
@@ -1214,8 +1130,6 @@ const transformApiRequestPayload = (body) => {
     }
   }
 
-  const seenClaudeMd = new Set();
-
   const readToolUseIds = new Set();
   if (t.suppressLineNumbers && Array.isArray(body.messages)) {
     for (const msg of body.messages) {
@@ -1302,7 +1216,7 @@ const transformApiRequestPayload = (body) => {
             item.type === 'text' &&
             isStandaloneSystemReminderBlock(item.text)
           ) {
-            const next = transformSystemReminderBlock(item.text, seenClaudeMd, hasBashTool);
+            const next = transformSystemReminderBlock(item.text, hasBashTool);
             if (next !== null) kept.push({ ...item, text: next });
           } else {
             kept.push(item);
@@ -1345,14 +1259,8 @@ const transformApiRequestPayload = (body) => {
   }
 
   const isForkedAgentProgressSummary =
-    lastUserText.includes('most recent action in 3-5 words using present tense (-ing)');
-  const isHaikuProgressSummary =
-    typeof body.model === 'string' &&
-    /haiku/i.test(body.model) &&
-    /progress summary|tool.?use summary/i.test(sysText) &&
-    body.stream !== true;
-
-  if (t.disableAgentSummaries && (isForkedAgentProgressSummary || isHaikuProgressSummary)) {
+    lastUserText.includes(${JSON.stringify(AGENT_SUMMARY_TEXT)});
+  if (t.disableAgentSummaries && isForkedAgentProgressSummary) {
     return {
       body,
       shortCircuit: {
@@ -1457,29 +1365,25 @@ const transformApiRequestPayload = (body) => {
     }
   }
 
-  if (t.autoModeClassifierModel && /classify|safety classifier|permission classifier/i.test(sysText)) {
+  const hasPrompt = (edited, stock) =>
+    (!!edited && sysText.includes(edited)) || sysText.includes(stock);
+
+  if (t.autoModeClassifierModel && hasPrompt(t.classifierNeedle, ${JSON.stringify(CLASSIFIER_TEXT)})) {
     body.model = t.autoModeClassifierModel;
   }
 
   if (t.subagentModels) {
-    const matchesAny = (needles, fallbackRe) =>
-      (Array.isArray(needles) && needles.some((n) => n && sysText.includes(n))) ||
-      fallbackRe.test(sysText);
-    if (
-      t.subagentModels.explore &&
-      matchesAny(t.subagentModels.exploreNeedles, /fast agent specialized for exploring codebases|file search specialist/i)
-    ) {
-      body.model = t.subagentModels.explore;
+    const models = t.subagentModels;
+    if (hasPrompt(models.exploreNeedle, ${JSON.stringify(EXPLORE_AGENT_TEXT)})) {
+      if (models.explore) body.model = models.explore;
+    } else if (hasPrompt(models.planNeedle, ${JSON.stringify(PLAN_AGENT_TEXT)})) {
+      if (models.plan) body.model = models.plan;
     } else if (
-      t.subagentModels.plan &&
-      matchesAny(t.subagentModels.planNeedles, /software architect agent for designing implementation plans/i)
+      models.generalPurpose &&
+      sysText.includes(${JSON.stringify(SUBAGENT_MARKER)}) &&
+      sysText.includes(${JSON.stringify(GENERAL_AGENT_TEXT)})
     ) {
-      body.model = t.subagentModels.plan;
-    } else if (
-      t.subagentModels.generalPurpose &&
-      matchesAny(t.subagentModels.generalPurposeNeedles, /general-purpose agent for researching complex questions/i)
-    ) {
-      body.model = t.subagentModels.generalPurpose;
+      body.model = models.generalPurpose;
     }
   }
 

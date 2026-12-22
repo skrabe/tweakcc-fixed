@@ -16,7 +16,6 @@ const MODEL_FACING_IDS = [
   'auto-mode-classifier-model',
   'dream-mode',
   'suppress-deferred-tools',
-  'claudemd-context-once-per-conversation',
   'compaction-high-effort',
   'unlock-responsive-mode',
   'attached-background-interactive',
@@ -52,8 +51,8 @@ describe('model-facing patch metadata', () => {
   it('the notice filter selects only applied model-facing results', () => {
     const results: PatchResult[] = [
       {
-        id: 'claudemd-context-once-per-conversation',
-        name: 'claudeMd context: once per conversation',
+        id: 'suppress-deferred-tools',
+        name: 'Suppress deferred tools list',
         group: PatchGroup.SYSTEM_REMINDERS,
         applied: true,
         modelFacing: true,
@@ -77,6 +76,6 @@ describe('model-facing patch metadata', () => {
     const surfaced = results
       .filter(r => r.applied && r.modelFacing)
       .map(r => r.id);
-    expect(surfaced).toEqual(['claudemd-context-once-per-conversation']);
+    expect(surfaced).toEqual(['suppress-deferred-tools']);
   });
 });

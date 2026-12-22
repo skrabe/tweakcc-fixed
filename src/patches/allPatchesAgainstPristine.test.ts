@@ -82,7 +82,6 @@ import { writeDreamMode } from './dreamMode';
 import { writeToolsets } from './toolsets';
 import { writeMcpBatchSize } from './mcpStartup';
 import { writeInputPatternHighlighters } from './inputPatternHighlighters';
-import { writeVoiceMode } from './voiceMode';
 import { writeChannelsMode } from './channelsMode';
 import { writeAttachedBackgroundInteractive } from './attachedBackgroundInteractive';
 import { writeProposeGoal } from './proposeGoal';
@@ -90,7 +89,6 @@ import { writeDisableAgentSummaries } from './disableAgentSummaries';
 import {
   writeSuppressDeferredTools,
   writeStripEmptySystemReminders,
-  writeClaudemdContextOncePerConversation,
 } from './systemReminders';
 import {
   findPristineCliJs,
@@ -399,13 +397,10 @@ const INVOCATIONS: Record<PatchId, (src: string) => string | null> = {
   'mcp-batch-size': c => writeMcpBatchSize(c, 5),
   'input-pattern-highlighters': c =>
     writeInputPatternHighlighters(c, TEST_HIGHLIGHTERS),
-  'voice-mode': c => writeVoiceMode(c, true),
   'channels-mode': c => writeChannelsMode(c),
   'attached-background-interactive': c => writeAttachedBackgroundInteractive(c),
   'enable-propose-goal': c => writeProposeGoal(c),
   'suppress-deferred-tools': c => writeSuppressDeferredTools(c),
-  'claudemd-context-once-per-conversation': c =>
-    writeClaudemdContextOncePerConversation(c),
 };
 
 const EXPECTED_NULL: Partial<Record<PatchId, string>> = {};

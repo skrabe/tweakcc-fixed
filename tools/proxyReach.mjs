@@ -4,11 +4,6 @@ import path from 'node:path';
 import { isMain } from './lib/isMain.mjs';
 import { readEmbeddedProxy } from './lib/editsLand.mjs';
 
-const textOf = content =>
-  typeof content === 'string'
-    ? content
-    : (content ?? []).map(block => block?.text ?? '').join('\n');
-
 const descriptionsIn = node => {
   if (!node || typeof node !== 'object') return [];
   const own =
@@ -18,26 +13,29 @@ const descriptionsIn = node => {
   return [...own, ...Object.values(node).flatMap(descriptionsIn)];
 };
 
-export const reachableText = request => {
+const partsOf = content =>
+  typeof content === 'string'
+    ? [content]
+    : (content ?? []).map(block => block?.text ?? '');
+
+export const reachableTexts = request => {
   const body = request.body ?? request;
   return [
-    textOf(body.system),
+    ...partsOf(body.system),
     ...(body.tools ?? []).flatMap(tool => [
       tool.description ?? '',
       ...descriptionsIn(tool.input_schema),
     ]),
     ...(body.messages ?? [])
       .filter(m => m.role === 'system')
-      .map(m => textOf(m.content)),
-  ].join('\n');
+      .flatMap(m => partsOf(m.content)),
+  ];
 };
 
-export const unseenRules = (rules, requests) => {
-  const seen = requests.map(reachableText);
+export const unseenRules = ({ rules, applyRule }, requests) => {
+  const texts = [...new Set(requests.flatMap(reachableTexts))];
   return rules
-    .filter(
-      rule => !seen.some(text => text.includes(rule.chunks[rule.anchorIndex]))
-    )
+    .filter(rule => !texts.some(text => applyRule(text, rule) !== text))
     .map(rule => rule.id);
 };
 
@@ -56,11 +54,12 @@ const main = () => {
     );
     process.exit(2);
   }
-  const { rules } = readEmbeddedProxy(fs.readFileSync(binary));
+  const proxy = readEmbeddedProxy(fs.readFileSync(binary));
+  const { rules } = proxy;
   const requests = dirs
     .flatMap(requestFiles)
     .map(f => JSON.parse(fs.readFileSync(f, 'utf8')));
-  const unseen = unseenRules(rules, requests);
+  const unseen = unseenRules(proxy, requests);
   console.log(
     `proxy edits seen in real requests: ${rules.length - unseen.length} of ${rules.length} (${requests.length} requests)`
   );

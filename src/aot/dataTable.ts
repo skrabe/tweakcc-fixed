@@ -1239,17 +1239,6 @@ export const hasStringConstantExact = (
   exact: string
 ): boolean => view.getStringConstantLookup().has(exact);
 
-export const hasStringConstantContaining = (
-  view: AotImageView,
-  needle: string
-): boolean => {
-  const minLen = needle.length;
-  for (const text of view.getStringConstantLookup().keys()) {
-    if (text.length >= minLen && text.includes(needle)) return true;
-  }
-  return false;
-};
-
 export const findSafeLiteralStringConstant = (
   view: AotImageView,
   exactOrPredicate: string | ((s: string) => boolean)

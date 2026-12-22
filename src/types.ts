@@ -134,8 +134,6 @@ export interface MiscConfig {
   fffLearnFromBashReads: boolean;
   useEverythingForGlob: boolean;
   enableContextLimitOverride: boolean;
-  enableVoiceMode: boolean;
-  enableVoiceConciseOutput: boolean;
   enableChannelsMode: boolean;
   attachedBackgroundInteractive: boolean;
   enableProposeGoal: boolean;
@@ -154,7 +152,6 @@ export interface MiscConfig {
   outputStyleTurnReminder: boolean;
   autoModeClassifierModel: AutoModeClassifierModel;
   suppressDeferredTools: boolean;
-  claudemdContextOncePerConversation: boolean;
   keybindingCustomization: boolean;
   tmuxGraphicsPassthrough: boolean;
   disableCtrlZSuspend: boolean;

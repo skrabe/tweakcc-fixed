@@ -80,21 +80,31 @@ export const readEmbeddedProxy = binary => {
   };
 };
 
-const ESCAPES = [/\\`/, /\\\$\{/, /\\\\/];
+const TEMPLATE_ESCAPES = [/\\`/, /\\\$\{/];
+
+const doublesBackslashes = (before, after) =>
+  [...after.matchAll(/\\{2,}/g)].some(({ index, 0: run }) => {
+    const sample = after.slice(Math.max(0, index - 4), index + run.length + 8);
+    return (
+      !before.includes(sample) &&
+      before.includes(sample.replaceAll('\\\\', '\\'))
+    );
+  });
 
 const leaksEscapes = (before, after) =>
-  ESCAPES.some(re => re.test(after) && !re.test(before));
+  TEMPLATE_ESCAPES.some(re => re.test(after) && !re.test(before)) ||
+  doublesBackslashes(before, after);
 
 const editForms = text => [
-  ...new Set([
-    text,
-    text.replace(/\\(`|\$\{)/g, '$1'),
-    text.replace(/\\(\\|`|\$\{)/g, '$1'),
-  ]),
+  ...new Set([text, text.replace(/\\(`|\$\{)/g, '$1')]),
 ];
 
 const originalForms = text => [
-  ...new Set([...editForms(text), unescapeJsTemplatePiece(text)]),
+  ...new Set([
+    ...editForms(text),
+    text.replace(/\\(\\|`|\$\{)/g, '$1'),
+    unescapeJsTemplatePiece(text),
+  ]),
 ];
 
 const slotLiterals = slot =>

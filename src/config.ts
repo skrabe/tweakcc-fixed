@@ -259,6 +259,10 @@ const normalizeConfig = (config: TweakccConfig): void => {
       'enableWorktreeMode',
       'allowCustomAgentModels',
       'enableModelCustomizations',
+      'tableFormat',
+      'enableVoiceMode',
+      'enableVoiceConciseOutput',
+      'claudemdContextOncePerConversation',
     ]) {
       delete miscRecord[key];
     }

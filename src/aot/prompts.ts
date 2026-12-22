@@ -47,7 +47,6 @@ import { AOT_IMAGE_SECTION, type AotImageView } from './image';
 import {
   applyProxyPromptRule,
   type AotProxyPromptRule,
-  type AotProxyReminderRule,
 } from './preloadRuntime';
 
 const MIN_TEMPLATE_CHUNK_LENGTH = 16;
@@ -68,7 +67,6 @@ export interface AotPromptApplyResult {
   appliedHashUpdates: Record<string, string>;
   appliedPromptTexts: Map<string, string>;
   identityOverrideApplied: boolean;
-  proxyReminderRules: AotProxyReminderRule[];
   proxyPromptRules: AotProxyPromptRule[];
   catalogCount: number;
   expectedOverrideCount: number;
@@ -88,22 +86,48 @@ const SAME_AS_ORIGINAL = 'same text as the original';
 
 const BARE_BACKTICK = /(?<!\\)`/;
 const ESCAPED_TEMPLATE_CHAR = /\\(?:`|\$\{)/;
-const LONE_BACKSLASH = /(?<!\\)(?:\\\\)*\\(?![\\`$])/;
+const DOUBLED_BACKSLASHES = /\\{2,}/g;
+
+const isWrittenAsSource = (override: string, original: string): boolean => {
+  const asSource = normalizeLineEndings(original);
+  const asText = normalizeLineEndings(unescapeJsTemplatePiece(original));
+  if (override === asText) return false;
+  let copiedFromSource = false;
+  for (const { index, 0: run } of override.matchAll(DOUBLED_BACKSLASHES)) {
+    const sample = override.slice(
+      Math.max(0, index - 4),
+      index + run.length + 8
+    );
+    if (asSource.includes(sample)) copiedFromSource = true;
+    else if (asText.includes(sample)) return false;
+  }
+  return copiedFromSource;
+};
+
+const withoutSlots = (text: string): string => {
+  let out = '';
+  let from = 0;
+  for (const { index, 0: match } of text.matchAll(/\\[\s\S]|\$\{/g)) {
+    if (index < from || match !== '${') continue;
+    const end = scanJsInterpolationEnd(text, index + 2);
+    if (end < 0) break;
+    out += text.slice(from, index);
+    from = end;
+  }
+  return out + text.slice(from);
+};
 
 export const makeOverrideDecoder = (
   override: string,
   original: string
 ): ((text: string) => string) => {
-  const outsideSlots = (
-    splitTemplateByInterpolations(override)?.chunks ?? [override]
-  ).join('');
-  const halvesBackslashes =
-    original.includes('\\\\') &&
-    outsideSlots.includes('\\\\') &&
-    !LONE_BACKSLASH.test(outsideSlots);
+  const halvesBackslashes = isWrittenAsSource(override, original);
   const dropsTemplateEscapes =
     ESCAPED_TEMPLATE_CHAR.test(override) &&
-    !(BARE_BACKTICK.test(override) && BARE_BACKTICK.test(original));
+    !(
+      BARE_BACKTICK.test(withoutSlots(override)) &&
+      BARE_BACKTICK.test(withoutSlots(original))
+    );
   if (!halvesBackslashes && !dropsTemplateEscapes) return text => text;
   return text =>
     text.replace(/\\(\\|`|\$\{)/g, (match, char: string) => {
@@ -1169,19 +1193,6 @@ const pickUniqueBucketHit = (
   return null;
 };
 
-const isSafeProxyReminderTemplate = (
-  chunks: string[],
-  slots: string[]
-): boolean => {
-  const totalLiteral = chunks.reduce((sum, c) => sum + c.trim().length, 0);
-  const longestLiteral = chunks.reduce(
-    (max, c) => Math.max(max, c.trim().length),
-    0
-  );
-  if (slots.length === 0) return totalLiteral >= 16;
-  return longestLiteral >= 16 || totalLiteral >= 24;
-};
-
 const PROXYABLE_PROMPT_ID =
   /^(?:system-prompt|agent-prompt|tool-description|tool-parameter)-/;
 
@@ -1193,6 +1204,8 @@ const canSplitWrongly = (chunk: string): boolean =>
 const survivesAmbiguousSlots = (rule: AotProxyPromptRule): boolean =>
   rule.chunks.every((chunk, i) => {
     if (i === rule.anchorIndex || !canSplitWrongly(chunk)) return true;
+    const uses = rule.outSlotIndices.filter(s => s === i - 1 || s === i);
+    if (new Set(uses).size !== uses.length) return false;
     const before = i === 0 ? null : rule.outSlotIndices.indexOf(i - 1);
     const after =
       i === rule.chunks.length - 1 ? null : rule.outSlotIndices.indexOf(i);
@@ -1219,6 +1232,9 @@ const rewritesItsOwnOriginal = (rule: AotProxyPromptRule): boolean => {
   );
   return applyProxyPromptRule(render(rule.chunks, slots), rule) === expected;
 };
+
+export const isReliableProxyRule = (rule: AotProxyPromptRule): boolean =>
+  survivesAmbiguousSlots(rule) && rewritesItsOwnOriginal(rule);
 
 const coalesceTemplateForWire = (
   rawChunks: readonly string[],
@@ -1360,7 +1376,6 @@ export const applyAotSystemPromptsAndReminders = async (params: {
   const results: PatchResult[] = [];
   const appliedHashUpdates: Record<string, string> = {};
   const appliedPromptTexts = new Map<string, string>();
-  const proxyReminderRules: AotProxyReminderRule[] = [];
   const proxyPromptRules: AotProxyPromptRule[] = [];
   const settledIds = new Set<string>();
   let identityOverrideApplied = false;
@@ -1525,7 +1540,6 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       appliedHashUpdates,
       appliedPromptTexts,
       identityOverrideApplied,
-      proxyReminderRules,
       proxyPromptRules,
       catalogCount: stringsFile?.prompts.length ?? 0,
       expectedOverrideCount: 0,
@@ -1555,7 +1569,6 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       appliedHashUpdates,
       appliedPromptTexts,
       identityOverrideApplied,
-      proxyReminderRules,
       proxyPromptRules,
       catalogCount: promptById.size,
       expectedOverrideCount: 0,
@@ -1591,7 +1604,10 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       }
     }
     for (const injection of REMINDER_REGISTRY) {
-      if (Array.isArray(injection.shadows)) {
+      if (
+        Array.isArray(injection.shadows) &&
+        preloadedReminderFiles?.has(`${injection.id}.md`)
+      ) {
         for (const id of injection.shadows) {
           if (typeof id === 'string' && id) shadowSet.add(id);
         }
@@ -1970,7 +1986,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       outSlotIndices,
       trimBulletOnEmpty: params.overrideTrimmed.length === 0,
     };
-    if (!survivesAmbiguousSlots(rule) || !rewritesItsOwnOriginal(rule)) {
+    if (!isReliableProxyRule(rule)) {
       return { applied: false, drifted: false };
     }
     proxyPromptRules.push(rule);
@@ -3000,41 +3016,14 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         }
       }
 
-      const canProxyMatch = isSafeProxyReminderTemplate(
-        prSplit.chunks,
-        prSplit.slots
-      );
-      const hasSystemSectionRule =
-        injection.id === 'agent-listing' ||
-        injection.id === 'mcp-instructions' ||
-        injection.id === 'skills-listing';
-
-      if (canProxyMatch || hasSystemSectionRule) {
-        proxyReminderRules.push({
-          id: injection.id,
-          chunks: canProxyMatch ? prSplit.chunks : [],
-          slots: canProxyMatch ? prSplit.slots : [],
-          state: isSuppressed ? 'suppressed' : 'override',
-          replacement: isSuppressed ? '' : normBody,
-        });
-        results.push({
-          id: `reminder:${injection.id}`,
-          name: `Reminder: ${injection.name} (${stateLabel})`,
-          group: PatchGroup.SYSTEM_REMINDERS,
-          applied: true,
-          details: 'applied via authenticated proxy',
-          description: injection.description,
-        });
-        continue;
-      }
-
       results.push({
         id: `reminder:${injection.id}`,
         name: `Reminder: ${injection.name} (${stateLabel})`,
         group: PatchGroup.SYSTEM_REMINDERS,
         applied: false,
         skipped: true,
-        details: 'producer string not uniquely matched in AOT',
+        details:
+          "this Claude Code build doesn't allow this reminder to be edited like this",
         description: injection.description,
       });
     }
@@ -3062,7 +3051,6 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     appliedHashUpdates,
     appliedPromptTexts,
     identityOverrideApplied,
-    proxyReminderRules,
     proxyPromptRules,
     catalogCount,
     expectedOverrideCount,

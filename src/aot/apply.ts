@@ -3,20 +3,17 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {
-  NATIVE_BINARY_BACKUP_FILE,
-  SYSTEM_PROMPTS_DIR,
-  updateConfigFile,
-} from '../config';
+import { NATIVE_BINARY_BACKUP_FILE, updateConfigFile } from '../config';
 import { DEFAULT_SETTINGS } from '../defaultSettings';
 import { TWEAKCC_VERSION } from '../packageMeta';
-import { readLayeredPromptFile, resolveOverlayDirs } from '../promptLayers';
+import { resolveOverlayDirs } from '../promptLayers';
 import { replaceAppliedHashes } from '../systemPromptHashIndex';
 import {
   FFF_BASH_GUIDANCE,
   FFF_OWNED_PROJECT_GUIDANCE,
   FFF_OWNED_TOOL_GUIDANCE_SUFFIXES,
 } from '../patches/fffInstructionSuffixes';
+import { findMissingTrigger } from './requestTriggers';
 import { fffViewerSetup } from '../patches/fffBashReads';
 import {
   PATCH_DEFINITIONS,
@@ -48,8 +45,6 @@ import {
   buildSummarizeFromHerePatch,
 } from './codePatches';
 import {
-  findSafeLiteralStringConstant,
-  hasStringConstantContaining,
   hasStringConstantExact,
   patchAotCompactionTranscriptAnchor,
   patchAotMaxEffortDefault,
@@ -307,29 +302,6 @@ const extractFirstLineNeedle = (body: string): string | null => {
   return null;
 };
 
-const readPromptFirstLineNeedle = async (
-  promptId: string,
-  overlayDirs: string[],
-  appliedPromptTexts: Map<string, string>
-): Promise<string | null> => {
-  const appliedText = appliedPromptTexts.get(promptId);
-  if (appliedText !== undefined) {
-    return extractFirstLineNeedle(appliedText);
-  }
-  try {
-    const found = await readLayeredPromptFile(
-      SYSTEM_PROMPTS_DIR,
-      `${promptId}.md`,
-      overlayDirs
-    );
-    if (!found) return null;
-    const body = found.content.replace(/^<!--[\s\S]*?-->\s*/, '');
-    return extractFirstLineNeedle(body);
-  } catch {
-    return null;
-  }
-};
-
 export const applyAotCustomization = async (
   config: TweakccConfig,
   ccInstInfo: ClaudeCodeInstallationInfo,
@@ -433,25 +405,10 @@ export const applyAotCustomization = async (
     }
   }
 
-  const voiceFlags: Record<string, GrowthBookFlagValue> = {};
-  if (hasStringConstantExact(view, 'tengu_amber_quartz')) {
-    voiceFlags.tengu_amber_quartz = true;
-  }
-  if (hasStringConstantExact(view, 'tengu_amber_quartz_disabled')) {
-    voiceFlags.tengu_amber_quartz_disabled = false;
-  }
-  if (
-    (misc?.enableVoiceConciseOutput ?? true) &&
-    hasStringConstantExact(view, 'tengu_sotto_voce')
-  ) {
-    voiceFlags.tengu_sotto_voce = true;
-  }
-
   const growthBookPatchSpecs: Array<{
     id: PatchId;
     enabled: boolean;
     flags: Record<string, GrowthBookFlagValue>;
-    emptyNoopLabel?: string;
   }> = [
     {
       id: 'unlock-responsive-mode',
@@ -462,19 +419,11 @@ export const applyAotCustomization = async (
       id: 'session-memory',
       enabled: !!misc?.enableSessionMemory,
       flags: sessionMemoryFlags,
-      emptyNoopLabel: 'session memory flags absent in this CC build — no-op',
     },
     {
       id: 'dream-mode',
       enabled: !!misc?.enableDreamMode,
       flags: { tengu_onyx_plover: { enabled: true, available: true } },
-    },
-    {
-      id: 'voice-mode',
-      enabled: !!misc?.enableVoiceMode,
-      flags: voiceFlags,
-      emptyNoopLabel:
-        'voice mode feature gates removed in this CC build — no-op',
     },
     {
       id: 'channels-mode',
@@ -496,8 +445,14 @@ export const applyAotCustomization = async (
   for (const spec of growthBookPatchSpecs) {
     if (!want(spec.id, spec.enabled)) continue;
     const keys = Object.keys(spec.flags);
-    if (keys.length === 0 && spec.emptyNoopLabel) {
-      recordPatch(spec.id, true, 'applied', spec.emptyNoopLabel);
+    const gone = keys.filter(key => !hasStringConstantExact(view, key));
+    if (keys.length === 0 || gone.length > 0) {
+      recordPatch(
+        spec.id,
+        true,
+        'failed',
+        `Claude Code no longer has the switch this patch turns on${gone.length > 0 ? `: ${gone.join(', ')}` : ''}`
+      );
       continue;
     }
     Object.assign(growthBookFlags, spec.flags);
@@ -598,21 +553,6 @@ export const applyAotCustomization = async (
     );
   }
 
-  if (want('hide-ctrl-g-to-edit', !!misc?.hideCtrlGToEdit)) {
-    const cid = findSafeLiteralStringConstant(view, 'ctrl-g to edit in ');
-    if (cid !== null) {
-      stringConstantReplacements.set(cid, '');
-      recordPatch('hide-ctrl-g-to-edit', true, 'applied', 'AOT StringConstant');
-    } else {
-      recordPatch(
-        'hide-ctrl-g-to-edit',
-        true,
-        'unsupported',
-        'prompt hint string not uniquely isolated in AOT'
-      );
-    }
-  }
-
   if (
     want(
       'suppress-native-installer-warning',
@@ -701,25 +641,6 @@ export const applyAotCustomization = async (
     'fix-rewind-summary-header',
     misc?.fixSummarizeFromHere !== false
   );
-  let fixRewindSummaryHeaderEnabled = false;
-  if (fixRewindSummaryHeaderWanted) {
-    if (
-      hasStringConstantContaining(
-        view,
-        'This session is being continued from a previous conversation that ran out of context'
-      )
-    ) {
-      fixRewindSummaryHeaderEnabled = true;
-    } else {
-      recordPatch(
-        'fix-rewind-summary-header',
-        true,
-        'failed',
-        'compaction header phrase not found in AOT image'
-      );
-    }
-  }
-
   const apiTransformRequested = {
     noGlobalCacheScope: want(
       'no-global-cache-scope',
@@ -728,10 +649,6 @@ export const applyAotCustomization = async (
     stripEmptySystemReminders: want('strip-empty-system-reminders', true),
     emptyEnvironment: want('empty-environment', true),
     fffInstructionHygiene: want('fff-instruction-hygiene', true),
-    claudemdContextOncePerConversation: want(
-      'claudemd-context-once-per-conversation',
-      misc?.claudemdContextOncePerConversation ?? false
-    ),
     suppressDeferredTools: want(
       'suppress-deferred-tools',
       !!misc?.suppressDeferredTools
@@ -745,7 +662,7 @@ export const applyAotCustomization = async (
       'compaction-high-effort',
       !!misc?.compactionHighEffort
     ),
-    fixRewindSummaryHeader: fixRewindSummaryHeaderEnabled,
+    fixRewindSummaryHeader: fixRewindSummaryHeaderWanted,
     maxEffortDefault: maxEffortRequested && !maxEffortAppliedInDataTable,
     disableAgentSummaries: want(
       'disable-agent-summaries',
@@ -773,7 +690,6 @@ export const applyAotCustomization = async (
 
   const needsProxy =
     Object.values(apiTransformRequested).some(v => v !== false && v !== null) ||
-    promptOutcome.proxyReminderRules.length > 0 ||
     promptOutcome.proxyPromptRules.length > 0;
 
   let proxyEnvKey: string | null = null;
@@ -822,9 +738,32 @@ export const applyAotCustomization = async (
   );
   allResults.push(...sortedPromptResults);
 
+  const editedLineOf = (promptId: string): string | null => {
+    const text = promptOutcome.appliedPromptTexts.get(promptId);
+    return text === undefined ? null : extractFirstLineNeedle(text);
+  };
+  const missingTriggerOf = (id: PatchId): string | null =>
+    findMissingTrigger({
+      id,
+      view,
+      sentText: (cid, stock) => stringConstantReplacements.get(cid) ?? stock,
+      editedLineOf,
+      rewrittenOnTheWire: promptOutcome.proxyPromptRules.flatMap(
+        rule => rule.outChunks
+      ),
+    });
+
   const recordProxyPatch = (id: PatchId, active: boolean, label: string) => {
     if (!active) return;
-    if (proxyActivated) {
+    const missing = missingTriggerOf(id);
+    if (missing !== null) {
+      recordPatch(
+        id,
+        true,
+        'failed',
+        `Claude Code no longer sends the text this patch looks for: "${missing.trim()}"`
+      );
+    } else if (proxyActivated) {
       recordPatch(
         id,
         true,
@@ -864,11 +803,6 @@ export const applyAotCustomization = async (
       : 'strip stale fff suffixes'
   );
   recordProxyPatch(
-    'claudemd-context-once-per-conversation',
-    apiTransformRequested.claudemdContextOncePerConversation,
-    'deduplicate claudeMd reminder'
-  );
-  recordProxyPatch(
     'suppress-deferred-tools',
     apiTransformRequested.suppressDeferredTools,
     'suppress deferred tools reminder'
@@ -901,7 +835,7 @@ export const applyAotCustomization = async (
   recordProxyPatch(
     'auto-mode-classifier-model',
     apiTransformRequested.autoModeClassifierModel !== null,
-    `classifier model ${apiTransformRequested.autoModeClassifierModel}`
+    `classifier model ${apiTransformRequested.autoModeClassifierModel}, for checks that run on this computer`
   );
   recordProxyPatch(
     'subagent-models',
@@ -1054,6 +988,8 @@ export const applyAotCustomization = async (
         return !!(
           config.settings.toolsets && config.settings.toolsets.length > 0
         );
+      case 'hide-ctrl-g-to-edit':
+        return !!misc?.hideCtrlGToEdit;
       case 'mcp-batch-size':
         return !!misc?.mcpServerBatchSize;
       case 'input-pattern-highlighters':
@@ -1138,37 +1074,18 @@ export const applyAotCustomization = async (
     );
   }
 
-  const [
-    convSummaryNeedle,
-    recentSummaryNeedle,
-    partialCompactNeedle,
-    convSummarizerNeedle,
-  ] =
-    apiTransformRequested.compactionHighEffort ||
-    apiTransformRequested.fixRewindSummaryHeader
-      ? await Promise.all([
-          readPromptFirstLineNeedle(
-            'agent-prompt-conversation-summarization',
-            overlayDirs,
-            promptOutcome.appliedPromptTexts
-          ),
-          readPromptFirstLineNeedle(
-            'agent-prompt-recent-message-summarization',
-            overlayDirs,
-            promptOutcome.appliedPromptTexts
-          ),
-          readPromptFirstLineNeedle(
-            'system-prompt-partial-compaction-instructions',
-            overlayDirs,
-            promptOutcome.appliedPromptTexts
-          ),
-          readPromptFirstLineNeedle(
-            'system-prompt-conversation-summarizer',
-            overlayDirs,
-            promptOutcome.appliedPromptTexts
-          ),
-        ])
-      : [null, null, null, null];
+  const convSummaryNeedle = editedLineOf(
+    'agent-prompt-conversation-summarization'
+  );
+  const recentSummaryNeedle = editedLineOf(
+    'agent-prompt-recent-message-summarization'
+  );
+  const partialCompactNeedle = editedLineOf(
+    'system-prompt-partial-compaction-instructions'
+  );
+  const convSummarizerNeedle = editedLineOf(
+    'system-prompt-conversation-summarizer'
+  );
 
   const compactionNeedles = apiTransformRequested.compactionHighEffort
     ? [
@@ -1186,35 +1103,11 @@ export const applyAotCustomization = async (
     fullCompactionNeedles: convSummaryNeedle ? [convSummaryNeedle] : [],
   };
 
-  let subagentNeedles: {
-    planNeedles?: string[];
-    exploreNeedles?: string[];
-    generalPurposeNeedles?: string[];
-  } = {};
-  if (apiTransformRequested.subagentModels) {
-    const [planN, exploreN, gpN] = await Promise.all([
-      readPromptFirstLineNeedle(
-        'agent-prompt-plan-mode-enhanced',
-        overlayDirs,
-        promptOutcome.appliedPromptTexts
-      ),
-      readPromptFirstLineNeedle(
-        'agent-prompt-explore',
-        overlayDirs,
-        promptOutcome.appliedPromptTexts
-      ),
-      readPromptFirstLineNeedle(
-        'agent-prompt-general-purpose',
-        overlayDirs,
-        promptOutcome.appliedPromptTexts
-      ),
-    ]);
-    subagentNeedles = {
-      ...(planN ? { planNeedles: [planN] } : {}),
-      ...(exploreN ? { exploreNeedles: [exploreN] } : {}),
-      ...(gpN ? { generalPurposeNeedles: [gpN] } : {}),
-    };
-  }
+  const exploreNeedle = editedLineOf('agent-prompt-explore');
+  const planNeedle = editedLineOf('agent-prompt-plan-mode-enhanced');
+  const classifierNeedle = editedLineOf(
+    'agent-prompt-security-monitor-for-autonomous-agent-actions'
+  );
 
   const preloadConfig: AotPreloadRuntimeConfig = {
     tweakccVersion: TWEAKCC_VERSION,
@@ -1227,8 +1120,6 @@ export const applyAotCustomization = async (
       stripEmptySystemReminders:
         apiTransformRequested.stripEmptySystemReminders,
       emptyEnvironment: apiTransformRequested.emptyEnvironment,
-      claudemdContextOncePerConversation:
-        apiTransformRequested.claudemdContextOncePerConversation,
       suppressDeferredTools: apiTransformRequested.suppressDeferredTools,
       suppressLineNumbers: apiTransformRequested.suppressLineNumbers,
       outputStyleTurnReminder: apiTransformRequested.outputStyleTurnReminder,
@@ -1238,13 +1129,15 @@ export const applyAotCustomization = async (
       maxEffortDefault: apiTransformRequested.maxEffortDefault,
       disableAgentSummaries: apiTransformRequested.disableAgentSummaries,
       autoModeClassifierModel: apiTransformRequested.autoModeClassifierModel,
+      classifierNeedle,
       subagentModels: apiTransformRequested.subagentModels
         ? {
             plan: apiTransformRequested.subagentModels.plan ?? null,
             explore: apiTransformRequested.subagentModels.explore ?? null,
             generalPurpose:
               apiTransformRequested.subagentModels.generalPurpose ?? null,
-            ...subagentNeedles,
+            exploreNeedle,
+            planNeedle,
           }
         : null,
       refusalFallback: {
@@ -1264,9 +1157,6 @@ export const applyAotCustomization = async (
             injectBashGuidance: swapRipgrepEnabled,
           }
         : null,
-      proxyReminderRules: proxyActivated
-        ? promptOutcome.proxyReminderRules
-        : [],
       proxyPromptRules: proxyActivated ? promptOutcome.proxyPromptRules : [],
     },
     webFetchUserAgent: webFetchUa,

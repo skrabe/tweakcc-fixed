@@ -131,14 +131,18 @@ const splitTemplateByInterpolations = text => {
   let cur = '';
   let i = 0;
   while (i < text.length) {
-    if (
-      text[i] === '\\' &&
-      i + 1 < text.length &&
-      (text[i + 1] === '$' || text[i + 1] === '`')
-    ) {
-      cur += text[i + 1];
-      i += 2;
-      continue;
+    if (text[i] === '\\' && i + 1 < text.length) {
+      const next = text[i + 1];
+      if (next === '\\') {
+        cur += '\\\\';
+        i += 2;
+        continue;
+      }
+      if (next === '`' || (next === '$' && text[i + 2] === '{')) {
+        cur += next;
+        i += 2;
+        continue;
+      }
     }
     if (text[i] === '$' && i + 1 < text.length && text[i + 1] === '{') {
       chunks.push(cur);

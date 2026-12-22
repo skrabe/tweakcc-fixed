@@ -102,7 +102,6 @@ import { writeRefusalFallbackModel } from './refusalFallbackModel';
 import { writeOutputStyleTurnReminder } from './outputStyleTurnReminder';
 import { writeAutoModeClassifierModel } from './autoModeClassifierModel';
 import { TRACE } from '../perfTrace';
-import { writeVoiceMode } from './voiceMode';
 import { writeChannelsMode } from './channelsMode';
 import { writeAttachedBackgroundInteractive } from './attachedBackgroundInteractive';
 import { writeProposeGoal } from './proposeGoal';
@@ -121,7 +120,6 @@ import {
 import {
   writeSuppressDeferredTools,
   writeStripEmptySystemReminders,
-  writeClaudemdContextOncePerConversation,
 } from './systemReminders';
 import { applySystemReminderOverrides } from './systemReminderOverrides';
 import {
@@ -531,7 +529,7 @@ export const PATCH_DEFINITIONS = [
     name: 'Auto-mode classifier model',
     group: PatchGroup.MISC_CONFIGURABLE,
     description:
-      'Pin auto-mode bash safety classifier to Sonnet 4.6 or Haiku 4.5 instead of the user main-loop model (avoids Opus 4.7 congestion denying tool calls)',
+      'Choose the model that checks commands in auto mode. Only affects checks that run on your computer (CLAUDE_CODE_AUTO_MODE_SERVER=0, which Claude Code drops on 16 February 2027); by default the server does them.',
     modelFacing: true,
   },
   // Features
@@ -596,13 +594,6 @@ export const PATCH_DEFINITIONS = [
     description: 'Custom input highlighters will be registered',
   },
   {
-    id: 'voice-mode',
-    name: 'Voice mode',
-    group: PatchGroup.FEATURES,
-    description:
-      'Enable /voice command for speech-to-text input (hold Space to record)',
-  },
-  {
     id: 'channels-mode',
     name: 'Channels mode',
     group: PatchGroup.FEATURES,
@@ -631,14 +622,6 @@ export const PATCH_DEFINITIONS = [
     group: PatchGroup.SYSTEM_REMINDERS,
     description:
       'Kill the "deferred tools are now available via ToolSearch" announcement. WARNING: MCP/Cron/EnterPlanMode/WebFetch/Monitor become invisible to the model unless explicitly named.',
-    modelFacing: true,
-  },
-  {
-    id: 'claudemd-context-once-per-conversation',
-    name: 'claudeMd context: once per conversation',
-    group: PatchGroup.SYSTEM_REMINDERS,
-    description:
-      'Inject the claudeMd / userEmail / currentDate <system-reminder> only on the first API call per conversation (re-fires after /clear). Default: ON. Toggle OFF for vanilla CC per-turn injection.',
     modelFacing: true,
   },
 ] as const;
@@ -1469,14 +1452,6 @@ export const applyCustomization = async (
         config.settings.inputPatternHighlighters.length > 0
       ),
     },
-    'voice-mode': {
-      fn: c =>
-        writeVoiceMode(
-          c,
-          config.settings.misc?.enableVoiceConciseOutput ?? true
-        ),
-      condition: !!config.settings.misc?.enableVoiceMode,
-    },
     'channels-mode': {
       fn: c => writeChannelsMode(c),
       condition: !!config.settings.misc?.enableChannelsMode,
@@ -1492,11 +1467,6 @@ export const applyCustomization = async (
     'suppress-deferred-tools': {
       fn: c => writeSuppressDeferredTools(c),
       condition: !!config.settings.misc?.suppressDeferredTools,
-    },
-    'claudemd-context-once-per-conversation': {
-      fn: c => writeClaudemdContextOncePerConversation(c),
-      condition:
-        config.settings.misc?.claudemdContextOncePerConversation ?? false,
     },
   };
 
