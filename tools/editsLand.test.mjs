@@ -197,21 +197,77 @@ describe('findEditsThatDidNotLand', () => {
     );
   });
 
-  it('checks reminders', () => {
+  describe('reminders', () => {
     const check = after =>
       findEditsThatDidNotLand({
         bodies: new Map(),
-        reminders: new Map([['r', 'Plan over.{{suffix}}']]),
+        reminders: new Map([
+          ['plan', 'Plan over.{{suffix}}'],
+          ['auto', 'Auto mode over.'],
+          ['skills', ''],
+        ]),
+        reminderOriginals: new Map([
+          ['plan', 'You have left the plan mode.{{suffix}}'],
+          ['auto', 'You have left the auto mode.'],
+          ['skills', 'Skills: {{list}}'],
+        ]),
+        removedSections: ['skills'],
         baselines: { prompts: [], unmodifiedClaims: [] },
-        pristine: { entries: [{ cid: 1, text: 'You left plan mode.' }] },
-        patched: { entries: [{ cid: 1, text: after }] },
+        pristine: {
+          entries: [
+            { cid: 1, text: 'You have left the plan mode.' },
+            { cid: 2, text: 'You have left the auto mode.' },
+          ],
+        },
+        patched: { entries: after.map((text, i) => ({ cid: i + 1, text })) },
       });
-    expect(check('Plan over.')).toEqual({
-      checked: 1,
+
+    it('accepts reminders that replaced their own original', () => {
+      expect(check(['Plan over.', 'Auto mode over.'])).toEqual({
+        checked: 3,
+        problems: [],
+        unexplained: [],
+      });
+    });
+
+    it('catches reminders that ended up in the wrong place or nowhere', () => {
+      expect(check(['Auto mode over.', 'Plan over.']).problems).toHaveLength(2);
+      expect(
+        check(['You have left the plan mode.', 'Auto mode over.']).problems
+      ).toHaveLength(1);
+    });
+  });
+
+  it('ties each bundled file to its own original', () => {
+    const files = { 'a.md': 'Original A.', 'b.md': 'Original B.' };
+    const assets = texts =>
+      Object.keys(files).map((name, i) => ({ name, text: texts[i] }));
+    const check = after =>
+      findEditsThatDidNotLand({
+        bodies: new Map([
+          ['a', 'New A.'],
+          ['b', 'New B.'],
+        ]),
+        baselines: {
+          prompts: Object.values(files).map((text, i) => ({
+            id: 'ab'[i],
+            asset: 'x',
+            pieces: [text],
+            identifiers: [],
+            identifierMap: {},
+          })),
+          unmodifiedClaims: [],
+        },
+        pristine: { entries: [], assets: assets(Object.values(files)) },
+        patched: { entries: [], assets: assets(after) },
+      });
+    expect(check(['New A.', 'New B.'])).toEqual({
+      checked: 2,
       problems: [],
       unexplained: [],
     });
-    expect(check('You left plan mode.').problems).toHaveLength(1);
+    expect(check(['New B.', 'New A.']).problems).toHaveLength(2);
+    expect(check(['New A.', 'Original B.']).problems).toHaveLength(1);
   });
 
   it('reports an original it cannot find instead of passing it', () => {
@@ -221,11 +277,11 @@ describe('findEditsThatDidNotLand', () => {
   });
 
   it('catches escape characters that leaked into the program', () => {
-    const body = 'Run \\`git status\\` first, then report what you found.';
-    expect(problemOf({ body, after: [body] })).toContain('something else');
-    expect(
-      problemOf({ body, after: [body.replaceAll('\\`', '`')] })
-    ).toBeUndefined();
+    const body = 'Run `git status` first, then report what you found.';
+    expect(problemOf({ body, after: [body] })).toBeUndefined();
+    expect(problemOf({ body, after: [body.replaceAll('`', '\\`')] })).toContain(
+      'something else'
+    );
   });
 
   it('catches a backslash that got lost on the way', () => {

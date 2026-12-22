@@ -690,7 +690,8 @@ export const applyAotCustomization = async (
 
   const needsProxy =
     Object.values(apiTransformRequested).some(v => v !== false && v !== null) ||
-    promptOutcome.proxyPromptRules.length > 0;
+    promptOutcome.proxyPromptRules.length > 0 ||
+    promptOutcome.removedSections.length > 0;
 
   let proxyEnvKey: string | null = null;
   let proxyActivated = false;
@@ -712,12 +713,7 @@ export const applyAotCustomization = async (
   }
 
   const adjustedPromptResults = promptOutcome.results.map(r => {
-    if (
-      !proxyActivated &&
-      r.applied &&
-      r.group === PatchGroup.SYSTEM_PROMPTS &&
-      r.details?.includes('(via proxy)')
-    ) {
+    if (!proxyActivated && r.applied && r.details?.includes('(via proxy)')) {
       delete promptOutcome.appliedHashUpdates[r.id];
       promptOutcome.appliedPromptTexts.delete(r.id);
       return {
@@ -1136,6 +1132,7 @@ export const applyAotCustomization = async (
           }
         : null,
       proxyPromptRules: proxyActivated ? promptOutcome.proxyPromptRules : [],
+      removedSections: proxyActivated ? promptOutcome.removedSections : [],
     },
     webFetchUserAgent: webFetchUa,
     processHooks: {

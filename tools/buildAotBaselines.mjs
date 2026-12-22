@@ -324,7 +324,12 @@ const main = () => {
     process.exit(1);
   }
 
-  const json = JSON.stringify(manifest);
+  const previous = fs.existsSync(outPath)
+    ? JSON.parse(fs.readFileSync(outPath, 'utf8'))
+    : {};
+  const json = JSON.stringify(
+    previous.plainText ? { ...manifest, plainText: true } : manifest
+  );
   const tmpOut = `${outPath}.tmp-${process.pid}`;
   fs.writeFileSync(tmpOut, json, 'utf8');
   fs.renameSync(tmpOut, outPath);

@@ -30,6 +30,12 @@ interface RequestTrigger {
   within?: number;
 }
 
+export const REMOVABLE_SECTIONS: Readonly<Record<string, string>> = {
+  'agent-listing': 'Available agent types for the Agent tool:',
+  'mcp-instructions': '# MCP Server Instructions',
+  'skills-listing': 'available for use with the Skill tool',
+};
+
 export const EXPLORE_PROMPT = 'agent-prompt-explore';
 export const PLAN_PROMPT = 'agent-prompt-plan-mode-enhanced';
 export const CLASSIFIER_PROMPT =
@@ -49,7 +55,7 @@ export const REWIND_LEAD_SOURCE = `const rewindLeadOf = (raw) => {
   if (!raw.includes('<summary>')) return null;
   const trimmed = raw.trim();
   const extraIdx = trimmed.search(/\\n\\s*(?:additional instructions|user instructions)\\s*:/i);
-  return (extraIdx >= 0 ? trimmed.slice(0, extraIdx) : trimmed).slice(0, 1200);
+  return (extraIdx >= 0 ? trimmed.slice(0, extraIdx) : trimmed).slice(0, 2400);
 };`;
 
 const rewindLeadOf = new Function(
@@ -94,7 +100,7 @@ const REQUEST_TRIGGERS: Partial<Record<PatchId, RequestTriggers>> = {
   },
   'fix-rewind-summary-header': {
     triggers: [{ text: CONTINUED_SESSION_TEXT }, ...COMPACTION_TRIGGERS],
-    visiblePart: rewindLeadOf,
+    visiblePart: prompt => rewindLeadOf(prompt)?.slice(0, 1200) ?? null,
   },
 };
 

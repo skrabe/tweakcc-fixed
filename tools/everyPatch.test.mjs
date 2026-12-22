@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkRequests,
   findBrokenPatches,
-  findMisrouted,
   readStatuses,
   readUnsupportedList,
 } from './everyPatch.mjs';
@@ -64,45 +64,62 @@ describe('findBrokenPatches', () => {
   });
 });
 
-describe('findMisrouted', () => {
-  const request = (kind, text) => ({
-    kind,
-    body: { model: 'main', tools: [{}], system: [{ text }] },
+describe('checkRequests', () => {
+  const request = (folder, text, extra = {}) => ({
+    folder,
+    body: {
+      model: 'main',
+      tools: [{}],
+      system: [{ text }],
+      messages: [],
+      ...extra,
+    },
   });
-  const check = marker =>
-    findMisrouted({
-      requests: [
-        request('explore', 'You search files.'),
-        request('all-tools', 'You write code.'),
-      ],
-      edits: [['You search files.', 'You write code. Search.']],
+  const LISTS =
+    'Available agent types for the Agent tool:\n\n# MCP Server Instructions\n\nThe following skills are available for use with the Skill tool:';
+  const requests = [
+    request('explore', 'You search files.'),
+    request('explore', 'You name a session.', { tools: [] }),
+    request('all-tools', 'You write code.', {
+      messages: [{ role: 'system', content: LISTS }],
+    }),
+  ];
+  const check = ({ marker = 'Search.', keepsLists = false, ...rest } = {}) =>
+    checkRequests({
+      requests,
+      edits: {
+        edits: [['You search files.', 'You write code. Search.']],
+        uneditedTextsWith: () => [],
+      },
       transform: body => ({
         ...body,
         model: body.system[0].text.includes(marker) ? 'small' : body.model,
+        messages: keepsLists ? body.messages : [],
       }),
       models: { explore: 'small' },
+      ...rest,
     });
 
   it('sends edited requests through the real routing', () => {
-    expect(check('Search.')).toEqual([]);
-    expect(check('You write code.')).toEqual([
-      { kind: 'all-tools', model: 'small', wanted: 'main' },
+    expect(check()).toEqual([]);
+    expect(check({ marker: 'You write code.' })).toEqual([
+      'a other request (all-tools) goes to small, not main',
     ]);
-    expect(check('nothing')).toEqual([
-      { kind: 'explore', model: 'main', wanted: 'small' },
+    expect(check({ marker: 'nothing' })).toEqual([
+      'a explore request (explore) goes to main, not small',
     ]);
   });
 
-  it('does not edit text that another edit wrote', () => {
-    const [found] = findMisrouted({
-      requests: [request('all-tools', 'First text. Second text.')],
-      edits: [
-        ['First text.', 'Second text.'],
-        ['Second text.', 'Third text.'],
-      ],
-      transform: body => ({ ...body, model: body.system[0].text }),
-      models: {},
-    });
-    expect(found.model).toBe('Second text. Third text.');
+  it('also checks requests without tools', () => {
+    expect(check({ marker: 'You name' })).toContain(
+      'a other request (explore) goes to small, not main'
+    );
+  });
+
+  it('reports lists that are still sent and kinds it never saw', () => {
+    expect(check({ keepsLists: true })).toHaveLength(3);
+    expect(
+      check({ models: { explore: 'small', classifier: 'small' } })
+    ).toEqual(['no captured request has: classifier']);
   });
 });

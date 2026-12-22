@@ -17,6 +17,7 @@ export interface AotProxyPromptRule {
   outChunks: string[];
   outSlotIndices: number[];
   trimBulletOnEmpty: boolean;
+  uncertainChunks?: number[];
 }
 
 export interface AotFffInstructionHygieneConfig {
@@ -74,6 +75,7 @@ export interface AotPreloadRuntimeConfig {
     };
     fffInstructionHygiene: AotFffInstructionHygieneConfig | null;
     proxyPromptRules?: AotProxyPromptRule[];
+    removedSections?: string[];
   };
   webFetchUserAgent: string | null;
   processHooks: {
@@ -162,6 +164,30 @@ const applyLinearPromptRule = (text, rule) => {
         out.indexOf(chunks[0], spanStartCheck + 1) < spanEndCheck
       ) {
         ok = false;
+      }
+      for (const i of ok ? rule.uncertainChunks || [] : []) {
+        let from = i - 1;
+        while (chunks[from].trim().length < 8) from--;
+        let to = i + 1;
+        while (chunks[to].trim().length < 8) to++;
+        const isOnlyReading = () => {
+          let left = starts[from] + chunks[from].length;
+          const first = [];
+          for (let k = from + 1; k < to; k++) {
+            first[k] = out.indexOf(chunks[k], left);
+            left = first[k] + chunks[k].length;
+          }
+          let right = starts[to];
+          for (let k = to - 1; k > from; k--) {
+            right = out.lastIndexOf(chunks[k], right - chunks[k].length);
+            if (right !== first[k]) return false;
+          }
+          return true;
+        };
+        if (!isOnlyReading()) {
+          ok = false;
+          break;
+        }
       }
       if (!ok) retryFrom = Math.max(retryFrom, spanEndCheck);
     }
@@ -844,6 +870,19 @@ const applyProxyPromptRulesToText = (text) => {
   return out;
 };
 
+const applyRulesToSentPrompt = (text, isCompaction) => {
+  if (typeof text !== 'string' || text.length === 0) return text;
+  if (isCompaction) return applyProxyPromptRulesToText(text);
+  let out = text;
+  for (const rule of CFG.apiTransforms.proxyPromptRules || []) {
+    const opening = rule.chunks[0].trimStart();
+    if (opening.trim().length >= 16 && out.trimStart().startsWith(opening)) {
+      out = applyLinearPromptRule(out, rule);
+    }
+  }
+  return out;
+};
+
 const SCHEMA_MAP_KEYS = ['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas'];
 const SCHEMA_OBJ_KEYS = ['additionalProperties', 'items', 'additionalItems', 'not', 'if', 'then', 'else'];
 const SCHEMA_ARR_KEYS = ['prefixItems', 'anyOf', 'oneOf', 'allOf'];
@@ -978,6 +1017,12 @@ const transformSystemReminderBlock = (text, hasBashTool) => {
   return text;
 };
 
+const SECTION_PATTERNS = {
+  'agent-listing': /(?:^|\\n\\n)(?:Available agent types for the Agent tool:[\\s\\S]*?|When you launch multiple agents for independent work[^\\n]*)(?=\\n\\n(?:When you launch multiple agents|# MCP Server Instructions|The following skills|# )|$)/g,
+  'mcp-instructions': /(?:^|\\n\\n)# MCP Server Instructions[\\s\\S]*?(?=\\n\\n(?:The following skills|# (?!#))|$)/g,
+  'skills-listing': /(?:^|\\n\\n)The following skills are available for use with the Skill tool:[\\s\\S]*?(?=\\n\\n# |$)/g,
+};
+
 const transformRoleSystemText = (text) => {
   if (typeof text !== 'string' || text.length === 0) return text;
   const t = CFG.apiTransforms;
@@ -993,6 +1038,11 @@ const transformRoleSystemText = (text) => {
       /(?:^|\\n\\n)The following deferred tools are now available[\\s\\S]*?(?=\\n\\n(?:Available agent types|# MCP Server Instructions|The following skills|# )|$)/g,
       ''
     );
+  }
+
+  for (const id of t.removedSections || []) {
+    const pattern = SECTION_PATTERNS[id];
+    if (pattern) out = out.replace(pattern, '');
   }
 
   if (t.outputStyleTurnReminder && out.includes(${JSON.stringify(OUTPUT_STYLE_TEXT)})) {
@@ -1146,7 +1196,19 @@ const transformApiRequestPayload = (body) => {
 
   if (Array.isArray(body.messages)) {
     const nextMessages = [];
+    const lastUser = body.messages.findLast((msg) => msg && msg.role === 'user');
+    const sendsPrompt = (text) => {
+      const lower = typeof text === 'string' ? text.toLowerCase() : '';
+      return BUILT_IN_COMPACTION_NEEDLES.some((needle) => lower.includes(needle));
+    };
     for (const msg of body.messages) {
+      if (msg && msg.role === 'user' && typeof msg.content === 'string') {
+        nextMessages.push({
+          ...msg,
+          content: applyRulesToSentPrompt(msg.content, msg === lastUser && sendsPrompt(msg.content)),
+        });
+        continue;
+      }
       if (!msg) {
         nextMessages.push(msg);
         continue;
@@ -1220,6 +1282,11 @@ const transformApiRequestPayload = (body) => {
           ) {
             const next = transformSystemReminderBlock(item.text, hasBashTool);
             if (next !== null) kept.push({ ...item, text: next });
+          } else if (item && item.type === 'text') {
+            kept.push({
+              ...item,
+              text: applyRulesToSentPrompt(item.text, msg === lastUser && sendsPrompt(item.text)),
+            });
           } else {
             kept.push(item);
           }

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -57,14 +58,19 @@ export const isSetByConfig = (text, config) =>
   config.includes(JSON.stringify(text)) ||
   config.includes(JSON.stringify(text.replace(/ed$/, 'ing')));
 
-export const readReminders = dir =>
+export const readReminders = dirs =>
   new Map(
-    (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
-      .filter(file => file.endsWith('.md'))
-      .map(file => [
-        `system-reminders/${file.slice(0, -3)}`,
-        stripFrontmatter(fs.readFileSync(path.join(dir, file), 'utf8')),
-      ])
+    dirs
+      .filter(dir => fs.existsSync(dir))
+      .flatMap(dir =>
+        fs
+          .readdirSync(dir)
+          .filter(file => file.endsWith('.md'))
+          .map(file => [
+            file.slice(0, -3),
+            stripFrontmatter(fs.readFileSync(path.join(dir, file), 'utf8')),
+          ])
+      )
   );
 
 const readJsonAt = (binary, open) => {
@@ -95,8 +101,9 @@ export const createRequestTransformer = (source, config) => {
     'fs',
     'path',
     'os',
+    'crypto',
     `${source.slice(from, to)}\nreturn transformApiRequestPayload;`
-  )(config, fs, path, os);
+  )(config, fs, path, os, crypto);
   return request => transform(structuredClone(request)).body;
 };
 
@@ -121,6 +128,14 @@ export const readEmbeddedTransformer = binary => {
   };
 };
 
+export const readRemovedSections = binary => {
+  const at = binary.indexOf(CONFIG_MARKER);
+  return at === -1
+    ? []
+    : (readJsonAt(binary, at + CONFIG_MARKER.length)?.apiTransforms
+        ?.removedSections ?? []);
+};
+
 export const readEmbeddedProxy = binary => {
   const at = binary.indexOf(CONFIG_MARKER);
   if (at === -1) return { rules: [], applyRule: null };
@@ -143,7 +158,6 @@ const half = run => '\\'.repeat(run >> 1);
 export const parseEdit = text => {
   const chunks = [''];
   const slots = [];
-  let bareBackticks = 0;
   const add = part => {
     chunks[chunks.length - 1] += part;
   };
@@ -164,27 +178,23 @@ export const parseEdit = text => {
       }
       continue;
     }
-    if (run === 0 && text[at] === '`') bareBackticks++;
     add(text.slice(i, at + 1));
     i = at + 1;
   }
-  return {
-    chunks:
-      bareBackticks > 0 ? chunks : chunks.map(c => c.replaceAll('\\`', '`')),
-    slots,
-  };
+  return { chunks, slots };
 };
 
+const originalOf = prompt =>
+  reconstructContentFromPieces(
+    prompt.pieces,
+    prompt.identifiers,
+    prompt.identifierMap
+  )
+    .replace(/\r\n/g, '\n')
+    .trim();
+
 const parseStock = (prompt, isKnown) => {
-  const split = splitTemplateByInterpolations(
-    reconstructContentFromPieces(
-      prompt.pieces,
-      prompt.identifiers,
-      prompt.identifierMap
-    )
-      .replace(/\r\n/g, '\n')
-      .trim()
-  );
+  const split = splitTemplateByInterpolations(originalOf(prompt));
   return {
     chunks: split.chunks.map(chunk =>
       isKnown(chunk) ? chunk : unescapeJsTemplatePiece(chunk)
@@ -266,6 +276,8 @@ const slotSkeleton = slot => parseSlot(slot).skeleton;
 export const findEditsThatDidNotLand = ({
   bodies,
   reminders = new Map(),
+  reminderOriginals = new Map(),
+  removedSections = [],
   baselines,
   pristine,
   patched,
@@ -287,12 +299,10 @@ export const findEditsThatDidNotLand = ({
   const pristineAssets = new Map(
     (pristine.assets ?? []).map(a => [a.name, a.text])
   );
-  const changedAssets = (patched.assets ?? [])
-    .filter(({ name, text }) => {
-      const before = pristineAssets.get(name);
-      return before !== undefined && before !== text;
-    })
-    .map(a => a.text.trim());
+  const patchedAssets = new Map(
+    (patched.assets ?? []).map(a => [a.name, a.text])
+  );
+  const explainedAssets = new Set();
   const changed = pristine.entries
     .map(({ cid, text }) => ({ cid, before: text, now: patchedByCid.get(cid) }))
     .filter(({ before, now }) => now !== before);
@@ -359,6 +369,47 @@ export const findEditsThatDidNotLand = ({
 
   const explained = new Set();
 
+  const inspectReminder = (id, body) => {
+    const splitAtPlaceholders = text => ({
+      chunks: text.split(/\{\{\w+\}\}/),
+      slots: text.match(/\{\{\w+\}\}/g) ?? [],
+    });
+    if (body === '' && removedSections.includes(id)) return null;
+    const original = reminderOriginals.get(id);
+    if (original === undefined) return 'no original on record';
+    const stock = splitAtPlaceholders(original.trim());
+    if (body === '' && stock.chunks.length > 1) return 'it cannot be removed';
+    const edit = splitAtPlaceholders(body);
+    if (stock.slots.join() !== edit.slots.join()) {
+      return 'its placeholders do not match the original';
+    }
+    return inspectPairs(
+      stock.chunks.map((text, i) => ({
+        parts: [{ text }],
+        wanted: edit.chunks[i],
+        first: i === 0,
+        last: i === stock.chunks.length - 1,
+      }))
+    );
+  };
+
+  const inspectAsset = (prompt, stock, edit) => {
+    const original = originalOf(prompt);
+    const originals = [original, unescapeJsTemplatePiece(original)];
+    const wanted = render(edit, slot => `\${${slot}}`);
+    const names = [...pristineAssets]
+      .filter(([, text]) => originals.includes(text.trim()))
+      .map(([name]) => name);
+    if (names.length === 0) return inspectConstants(stock, edit);
+    const written = names.filter(
+      name => patchedAssets.get(name)?.trim() === wanted
+    );
+    for (const name of written) explainedAssets.add(name);
+    return written.length > 0
+      ? null
+      : `its file has something else: ${clip(names[0])}`;
+  };
+
   const inspectConstants = (stock, edit) => {
     const groups = alignChunks(stock, edit);
     if (!groups) return 'its slots do not match the original';
@@ -380,6 +431,10 @@ export const findEditsThatDidNotLand = ({
         pairs.push({ parts: [{ text: before[i] }], wanted });
       }
     }
+    return inspectPairs(pairs);
+  };
+
+  const inspectPairs = pairs => {
     const isWanted = (actual, { wanted, first, last }) =>
       (first ? actual.trimStart() : actual)[last ? 'trimEnd' : 'toString']() ===
       (first ? wanted.trimStart() : wanted)[last ? 'trimEnd' : 'toString']();
@@ -474,11 +529,8 @@ export const findEditsThatDidNotLand = ({
       const stock = parseStock(prompt, text => cidsByText.has(text.trim()));
       if (ruleById.has(id)) {
         problem = inspectRule(ruleById.get(id), stock, edit);
-      } else if (
-        prompt.asset &&
-        changedAssets.includes(render(edit, slot => `\${${slot}}`))
-      ) {
-        problem = null;
+      } else if (prompt.asset) {
+        problem = inspectAsset(prompt, stock, edit);
       } else {
         problem = inspectConstants(stock, edit);
       }
@@ -487,22 +539,16 @@ export const findEditsThatDidNotLand = ({
   }
   for (const [id, body] of reminders) {
     checked++;
-    const missing = body
-      .split(/\{\{\w+\}\}/)
-      .map(part => part.trim())
-      .find(part => {
-        const written = changed.filter(c => c.now?.trim() === part);
-        for (const { cid } of written) explained.add(cid);
-        return (
-          hasWords(part) &&
-          written.length === 0 &&
-          (placesOf(part).places.length === 0 || !isKept(part))
-        );
-      });
-    if (missing !== undefined) {
-      problems.push({ id, problem: `not in the program: ${clip(missing)}` });
-    }
+    const problem = inspectReminder(id, body);
+    if (problem) problems.push({ id: `system-reminders/${id}`, problem });
   }
-  const unexplained = changed.filter(({ cid }) => !explained.has(cid));
+  const unexplained = [
+    ...changed.filter(({ cid }) => !explained.has(cid)),
+    ...[...pristineAssets]
+      .map(([name, before]) => ({ name, before, now: patchedAssets.get(name) }))
+      .filter(
+        ({ name, before, now }) => before !== now && !explainedAssets.has(name)
+      ),
+  ];
   return { checked, problems, unexplained };
 };

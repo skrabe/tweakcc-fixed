@@ -3698,3 +3698,6 @@ export const applySystemReminderOverrides = async (
 
   return { content: working, results };
 };
+
+export const listReminderOriginals = (): Array<{ id: string; body: string }> =>
+  REMINDER_REGISTRY.map(({ id, defaultBody }) => ({ id, body: defaultBody }));

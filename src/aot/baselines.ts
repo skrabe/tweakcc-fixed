@@ -22,6 +22,7 @@ export interface AotBaselinesFile {
   ccVersion: string;
   prompts: StringsPrompt[];
   unmodifiedClaims?: AotUnmodifiedClaim[];
+  plainText?: boolean;
 }
 
 export interface LoadedAotBaselines {
@@ -30,6 +31,7 @@ export interface LoadedAotBaselines {
   stringsFile: StringsFile;
   unmodifiedClaims: AotUnmodifiedClaim[];
   sourcePaths: string[];
+  plainTextDirs: ReadonlySet<string>;
 }
 
 const isValidPromptEntry = (value: unknown): value is StringsPrompt => {
@@ -139,6 +141,7 @@ const parseBaselinesFile = (
     ccVersion: rec.ccVersion.trim(),
     prompts,
     unmodifiedClaims,
+    ...(rec.plainText === true ? { plainText: true } : {}),
   };
 };
 
@@ -239,6 +242,11 @@ export const loadLayeredAotBaselines = async (
     },
     unmodifiedClaims,
     sourcePaths,
+    plainTextDirs: new Set(
+      parsedFiles
+        .filter(({ data }) => data.plainText)
+        .map(({ filePath }) => path.dirname(filePath))
+    ),
   };
 };
 

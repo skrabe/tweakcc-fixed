@@ -49,7 +49,26 @@ import {
   readEdits,
   readEmbeddedProxy,
   readReminders,
+  readRemovedSections,
 } from './lib/editsLand.mjs';
+
+import { findMovedApart, readLayout } from './lib/layout.mjs';
+
+const readReminderOriginals = () =>
+  new Map(
+    JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `import { listReminderOriginals } from ${JSON.stringify(path.join(REPO, 'dist', 'lib', 'index.mjs'))};
+           console.log(JSON.stringify(listReminderOriginals()));`,
+        ],
+        { encoding: 'utf8' }
+      )
+    ).map(({ id, body }) => [id, body])
+  );
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -510,6 +529,7 @@ export const runAotSafetyHarness = (
     let parses = false;
     let overlayVerified = true;
     let landing = null;
+    let movedApart = [];
     const missingOverlayNeedles = [];
     try {
       const inv = inspectBinary(binCopy);
@@ -529,10 +549,21 @@ export const runAotSafetyHarness = (
         }
       }
       const { bodies, baselines } = readEdits([overrideSet, ...overlayDirs]);
+      if (isAotNativeBinarySync(pristine)) {
+        movedApart = findMovedApart(
+          readLayout(fs.readFileSync(pristine)),
+          readLayout(fs.readFileSync(binCopy))
+        );
+      }
       if (parses && baselines) {
         landing = findEditsThatDidNotLand({
           bodies,
-          reminders: readReminders(path.join(tc, 'system-reminders')),
+          reminders: readReminders([
+            path.join(tc, 'system-reminders'),
+            ...overlayDirs.map(dir => path.join(dir, 'system-reminders')),
+          ]),
+          reminderOriginals: readReminderOriginals(),
+          removedSections: readRemovedSections(fs.readFileSync(binCopy)),
           baselines,
           pristine: inspectBinary(pristine),
           patched: inv,
@@ -577,6 +608,7 @@ export const runAotSafetyHarness = (
         );
       }
     }
+    for (const problem of movedApart) console.log(`broken layout:     ${problem}`);
     console.log(`patched parses:    ${parses}`);
     const ok =
       applyOk &&
@@ -587,6 +619,7 @@ export const runAotSafetyHarness = (
       parses &&
       overlayVerified &&
       unexplained.length === 0 &&
+      movedApart.length === 0 &&
       (landing === null
         ? !fs.existsSync(path.join(overrideSet, 'baselines.json'))
         : landing.problems.length === 0);

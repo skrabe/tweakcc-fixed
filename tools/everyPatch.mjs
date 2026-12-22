@@ -4,14 +4,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
 import { readEmbeddedTransformer } from './lib/editsLand.mjs';
 import { isMain } from './lib/isMain.mjs';
-import { requestFiles } from './proxyReach.mjs';
-
-const { loadAotInventory } = createRequire(import.meta.url)(
-  './lib/aotInventory.cjs'
-);
+import {
+  asPatchedProgramSends,
+  editsBetween,
+  readRequests,
+  readTexts,
+} from './lib/requests.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'dist', 'index.mjs');
@@ -138,34 +138,53 @@ export const findBrokenPatches = ({ patches, statuses, unsupported }) => {
   return problems;
 };
 
-export const findMisrouted = ({ requests, edits, transform, models }) => {
-  const applyEdits = text =>
-    edits
-      .reduce((t, [before], i) => t.replaceAll(before, `\0${i}\0`), text)
-      .replace(/\0(\d+)\0/g, (_, i) => edits[i][1]);
-  return requests
-    .filter(({ body }) => (body.tools ?? []).length > 0)
-    .map(({ kind, body }) => {
-      const system = body.system.map(block => ({
-        ...block,
-        text: applyEdits(block.text),
-      }));
-      const { model } = transform({ ...body, system });
-      return { kind, model, wanted: models[kind] ?? body.model };
-    })
-    .filter(({ model, wanted }) => model !== wanted);
+const textOf = body => (body.system ?? []).map(b => b.text ?? '').join('\n');
+
+export const kindOf = (folder, body) => {
+  const system = textOf(body);
+  if (system.includes('You are a security monitor for autonomous AI')) {
+    return 'classifier';
+  }
+  if ((body.tools ?? []).length === 0) return 'other';
+  if (system.includes('cc_is_subagent=true')) return 'general';
+  return ['explore', 'plan'].includes(folder) ? folder : 'other';
 };
 
-const editsBetween = (original, patched) => {
-  const now = new Map(
-    loadAotInventory(patched).entries.map(e => [e.cid, e.text])
-  );
-  return loadAotInventory(original)
-    .entries.filter(
-      ({ cid, text }) => text.trim().length >= 16 && now.get(cid) !== text
-    )
-    .map(({ cid, text }) => [text, now.get(cid) ?? ''])
-    .sort(([a], [b]) => b.length - a.length);
+const REMOVED_HEADINGS = {
+  'agent-listing': 'Available agent types for the Agent tool:',
+  'mcp-instructions': '# MCP Server Instructions',
+  'skills-listing':
+    'The following skills are available for use with the Skill tool:',
+};
+
+export const checkRequests = ({ requests, edits, transform, models }) => {
+  const problems = [];
+  const seen = new Set();
+  for (const { folder, body } of requests) {
+    const kind = kindOf(folder, body);
+    seen.add(kind);
+    const sent = transform(asPatchedProgramSends(body, edits));
+    const wanted = models[kind] ?? body.model;
+    if (sent.model !== wanted) {
+      problems.push(
+        `a ${kind} request (${folder}) goes to ${sent.model}, not ${wanted}`
+      );
+    }
+    const context = messages =>
+      JSON.stringify(messages.filter(m => m.role === 'system'));
+    for (const [id, heading] of Object.entries(REMOVED_HEADINGS)) {
+      if (!context(body.messages).includes(heading)) continue;
+      seen.add(id);
+      if (context(sent.messages).includes(heading)) {
+        problems.push(`${id} is still in a request (${folder})`);
+      }
+    }
+  }
+  const expected = [...Object.keys(models), ...Object.keys(REMOVED_HEADINGS)];
+  for (const kind of new Set([...expected, 'other'])) {
+    if (!seen.has(kind)) problems.push(`no captured request has: ${kind}`);
+  }
+  return [...new Set(problems)];
 };
 
 const main = () => {
@@ -193,6 +212,14 @@ const main = () => {
       fs.symlinkSync(
         fs.realpathSync(promptSet),
         path.join(configDir, 'system-prompts')
+      );
+    }
+    const reminders = path.join(configDir, 'system-reminders');
+    fs.mkdirSync(reminders);
+    for (const id of Object.keys(REMOVED_HEADINGS)) {
+      fs.writeFileSync(
+        path.join(reminders, `${id}.md`),
+        `<!--\nname: ${id}\ndescription: ''\nccVersion: 2.1.340\n-->\n`
       );
     }
     const identityEdit = path.join(dir, 'identity');
@@ -248,33 +275,23 @@ const main = () => {
     const working = [...statuses.values()].filter(s => s.mark === '✓').length;
     console.log(`patches that apply: ${working} of ${patches.length}`);
     if (requestsDir) {
-      const { subagentModels } = everythingOn();
-      const requests = fs
-        .readdirSync(requestsDir)
-        .flatMap(kind =>
-          requestFiles(path.join(requestsDir, kind)).map(file => ({
-            kind,
-            body: JSON.parse(fs.readFileSync(file, 'utf8')),
-          }))
-        )
-        .map(({ kind, body }) => ({ kind, body: body.body ?? body }));
-      for (const kind of ['explore', 'plan', 'all-tools']) {
-        if (!requests.some(r => r.kind === kind && r.body.tools?.length > 0)) {
-          problems.push(`no captured ${kind} request to check the model with`);
-        }
-      }
+      const { subagentModels, misc } = everythingOn();
       const { transformerFor } = readEmbeddedTransformer(
         fs.readFileSync(target)
       );
-      const misrouted = findMisrouted({
-        requests,
-        edits: editsBetween(binary, target),
-        transform: transformerFor({}),
-        models: subagentModels,
-      });
-      for (const { kind, model, wanted } of misrouted) {
-        problems.push(`a ${kind} request goes to ${model}, not ${wanted}`);
-      }
+      problems.push(
+        ...checkRequests({
+          requests: readRequests(requestsDir),
+          edits: editsBetween(readTexts(binary), readTexts(target)),
+          transform: transformerFor({}),
+          models: {
+            explore: subagentModels.explore,
+            plan: subagentModels.plan,
+            general: subagentModels.generalPurpose,
+            classifier: misc.autoModeClassifierModel,
+          },
+        })
+      );
     }
     for (const problem of problems) console.log(`  ${problem}`);
     console.log(`RESULT: ${problems.length > 0 ? 'FAIL' : 'PASS'}`);

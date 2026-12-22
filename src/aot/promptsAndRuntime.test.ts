@@ -29,7 +29,7 @@ import {
   applyProxyPromptRule,
 } from './preloadRuntime';
 import {
-  isReliableProxyRule,
+  toReliableProxyRule,
   decodeTemplateSource,
   toTemplateSource,
   applyAotSystemPromptsAndReminders,
@@ -335,8 +335,10 @@ const seededRandom = (seed: number) => () => {
 };
 
 describe('toTemplateSource', () => {
-  const sent = (file: string) => {
-    const split = splitTemplateByInterpolations(toTemplateSource(file))!;
+  const sent = (file: string, escapedLike?: string) => {
+    const split = splitTemplateByInterpolations(
+      toTemplateSource(file, escapedLike)
+    )!;
     return split.chunks
       .map((c, i) => decodeTemplateSource(c) + (split.slots[i] ?? ''))
       .join('');
@@ -376,10 +378,37 @@ describe('toTemplateSource', () => {
     );
   });
 
-  it('accepts files that escape every backtick', () => {
-    expect(sent('Run \\`ls\\` in ${DIR}, not \\d.')).toBe(
-      'Run `ls` in DIR, not \\d.'
-    );
+  describe('in a set that does not declare plain text', () => {
+    const source =
+      'Paths: \\`HKLM:\\\\SOFTWARE\\\\...\\`. Match \\`last\\\\|trace\\` with \\`grep\\`.';
+
+    it('reads a fully escaped file like source code', () => {
+      expect(
+        sent('Use \\`HKCU:\\\\...\\` in ${DIR}, like \\`ls\\`.', source)
+      ).toBe('Use `HKCU:\\...` in DIR, like `ls`.');
+    });
+
+    it('reads a partly escaped file by what was copied from the original', () => {
+      expect(
+        sent('Match \\`last\\\\|trace\\` or `x`, not \\d or \\\\.js.', source)
+      ).toBe('Match `last\\|trace` or `x`, not \\d or \\\\.js.');
+    });
+
+    it('sends a file without escaped backticks as it is written', () => {
+      const json = '{"path":"C:\\\\temp","keys":"HKLM:\\\\SOFTWARE\\\\..."}';
+      expect(sent(json, source)).toBe(json);
+      expect(sent(`Use \`ls\`. ${json}`, source)).toBe(`Use \`ls\`. ${json}`);
+    });
+
+    it('keeps a lone backslash in code formatting', () => {
+      const text = 'Write each `\\` as `/`, like the `ls` tool.';
+      expect(sent(text, 'Replace each `\\` with `/`.')).toBe(text);
+    });
+
+    it('keeps escaped backticks that the original has as text', () => {
+      const text = 'Run `echo "\\`date\\`"` first.';
+      expect(sent(text, 'Run \\`echo "\\\\\\`date\\\\\\`"\\` now.')).toBe(text);
+    });
   });
 
   it('keeps any text intact', () => {
@@ -390,7 +419,6 @@ describe('toTemplateSource', () => {
         { length: 1 + Math.floor(random() * 12) },
         () => atoms[Math.floor(random() * atoms.length)]
       ).join('');
-      if (text.includes('\\`') && !/(?<!\\)`/.test(text)) continue;
       const file = text.replace(/(\\*)\$\{/g, '$1$1\\${');
       expect(sent(file)).toBe(text);
     }
@@ -515,7 +543,7 @@ describe('createRequestMatcher', () => {
   });
 });
 
-describe('isReliableProxyRule', () => {
+describe('toReliableProxyRule', () => {
   const rule = (
     chunks: string[],
     outChunks: string[],
@@ -536,17 +564,39 @@ describe('isReliableProxyRule', () => {
 
   it('refuses a rule that changes nothing', () => {
     const chunks = ['The failing line is at ', '. Look there first.'];
-    expect(isReliableProxyRule(rule(chunks, chunks, [0]))).toBe(false);
+    expect(toReliableProxyRule(rule(chunks, chunks, [0]))).toBeNull();
   });
 
-  it('refuses to repeat a slot next to a fragment that a value can contain', () => {
+  it('leaves a prompt alone when a value makes its slots uncertain', () => {
     const chunks = ['The failing line is at ', ':', '. Look there first.'];
+    const checked = toReliableProxyRule(
+      rule(chunks, ['At ', ':', '. Open ', '.'], [0, 1, 0])
+    )!;
+    const sent = (file: string) =>
+      applyProxyPromptRule(render(chunks, [file, '42']), checked);
+    expect(sent('src/main.ts')).toBe('At src/main.ts:42. Open src/main.ts.');
+    expect(sent('C:\\src\\main.ts')).toBe(
+      render(chunks, ['C:\\src\\main.ts', '42'])
+    );
+    const kept = toReliableProxyRule(
+      rule(chunks, ['At ', ':', '. Look.'], [0, 1])
+    )!;
+    expect(kept.uncertainChunks).toBeUndefined();
+    expect(applyProxyPromptRule(render(chunks, ['C:\\a', '4']), kept)).toBe(
+      'At C:\\a:4. Look.'
+    );
+  });
+
+  it('refuses a rule whose end can be mistaken', () => {
     expect(
-      isReliableProxyRule(rule(chunks, ['At ', ':', '. Look.'], [0, 1]))
-    ).toBe(true);
-    expect(
-      isReliableProxyRule(rule(chunks, ['At ', ':', '. Open ', '.'], [0, 1, 0]))
-    ).toBe(false);
+      toReliableProxyRule(
+        rule(
+          ['The failing line is at ', '.'],
+          ['At ', ', that is ', '.'],
+          [0, 0]
+        )
+      )
+    ).toBeNull();
   });
 
   it('leaves a prompt alone when a slot repeats its opening', () => {
@@ -571,6 +621,7 @@ describe('isReliableProxyRule', () => {
       ...['', 'x', 'C:\\src\\main.ts:42', 'a: b (c). d/e, f', '\n\n', '$&'],
     ];
     let accepted = 0;
+    let rewritten = 0;
     for (let round = 0; round < 20000; round++) {
       const slotCount = 1 + Math.floor(random() * 4);
       const chunks = [
@@ -588,8 +639,10 @@ describe('isReliableProxyRule', () => {
         { length: outSlotIndices.length + 1 },
         (_, i) => (random() < 0.6 ? (chunks[i] ?? '!') : pick(texts))
       );
-      const candidate = rule(chunks, outChunks, outSlotIndices);
-      if (!isReliableProxyRule(candidate)) continue;
+      const candidate = toReliableProxyRule(
+        rule(chunks, outChunks, outSlotIndices)
+      );
+      if (candidate === null) continue;
       accepted++;
       const slots = chunks.slice(1).map(() => pick(values) + pick(values));
       const before = `Intro.\n${render(chunks, slots)}\nOutro.`;
@@ -598,9 +651,13 @@ describe('isReliableProxyRule', () => {
         outChunks,
         outSlotIndices.map(i => slots[i])
       );
-      expect(after).toBe(`Intro.\n${wanted}\nOutro.`);
+      const exact = `Intro.\n${wanted}\nOutro.`;
+      if (candidate.uncertainChunks) expect([before, exact]).toContain(after);
+      else expect(after).toBe(exact);
+      if (after === exact) rewritten++;
     }
-    expect(accepted).toBeGreaterThan(1000);
+    expect(accepted).toBeGreaterThan(3000);
+    expect(rewritten).toBeGreaterThan(2000);
   });
 });
 

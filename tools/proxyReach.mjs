@@ -1,14 +1,18 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import path from 'node:path';
 import { isMain } from './lib/isMain.mjs';
 import { readEmbeddedTransformer } from './lib/editsLand.mjs';
+import {
+  asPatchedProgramSends,
+  editsBetween,
+  readRequests,
+  readTexts,
+} from './lib/requests.mjs';
 
 export const unseenRules = ({ rules, transformerFor }, requests) => {
-  const bodies = requests.map(request => request.body ?? request);
   const results = active => {
     const transform = transformerFor({ proxyPromptRules: active });
-    return bodies.map(body => JSON.stringify(transform(body)));
+    return requests.map(body => JSON.stringify(transform(body)));
   };
   const complete = results(rules);
   return rules
@@ -19,18 +23,11 @@ export const unseenRules = ({ rules, transformerFor }, requests) => {
     .map(rule => rule.id);
 };
 
-export const requestFiles = dir =>
-  fs
-    .readdirSync(dir, { recursive: true })
-    .map(String)
-    .filter(f => /(?:^|[\\/])req-\d+\.json$/.test(f))
-    .map(f => path.join(dir, f));
-
 const main = () => {
-  const [binary, ...dirs] = process.argv.slice(2);
+  const [original, binary, ...dirs] = process.argv.slice(2);
   if (!binary || dirs.length === 0) {
     console.error(
-      'usage: proxyReach.mjs <patched binary> <dir with requests captured from the original>...'
+      'usage: proxyReach.mjs <original binary> <patched binary> <dir with requests captured from the original>...'
     );
     process.exit(2);
   }
@@ -38,9 +35,10 @@ const main = () => {
     fs.readFileSync(binary)
   );
   const rules = config.apiTransforms.proxyPromptRules ?? [];
+  const edits = editsBetween(readTexts(original), readTexts(binary));
   const requests = dirs
-    .flatMap(requestFiles)
-    .map(f => JSON.parse(fs.readFileSync(f, 'utf8')));
+    .flatMap(readRequests)
+    .map(({ body }) => asPatchedProgramSends(body, edits));
   const unseen = unseenRules({ rules, transformerFor }, requests);
   console.log(
     `proxy edits seen in real requests: ${rules.length - unseen.length} of ${rules.length} (${requests.length} requests)`

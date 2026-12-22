@@ -223,6 +223,7 @@ export const mergeWaveOutputs = ({
   const nextBaselines = {
     format: baselines.format,
     ccVersion: targetVersion ?? baselines.ccVersion,
+    ...(baselines.plainText ? { plainText: true } : {}),
     prompts: [...promptById.values()].sort((a, b) => a.id.localeCompare(b.id)),
     unmodifiedClaims: returnClaimsToStock(
       unmodifiedClaims ?? baselines.unmodifiedClaims ?? [],
