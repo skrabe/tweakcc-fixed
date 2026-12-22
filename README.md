@@ -38,17 +38,17 @@ Needs Node.js 20+. Restart Claude Code after applying.
 | Feature                                                               | What it does                                                          | Default        |
 | --------------------------------------------------------------------- | --------------------------------------------------------------------- | -------------- |
 | **Prompt overrides**                                                  | Replace any system prompt or tool description with your own Markdown  | Stock          |
-| **Dynamic reminders**                                                 | Edit per-turn messages and MCP servers' instruction blocks            | Stock          |
+| **Dynamic reminders**                                                 | Edit the messages Claude Code adds during a session                   | Stock          |
 | **Rewind fixes**                                                      | Summarize from the selected rewind point, and label rewinds correctly | On             |
 | **[fff search](docs/fff-search.md)**                                  | Fuzzy filename discovery and fuzzy `@` completion                     | Off            |
 | **Compact at high effort**                                            | Write compaction summaries at high reasoning effort                   | Off            |
 | **Output-style reminders**                                            | Give a custom output style its own reminder with `turn-reminder:`     | Off            |
 | **Dream mode**                                                        | Unlock `/dream` and auto-dream                                        | Off            |
 | **Responsive mode**                                                   | Unlock the bundled plugin; enable it in `/plugin`                     | Off            |
-| **Themes and spinners**                                               | Custom themes, thinking verbs and spinner                             | Stock          |
+| **Themes and spinners**                                               | Recolor the built-in themes, change thinking verbs and spinner        | Stock          |
 | **[Browser bridge](https://github.com/skrabe/claude-browser-bridge)** | Install it from the **Better Claude in Chrome** menu                  | Manual install |
 
-`--list-patches` shows all 64 patches.
+`--list-patches` shows all 63 patches.
 
 <details>
 <summary>25 patches don't work on Claude Code 2.1.340 and later yet</summary>
@@ -74,15 +74,15 @@ Needs Node.js 20+. Restart Claude Code after applying.
 
 ## Prompt editing
 
-| Path                                       | Contents                               |
-| ------------------------------------------ | -------------------------------------- |
-| `~/.tweakcc/config.json`                   | Patch switches and UI settings         |
-| `~/.tweakcc/system-prompts/*.md`           | Prompt and tool-description overrides  |
-| `~/.tweakcc/system-prompts/baselines.json` | The stock text each override replaces  |
-| `~/.tweakcc/system-reminders/*.md`         | Reminder and MCP instruction overrides |
+| Path                                       | Contents                              |
+| ------------------------------------------ | ------------------------------------- |
+| `~/.tweakcc/config.json`                   | Patch switches and UI settings        |
+| `~/.tweakcc/system-prompts/*.md`           | Prompt and tool-description overrides |
+| `~/.tweakcc/system-prompts/baselines.json` | The stock text each override replaces |
+| `~/.tweakcc/system-reminders/*.md`         | Reminder overrides                    |
 
 ```sh
-pnpm dlx tweakcc-fixed@latest --validate-system-prompts
+pnpm dlx tweakcc-fixed@latest --validate-system-prompts  # fails if an edit has no effect
 pnpm dlx tweakcc-fixed@latest --apply
 ```
 

@@ -8,7 +8,6 @@ export interface AotProxyReminderRule {
 
 export interface AotProxyPromptRule {
   id: string;
-  surface: 'system' | 'tools';
   chunks: string[];
   anchorIndex: number;
   outChunks: string[];
@@ -87,6 +86,152 @@ export interface AotPreloadRuntimeConfig {
     disableCtrlZ: boolean;
   };
 }
+
+const LINEAR_PROMPT_RULE_SOURCE = `const MAX_PROMPT_SLOT_LEN = 4096;
+
+const applyLinearPromptRule = (text, rule) => {
+  if (typeof text !== 'string' || text.length === 0) return text;
+  const chunks = rule.chunks;
+  const anchorIdx = rule.anchorIndex;
+  const anchor = chunks[anchorIdx];
+  if (!anchor || !text.includes(anchor)) return text;
+
+  let out = text;
+  let searchFrom = 0;
+  let changed = false;
+  let guard = 0;
+  while (guard++ < 16) {
+    const anchorPos = out.indexOf(anchor, searchFrom);
+    if (anchorPos === -1) break;
+
+    const starts = new Array(chunks.length);
+    starts[anchorIdx] = anchorPos;
+    let ok = true;
+
+    for (let i = anchorIdx - 1; i >= 0; i--) {
+      const c = chunks[i];
+      const limitEnd = starts[i + 1];
+      const maxStart = limitEnd - c.length;
+      if (maxStart < 0) {
+        ok = false;
+        break;
+      }
+      const limitStart = Math.max(0, maxStart - MAX_PROMPT_SLOT_LEN);
+      const found = out.lastIndexOf(c, maxStart);
+      if (found === -1 || found < limitStart || found > maxStart) {
+        ok = false;
+        break;
+      }
+      starts[i] = found;
+    }
+
+    if (ok) {
+      for (let i = anchorIdx + 1; i < chunks.length; i++) {
+        const c = chunks[i];
+        const prevEnd = starts[i - 1] + chunks[i - 1].length;
+        const limitEnd = Math.min(out.length, prevEnd + MAX_PROMPT_SLOT_LEN + c.length);
+        const found = out.indexOf(c, prevEnd);
+        if (found === -1 || found + c.length > limitEnd) {
+          ok = false;
+          break;
+        }
+        starts[i] = found;
+      }
+    }
+
+    if (ok && chunks.length > 1) {
+      const spanStartCheck = starts[0];
+      const spanEndCheck = starts[chunks.length - 1] + chunks[chunks.length - 1].length;
+      for (let i = 0; i < chunks.length - 1; i++) {
+        const slotText = out.slice(starts[i] + chunks[i].length, starts[i + 1]);
+        if (
+          (chunks[i].length >= 8 && slotText.includes(chunks[i])) ||
+          (chunks[i + 1].length >= 8 && slotText.includes(chunks[i + 1]))
+        ) {
+          ok = false;
+          break;
+        }
+      }
+      if (
+        ok &&
+        chunks[0].length >= 8 &&
+        out.indexOf(chunks[0], spanStartCheck + 1) !== -1 &&
+        out.indexOf(chunks[0], spanStartCheck + 1) < spanEndCheck
+      ) {
+        ok = false;
+      }
+    }
+
+    if (!ok) {
+      searchFrom = anchorPos + 1;
+      continue;
+    }
+
+    const slotCount = chunks.length - 1;
+    const captured = new Array(slotCount);
+    for (let i = 0; i < slotCount; i++) {
+      captured[i] = out.slice(starts[i] + chunks[i].length, starts[i + 1]);
+    }
+
+    let rep = '';
+    for (let i = 0; i < rule.outChunks.length; i++) {
+      rep += rule.outChunks[i];
+      if (i < rule.outSlotIndices.length) {
+        rep += captured[rule.outSlotIndices[i]] || '';
+      }
+    }
+
+    let spanStart = starts[0];
+    let spanEnd = starts[chunks.length - 1] + chunks[chunks.length - 1].length;
+    if (rule.trimBulletOnEmpty && rep.length === 0) {
+      const lineStart = out.lastIndexOf('\\n', spanStart - 1) + 1;
+      const linePrefix = out.slice(lineStart, spanStart);
+      const afterChar = spanEnd < out.length ? out[spanEnd] : '';
+      if (/^[ \\t]*-[ \\t]+$/.test(linePrefix) && (afterChar === '\\n' || afterChar === '')) {
+        if (lineStart > 0 && afterChar === '\\n') {
+          spanStart = lineStart - 1;
+        } else if (afterChar === '\\n') {
+          spanStart = lineStart;
+          spanEnd = spanEnd + 1;
+        } else if (lineStart > 0) {
+          spanStart = lineStart - 1;
+        } else {
+          spanStart = lineStart;
+        }
+      }
+    }
+
+    let before = out.slice(0, spanStart);
+    let after = out.slice(spanEnd);
+    if (rule.trimBulletOnEmpty && rep.length === 0) {
+      let trailingNl = 0;
+      while (trailingNl < before.length && before[before.length - 1 - trailingNl] === '\\n') {
+        trailingNl++;
+      }
+      let leadingNl = 0;
+      while (leadingNl < after.length && after[leadingNl] === '\\n') {
+        leadingNl++;
+      }
+      if (trailingNl + leadingNl > 2) {
+        const drop = trailingNl + leadingNl - 2;
+        const dropAfter = Math.min(leadingNl, drop);
+        const dropBefore = drop - dropAfter;
+        if (dropAfter > 0) after = after.slice(dropAfter);
+        if (dropBefore > 0) before = before.slice(0, before.length - dropBefore);
+      }
+    }
+
+    out = before + rep + after;
+    searchFrom = before.length + rep.length;
+  }
+
+  return out;
+};
+`;
+
+export const applyProxyPromptRule = new Function(
+  `${LINEAR_PROMPT_RULE_SOURCE}\nreturn applyLinearPromptRule;`
+)() as (text: string, rule: AotProxyPromptRule) => string;
 
 export const generateAotPreloadSource = (
   config: AotPreloadRuntimeConfig
@@ -722,156 +867,14 @@ const renderReminderOverride = (template, captured) =>
     Object.prototype.hasOwnProperty.call(captured, key) ? captured[key] : ''
   );
 
-const MAX_PROMPT_SLOT_LEN = 4096;
-
-const applyLinearPromptRule = (text, rule) => {
-  if (typeof text !== 'string' || text.length === 0) return text;
-  const chunks = rule.chunks;
-  const anchorIdx = rule.anchorIndex;
-  const anchor = chunks[anchorIdx];
-  if (!anchor || !text.includes(anchor)) return text;
-
-  let out = text;
-  let searchFrom = 0;
-  let changed = false;
-  let guard = 0;
-  while (guard++ < 16) {
-    const anchorPos = out.indexOf(anchor, searchFrom);
-    if (anchorPos === -1) break;
-
-    const starts = new Array(chunks.length);
-    starts[anchorIdx] = anchorPos;
-    let ok = true;
-
-    for (let i = anchorIdx - 1; i >= 0; i--) {
-      const c = chunks[i];
-      const limitEnd = starts[i + 1];
-      const maxStart = limitEnd - c.length;
-      if (maxStart < 0) {
-        ok = false;
-        break;
-      }
-      const limitStart = Math.max(0, maxStart - MAX_PROMPT_SLOT_LEN);
-      const found = out.lastIndexOf(c, maxStart);
-      if (found === -1 || found < limitStart || found > maxStart) {
-        ok = false;
-        break;
-      }
-      starts[i] = found;
-    }
-
-    if (ok) {
-      for (let i = anchorIdx + 1; i < chunks.length; i++) {
-        const c = chunks[i];
-        const prevEnd = starts[i - 1] + chunks[i - 1].length;
-        const limitEnd = Math.min(out.length, prevEnd + MAX_PROMPT_SLOT_LEN + c.length);
-        const found = out.indexOf(c, prevEnd);
-        if (found === -1 || found + c.length > limitEnd) {
-          ok = false;
-          break;
-        }
-        starts[i] = found;
-      }
-    }
-
-    if (ok && chunks.length > 1) {
-      const spanStartCheck = starts[0];
-      const spanEndCheck = starts[chunks.length - 1] + chunks[chunks.length - 1].length;
-      for (let i = 0; i < chunks.length - 1; i++) {
-        const slotText = out.slice(starts[i] + chunks[i].length, starts[i + 1]);
-        if (
-          (chunks[i].length >= 8 && slotText.includes(chunks[i])) ||
-          (chunks[i + 1].length >= 8 && slotText.includes(chunks[i + 1]))
-        ) {
-          ok = false;
-          break;
-        }
-      }
-      if (
-        ok &&
-        chunks[0].length >= 8 &&
-        out.indexOf(chunks[0], spanStartCheck + 1) !== -1 &&
-        out.indexOf(chunks[0], spanStartCheck + 1) < spanEndCheck
-      ) {
-        ok = false;
-      }
-    }
-
-    if (!ok) {
-      searchFrom = anchorPos + 1;
-      continue;
-    }
-
-    const slotCount = chunks.length - 1;
-    const captured = new Array(slotCount);
-    for (let i = 0; i < slotCount; i++) {
-      captured[i] = out.slice(starts[i] + chunks[i].length, starts[i + 1]);
-    }
-
-    let rep = '';
-    for (let i = 0; i < rule.outChunks.length; i++) {
-      rep += rule.outChunks[i];
-      if (i < rule.outSlotIndices.length) {
-        rep += captured[rule.outSlotIndices[i]] || '';
-      }
-    }
-
-    let spanStart = starts[0];
-    let spanEnd = starts[chunks.length - 1] + chunks[chunks.length - 1].length;
-    if (rule.trimBulletOnEmpty && rep.length === 0) {
-      const lineStart = out.lastIndexOf('\\n', spanStart - 1) + 1;
-      const linePrefix = out.slice(lineStart, spanStart);
-      const afterChar = spanEnd < out.length ? out[spanEnd] : '';
-      if (/^[ \\t]*-[ \\t]+$/.test(linePrefix) && (afterChar === '\\n' || afterChar === '')) {
-        if (lineStart > 0 && afterChar === '\\n') {
-          spanStart = lineStart - 1;
-        } else if (afterChar === '\\n') {
-          spanStart = lineStart;
-          spanEnd = spanEnd + 1;
-        } else if (lineStart > 0) {
-          spanStart = lineStart - 1;
-        } else {
-          spanStart = lineStart;
-        }
-      }
-    }
-
-    let before = out.slice(0, spanStart);
-    let after = out.slice(spanEnd);
-    if (rule.trimBulletOnEmpty && rep.length === 0) {
-      let trailingNl = 0;
-      while (trailingNl < before.length && before[before.length - 1 - trailingNl] === '\\n') {
-        trailingNl++;
-      }
-      let leadingNl = 0;
-      while (leadingNl < after.length && after[leadingNl] === '\\n') {
-        leadingNl++;
-      }
-      if (trailingNl + leadingNl > 2) {
-        const drop = trailingNl + leadingNl - 2;
-        const dropAfter = Math.min(leadingNl, drop);
-        const dropBefore = drop - dropAfter;
-        if (dropAfter > 0) after = after.slice(dropAfter);
-        if (dropBefore > 0) before = before.slice(0, before.length - dropBefore);
-      }
-    }
-
-    out = before + rep + after;
-    searchFrom = before.length + rep.length;
-  }
-
-  return out;
-};
-
-const applyProxyPromptRulesToText = (text, surface) => {
+${LINEAR_PROMPT_RULE_SOURCE}
+const applyProxyPromptRulesToText = (text) => {
   if (typeof text !== 'string' || text.length === 0) return text;
   const rules = CFG.apiTransforms.proxyPromptRules || [];
   if (rules.length === 0) return text;
   let out = text;
   for (let i = 0; i < rules.length; i++) {
-    const rule = rules[i];
-    if (rule.surface !== surface) continue;
-    out = applyLinearPromptRule(out, rule);
+    out = applyLinearPromptRule(out, rules[i]);
   }
   return out;
 };
@@ -883,7 +886,7 @@ const SCHEMA_ARR_KEYS = ['prefixItems', 'anyOf', 'oneOf', 'allOf'];
 const applyProxyPromptRulesToSchema = (node, depth = 0) => {
   if (!node || typeof node !== 'object' || Array.isArray(node) || depth > 16) return;
   if (typeof node.description === 'string') {
-    node.description = applyProxyPromptRulesToText(node.description, 'tools');
+    node.description = applyProxyPromptRulesToText(node.description);
   }
   for (let i = 0; i < SCHEMA_MAP_KEYS.length; i++) {
     const mapVal = node[SCHEMA_MAP_KEYS[i]];
@@ -1030,7 +1033,7 @@ const transformSystemReminderBlock = (text, seenClaudeMd, hasBashTool) => {
 const transformRoleSystemText = (text) => {
   if (typeof text !== 'string' || text.length === 0) return text;
   const t = CFG.apiTransforms;
-  let out = applyProxyPromptRulesToText(text, 'system');
+  let out = applyProxyPromptRulesToText(text);
 
   if (t.emptyEnvironment) {
     out = out.replace(/^# Environment[ \\t]*(?:\\n[ \\t]*-[ \\t]*)*\\n*(?=\\n\\n|$)/, '');
@@ -1138,11 +1141,11 @@ const transformApiRequestPayload = (body) => {
 
   if (Array.isArray(t.proxyPromptRules) && t.proxyPromptRules.length > 0) {
     if (typeof body.system === 'string') {
-      body.system = applyProxyPromptRulesToText(body.system, 'system');
+      body.system = applyProxyPromptRulesToText(body.system);
     } else if (Array.isArray(body.system)) {
       for (const block of body.system) {
         if (block && typeof block === 'object' && typeof block.text === 'string') {
-          block.text = applyProxyPromptRulesToText(block.text, 'system');
+          block.text = applyProxyPromptRulesToText(block.text);
         }
       }
     }
@@ -1150,7 +1153,7 @@ const transformApiRequestPayload = (body) => {
       for (const tool of body.tools) {
         if (!tool || typeof tool !== 'object') continue;
         if (typeof tool.description === 'string') {
-          tool.description = applyProxyPromptRulesToText(tool.description, 'tools');
+          tool.description = applyProxyPromptRulesToText(tool.description);
         }
         if (tool.input_schema && typeof tool.input_schema === 'object') {
           applyProxyPromptRulesToSchema(tool.input_schema, 0);

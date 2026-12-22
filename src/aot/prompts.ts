@@ -44,9 +44,10 @@ import {
   locateStringArrayByFirstCid,
 } from './dataTable';
 import { AOT_IMAGE_SECTION, type AotImageView } from './image';
-import type {
-  AotProxyPromptRule,
-  AotProxyReminderRule,
+import {
+  applyProxyPromptRule,
+  type AotProxyPromptRule,
+  type AotProxyReminderRule,
 } from './preloadRuntime';
 
 const MIN_TEMPLATE_CHUNK_LENGTH = 16;
@@ -79,9 +80,37 @@ export interface AotPromptApplyResult {
 export interface AotPromptValidationFinding {
   promptId: string;
   name: string;
-  severity: 'error' | 'warning';
+  severity: 'error';
   message: string;
 }
+
+const SAME_AS_ORIGINAL = 'same text as the original';
+
+const BARE_BACKTICK = /(?<!\\)`/;
+const ESCAPED_TEMPLATE_CHAR = /\\(?:`|\$\{)/;
+const LONE_BACKSLASH = /(?<!\\)(?:\\\\)*\\(?![\\`$])/;
+
+export const makeOverrideDecoder = (
+  override: string,
+  original: string
+): ((text: string) => string) => {
+  const outsideSlots = (
+    splitTemplateByInterpolations(override)?.chunks ?? [override]
+  ).join('');
+  const halvesBackslashes =
+    original.includes('\\\\') &&
+    outsideSlots.includes('\\\\') &&
+    !LONE_BACKSLASH.test(outsideSlots);
+  const dropsTemplateEscapes =
+    ESCAPED_TEMPLATE_CHAR.test(override) &&
+    !(BARE_BACKTICK.test(override) && BARE_BACKTICK.test(original));
+  if (!halvesBackslashes && !dropsTemplateEscapes) return text => text;
+  return text =>
+    text.replace(/\\(\\|`|\$\{)/g, (match, char: string) => {
+      if (char === '\\') return halvesBackslashes ? '\\' : match;
+      return dropsTemplateEscapes ? char : match;
+    });
+};
 
 export const unescapeJsTemplatePiece = (raw: string): string => {
   let i = raw.indexOf('\\');
@@ -1153,33 +1182,50 @@ const isSafeProxyReminderTemplate = (
   return longestLiteral >= 16 || totalLiteral >= 24;
 };
 
-const resolveProxyPromptSurface = (
-  promptId: string
-): 'system' | 'tools' | null => {
-  if (
-    promptId.startsWith('system-prompt-') ||
-    promptId.startsWith('agent-prompt-') ||
-    promptId.startsWith('skill-') ||
-    promptId.startsWith('slash-command-')
-  ) {
-    return 'system';
-  }
-  if (
-    promptId.startsWith('tool-description-') ||
-    promptId.startsWith('tool-parameter-')
-  ) {
-    return 'tools';
-  }
-  return null;
+const PROXYABLE_PROMPT_ID =
+  /^(?:system-prompt|agent-prompt|tool-description|tool-parameter)-/;
+
+const MIN_UNMISTAKABLE_CHUNK = 8;
+
+const canSplitWrongly = (chunk: string): boolean =>
+  chunk.trim().length < MIN_UNMISTAKABLE_CHUNK;
+
+const survivesAmbiguousSlots = (rule: AotProxyPromptRule): boolean =>
+  rule.chunks.every((chunk, i) => {
+    if (i === rule.anchorIndex || !canSplitWrongly(chunk)) return true;
+    const before = i === 0 ? null : rule.outSlotIndices.indexOf(i - 1);
+    const after =
+      i === rule.chunks.length - 1 ? null : rule.outSlotIndices.indexOf(i);
+    if (before === -1 || after === -1) return false;
+    if (before === null) {
+      return after === 0 && rule.outChunks[0] === chunk;
+    }
+    if (after === null) {
+      return (
+        before === rule.outSlotIndices.length - 1 &&
+        rule.outChunks[before + 1] === chunk
+      );
+    }
+    return after === before + 1 && rule.outChunks[after] === chunk;
+  });
+
+const rewritesItsOwnOriginal = (rule: AotProxyPromptRule): boolean => {
+  const slots = rule.chunks.slice(1).map((_, i) => `slot_value_${i}`);
+  const render = (chunks: readonly string[], values: readonly string[]) =>
+    chunks.map((c, i) => c + (values[i] ?? '')).join('');
+  const expected = render(
+    rule.outChunks,
+    rule.outSlotIndices.map(i => slots[i])
+  );
+  return applyProxyPromptRule(render(rule.chunks, slots), rule) === expected;
 };
 
 const coalesceTemplateForWire = (
   rawChunks: readonly string[],
-  rawSlots: readonly string[]
+  rawSlots: readonly string[],
+  decode: (chunk: string) => string
 ): { chunks: string[]; slots: string[] } => {
-  const unescaped = rawChunks.map(c =>
-    normalizeLineEndings(unescapeJsTemplatePiece(c))
-  );
+  const unescaped = rawChunks.map(c => normalizeLineEndings(decode(c)));
   const nonEmptyChunks: string[] = [unescaped[0] ?? ''];
   const nonEmptySlots: string[] = [];
   for (let i = 0; i < rawSlots.length; i++) {
@@ -1270,6 +1316,7 @@ interface PlannedPromptCommit {
     ovSlots: string[];
     overrideTrimmed: string;
     baselineTrimmed: string;
+    decodeOverride: (text: string) => string;
   };
 }
 
@@ -1315,6 +1362,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
   const appliedPromptTexts = new Map<string, string>();
   const proxyReminderRules: AotProxyReminderRule[] = [];
   const proxyPromptRules: AotProxyPromptRule[] = [];
+  const settledIds = new Set<string>();
   let identityOverrideApplied = false;
 
   const sameAsSystemPromptsDir =
@@ -1519,6 +1567,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
   const layeredFiles: Map<string, LayeredFileEntry> = layeredOutcome.files;
 
   const preloadedRawMdByFilename = new Map<string, string | null>();
+  const shadowOwners = new Map<string, string>();
   let shadowSet: Set<string>;
   if (stringsFileOverride) {
     shadowSet = new Set<string>();
@@ -1529,7 +1578,10 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       const raw = contents[i];
       preloadedRawMdByFilename.set(promptEntries[i][0], raw);
       if (raw !== null) {
-        for (const id of extractShadowsFromMarkdown(raw)) shadowSet.add(id);
+        for (const id of extractShadowsFromMarkdown(raw)) {
+          shadowSet.add(id);
+          shadowOwners.set(id, promptEntries[i][0].slice(0, -3));
+        }
       }
     }
     for (let i = 0; i < reminderCount; i++) {
@@ -1567,6 +1619,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
   };
 
   const missingBaselinePromptIds: string[] = [];
+  const shadowedFileIds: string[] = [];
   const candidateMdEntries: Array<{
     filename: string;
     fullPath: string;
@@ -1576,17 +1629,18 @@ export const applyAotSystemPromptsAndReminders = async (params: {
 
   for (const filename of mdFiles) {
     const promptId = filename.slice(0, -3);
-    if (shadowSet.has(promptId)) continue;
     if (patchFilter && !patchFilter.includes(promptId)) continue;
+    if (shadowSet.has(promptId)) {
+      shadowedFileIds.push(promptId);
+      continue;
+    }
     let catalogPrompt = promptById.get(promptId);
     if (!catalogPrompt && usingLocalBaselines) {
       await loadFallbackCatalogOnce();
       catalogPrompt = promptById.get(promptId);
     }
     if (!catalogPrompt) {
-      if (usingLocalBaselines) {
-        missingBaselinePromptIds.push(promptId);
-      }
+      missingBaselinePromptIds.push(promptId);
       continue;
     }
     if (
@@ -1594,6 +1648,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       catalogPrompt.platforms.length > 0 &&
       !catalogPrompt.platforms.includes(effectivePlatform)
     ) {
+      settledIds.add(promptId);
       continue;
     }
     const entry = layeredFiles.get(filename);
@@ -1622,8 +1677,9 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       group: PatchGroup.SYSTEM_PROMPTS,
       applied: false,
       skipped: true,
-      details:
-        'baseline missing for override — not in baselines.json or prompt catalogue',
+      details: usingLocalBaselines
+        ? 'baseline missing for override — not in baselines.json or prompt catalogue'
+        : 'no prompt with this name in this Claude Code version',
     });
   }
 
@@ -1849,10 +1905,15 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     ovSlots: readonly string[];
     baselineTrimmed: string;
     overrideTrimmed: string;
+    decodeOverride: (text: string) => string;
   }): { applied: boolean; drifted: boolean } => {
-    const surface = resolveProxyPromptSurface(params.promptId);
-    if (!surface) return { applied: false, drifted: false };
-    const pr = coalesceTemplateForWire(params.prChunks, params.prSlots);
+    if (!PROXYABLE_PROMPT_ID.test(params.promptId)) {
+      return { applied: false, drifted: false };
+    }
+    const known = view.getStringConstantLookup();
+    const pr = coalesceTemplateForWire(params.prChunks, params.prSlots, c =>
+      known.has(c) ? c : unescapeJsTemplatePiece(c)
+    );
     if (
       pr.chunks.length === 0 ||
       pr.chunks[0].trim().length === 0 ||
@@ -1872,7 +1933,11 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     const ov =
       params.overrideTrimmed.length === 0
         ? { chunks: [''], slots: [] }
-        : coalesceTemplateForWire(params.ovChunks, params.ovSlots);
+        : coalesceTemplateForWire(
+            params.ovChunks,
+            params.ovSlots,
+            params.decodeOverride
+          );
     const outSlotIndices: number[] = [];
     let searchSlotFrom = 0;
     for (let i = 0; i < ov.slots.length; i++) {
@@ -1897,15 +1962,18 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     if (hasSharedFullPromptCollision(params.promptId, params.prChunks)) {
       return { applied: false, drifted: false };
     }
-    proxyPromptRules.push({
+    const rule: AotProxyPromptRule = {
       id: params.promptId,
-      surface,
       chunks: pr.chunks,
       anchorIndex,
       outChunks: ov.chunks,
       outSlotIndices,
       trimBulletOnEmpty: params.overrideTrimmed.length === 0,
-    });
+    };
+    if (!survivesAmbiguousSlots(rule) || !rewritesItsOwnOriginal(rule)) {
+      return { applied: false, drifted: false };
+    }
+    proxyPromptRules.push(rule);
     appliedHashUpdates[params.promptId] = computeMD5Hash(params.mdContent);
     appliedPromptTexts.set(
       params.promptId,
@@ -1925,25 +1993,66 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     return { applied: true, drifted: false };
   };
 
+  const isOriginalText = (prompt: StringsPrompt, content: string): boolean => {
+    const { baseline, baselineTrimmed } = getBaselineInfo(prompt);
+    const text = normalizeLineEndings(content).trim();
+    const plain = normalizeLineEndings(
+      unescapeJsTemplatePiece(baseline)
+    ).trim();
+    return (
+      text === baselineTrimmed ||
+      text === plain ||
+      makeOverrideDecoder(text, baseline)(text) === plain
+    );
+  };
+
+  const reportNoEffect = (
+    id: string,
+    name: string,
+    details: string,
+    group: PatchGroup = PatchGroup.SYSTEM_PROMPTS,
+    isRealEdit = usingLocalBaselines
+  ): void => {
+    settledIds.add(id);
+    if (!isRealEdit) return;
+    results.push({
+      id,
+      name,
+      group,
+      applied: false,
+      skipped: true,
+      details,
+    });
+  };
+
   for (let entryIdx = 0; entryIdx < candidateMdEntries.length; entryIdx++) {
     const rawMd = loadedRawMd[entryIdx];
-    if (rawMd === null) continue;
     const { promptId, catalogPrompt } = candidateMdEntries[entryIdx];
+    if (rawMd === null) {
+      results.push({
+        id: promptId,
+        name: catalogPrompt.name,
+        group: PatchGroup.SYSTEM_PROMPTS,
+        applied: false,
+        skipped: true,
+        details: 'override file could not be read',
+      });
+      continue;
+    }
 
     const md = parseAotPromptNameAndContent(rawMd);
     const baselineInfo = getBaselineInfo(catalogPrompt);
     const { baseline, baselineTrimmed } = baselineInfo;
 
     const overrideTrimmed = normalizeLineEndings(md.content).trim();
+    const decodeOverride = makeOverrideDecoder(overrideTrimmed, baseline);
     const baselineUnescaped = unescapeJsTemplatePiece(baseline);
     const baselineUnescapedTrimmed =
       baselineUnescaped === baseline
         ? baselineTrimmed
         : normalizeLineEndings(baselineUnescaped).trim();
-    if (
-      overrideTrimmed === baselineTrimmed ||
-      overrideTrimmed === baselineUnescapedTrimmed
-    ) {
+    if (isOriginalText(catalogPrompt, md.content)) {
+      reportNoEffect(promptId, md.name || catalogPrompt.name, SAME_AS_ORIGINAL);
       continue;
     }
 
@@ -1962,8 +2071,16 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         const currentText = normalizeLineEndings(
           (isZst ? decompressZstd(mod.contents) : mod.contents).toString('utf8')
         ).trim();
-        if (currentText === overrideTrimmed) continue;
-        const newBuf = Buffer.from(overrideTrimmed, 'utf8');
+        const decodedOverride = decodeOverride(overrideTrimmed);
+        if (currentText === decodedOverride) {
+          reportNoEffect(
+            promptId,
+            md.name || catalogPrompt.name,
+            SAME_AS_ORIGINAL
+          );
+          continue;
+        }
+        const newBuf = Buffer.from(decodedOverride, 'utf8');
         assetReplacements.set(mod.name, isZst ? compressZstd(newBuf) : newBuf);
         appliedHashUpdates[promptId] = computeMD5Hash(md.content);
         appliedPromptTexts.set(promptId, overrideTrimmed);
@@ -2015,7 +2132,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       const originalInBinary = view.decodeStringConstant(cid) ?? '';
       const finalValue = preserveSurroundingWhitespace(
         originalInBinary,
-        overrideTrimmed
+        decodeOverride(overrideTrimmed)
       );
       const claimants = getClaimSets().get(cid);
       if (claimants && claimants.size > 1) {
@@ -2127,6 +2244,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         ovSlots: ovSplit.slots,
         baselineTrimmed,
         overrideTrimmed,
+        decodeOverride,
       });
       if (proxyRes.applied) continue;
       results.push({
@@ -2225,10 +2343,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       if (idx === -1 || currentText.indexOf(host.needle, idx + 1) !== -1) {
         return `${label} constant-folded into a larger AOT string constant — skipped for safety`;
       }
-      const effectiveReplacement =
-        ovReplacement.length > 0
-          ? unescapeJsTemplatePiece(ovReplacement)
-          : ovReplacement;
+      const effectiveReplacement = decodeOverride(ovReplacement);
       planned.set(
         host.cid,
         currentText.slice(0, idx) +
@@ -2269,7 +2384,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       if (claimedByApplied.has(cid) || planned.has(cid)) {
         return `template chunk #${chunkIdx} shares AOT string-pool entry — skipped for safety`;
       }
-      let replacement = ovReplacement;
+      let replacement = decodeOverride(ovReplacement);
       if (replacement.length > 0 && matchedViaTrim) {
         const originalInBinary = view.decodeStringConstant(cid) ?? '';
         replacement = restoreTrimmedOuterWhitespace(
@@ -2412,6 +2527,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
           ovSlots: ovSplit.slots,
           baselineTrimmed,
           overrideTrimmed,
+          decodeOverride,
         });
         if (proxyRes.applied) continue;
         if (proxyRes.drifted) {
@@ -2444,6 +2560,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         ovSlots: ovSplit.slots,
         overrideTrimmed,
         baselineTrimmed,
+        decodeOverride,
       },
     };
 
@@ -2707,7 +2824,10 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     const origText = hit.text;
     const normOrig = normalizeLineEndings(origText).trim();
     const normBody = normalizeLineEndings(body).trim();
-    if (normOrig === normBody) continue;
+    if (normOrig === normBody) {
+      reportNoEffect(promptId, frontmatter.name || promptId, SAME_AS_ORIGINAL);
+      continue;
+    }
     const finalValue = preserveSurroundingWhitespace(origText, normBody);
     stringConstantReplacements.set(hit.cid, finalValue);
     claimedByApplied.add(hit.cid);
@@ -2723,7 +2843,56 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     });
   }
 
+  if (shadowedFileIds.length > 0) {
+    const landed = new Set(results.filter(r => r.applied).map(r => r.id));
+    for (const id of shadowedFileIds) {
+      const owner = shadowOwners.get(id);
+      const prompt = promptById.get(id);
+      const entry = layeredFiles.get(`${id}.md`);
+      const [raw] = entry ? await readFilesBounded([entry.fullPath]) : [null];
+      const body = raw === null ? null : parseAotPromptNameAndContent(raw);
+      const isRealEdit =
+        usingLocalBaselines ||
+        (prompt !== undefined &&
+          body !== null &&
+          !isOriginalText(prompt, body.content));
+      reportNoEffect(
+        id,
+        prompt?.name ?? id,
+        owner === undefined
+          ? 'replaced by a reminder edit'
+          : landed.has(owner)
+            ? `replaced by ${owner}`
+            : `switched off by ${owner}, which did not land itself`,
+        PatchGroup.SYSTEM_PROMPTS,
+        isRealEdit
+      );
+    }
+  }
+
   if (!skipReminders) {
+    const reminderIds = new Set(REMINDER_REGISTRY.map(i => i.id));
+    const layeredReminders = await listLayeredReminderFiles(
+      SYSTEM_REMINDERS_DIR,
+      overlayDirs
+    );
+    for (const filename of [...layeredReminders.keys()].sort()) {
+      const id = filename.replace(/\.md$/, '');
+      if (reminderIds.has(id)) continue;
+      const extra = await loadReminderOverride(id, overlayDirs);
+      if (!extra || extra.body.trim() === '{{server_instructions}}') continue;
+      results.push({
+        id: `reminder:${id}`,
+        name: `Reminder: ${extra.name}`,
+        group: PatchGroup.SYSTEM_REMINDERS,
+        applied: false,
+        skipped: true,
+        details: id.startsWith('mcp-')
+          ? "one MCP server's instructions can't be edited in this Claude Code build"
+          : 'no reminder with this name exists',
+      });
+    }
+
     const loadedReminders = await Promise.all(
       REMINDER_REGISTRY.map(injection =>
         loadReminderOverride(injection.id, overlayDirs)
@@ -2744,18 +2913,23 @@ export const applyAotSystemPromptsAndReminders = async (params: {
           (injection.previousDefaultBodies ?? []).some(
             prev => normalizeLineEndings(prev).trim() === normBody
           ));
-      if (isUnchanged) continue;
+      if (isUnchanged) {
+        reportNoEffect(
+          `reminder:${injection.id}`,
+          `Reminder: ${injection.name}`,
+          SAME_AS_ORIGINAL,
+          PatchGroup.SYSTEM_REMINDERS
+        );
+        continue;
+      }
 
       if (injection.bodyIsMarker) {
-        results.push({
-          id: `reminder:${injection.id}`,
-          name: `Reminder: ${injection.name} (${stateLabel})`,
-          group: PatchGroup.SYSTEM_REMINDERS,
-          applied: false,
-          skipped: true,
-          details: 'marker-driven reminder router not yet supported on Bun AOT',
-          description: injection.description,
-        });
+        reportNoEffect(
+          `reminder:${injection.id}`,
+          `Reminder: ${injection.name}`,
+          'does nothing in this Claude Code build',
+          PatchGroup.SYSTEM_REMINDERS
+        );
         continue;
       }
 
@@ -2866,6 +3040,20 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     }
   }
 
+  const judged = new Set(results.map(r => r.id));
+  for (const filename of allMdFiles) {
+    const id = filename.slice(0, -3);
+    if (judged.has(id) || settledIds.has(id)) continue;
+    if (patchFilter && !patchFilter.includes(id)) continue;
+    results.push({
+      id,
+      name: id,
+      group: PatchGroup.SYSTEM_PROMPTS,
+      applied: false,
+      skipped: true,
+      details: 'not readable as an edit: check the comment header at the top',
+    });
+  }
   return {
     stringConstantReplacements,
     programTablesPatches,
@@ -2919,7 +3107,9 @@ export const validateAotSystemPrompts = async (params: {
     strictCatalogue: params.strictCatalogue ?? true,
     strictVersion: params.strictVersion ?? true,
     strictDirs: params.strictDirs ?? true,
-    skipReminders: true,
+    skipReminders:
+      params.promptsDir !== undefined ||
+      params.stringsFileOverride !== undefined,
   });
   const findings: AotPromptValidationFinding[] = [];
   if (applyRes.catalogueError || applyRes.catalogCount === 0) {
@@ -2935,7 +3125,6 @@ export const validateAotSystemPrompts = async (params: {
   let checked = 0;
   let matched = 0;
   for (const r of applyRes.results) {
-    if (r.group !== PatchGroup.SYSTEM_PROMPTS) continue;
     checked++;
     if (r.applied) {
       matched++;
@@ -2944,7 +3133,7 @@ export const validateAotSystemPrompts = async (params: {
       findings.push({
         promptId: r.id,
         name: r.name,
-        severity: isStructuralAotSkip(msg) ? 'warning' : 'error',
+        severity: 'error',
         message: msg,
       });
     }

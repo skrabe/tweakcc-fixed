@@ -368,6 +368,88 @@ describe('buildAotBaselines + aotBumpDiff + mergeWaveOutputs', () => {
     );
   });
 
+  it('hands shared fragments back to the original when an edit is reverted', () => {
+    const setDir = makeTmp('aot-revert-');
+    const waveDir = makeTmp('aot-revert-wave-');
+    const shared = 'Fragment that two prompts have in common.';
+    const own = 'Fragment that only the reverted prompt uses.';
+    const prompt = (id, pieces) => ({
+      id,
+      name: id,
+      description: '',
+      pieces,
+      identifiers: [1],
+      identifierMap: { 1: 'VAR_0' },
+      version: '2.1.340',
+    });
+    writeMd(setDir, 'p-kept', 'Shorter ${VAR_0}');
+    writeMd(setDir, 'p-reverted', '${VAR_0}');
+    fs.writeFileSync(
+      path.join(setDir, 'baselines.json'),
+      JSON.stringify({
+        format: 'aot-baselines-v1',
+        ccVersion: '2.1.340',
+        prompts: [
+          prompt('p-kept', [`${shared}\${`, '}']),
+          prompt('p-reverted', [`${shared}\${`, `}${own}`]),
+        ],
+        unmodifiedClaims: [],
+      })
+    );
+    fs.writeFileSync(
+      path.join(waveDir, 'r.json'),
+      JSON.stringify([{ action: 'revert', id: 'p-reverted' }])
+    );
+    const merged = mergeWaveOutputs({ setDir, waveDir });
+    expect(merged.reverted).toBe(1);
+    expect(fs.existsSync(path.join(setDir, 'p-reverted.md'))).toBe(false);
+    const next = JSON.parse(
+      fs.readFileSync(path.join(setDir, 'baselines.json'), 'utf8')
+    );
+    expect(next.prompts.map(p => p.id)).toEqual(['p-kept']);
+    expect(next.unmodifiedClaims.map(c => c.text)).toContain(shared);
+    for (const claim of next.unmodifiedClaims) {
+      expect(claim.text).not.toContain(own);
+      expect(claim.owners).toEqual([{ id: 'p-reverted' }]);
+    }
+  });
+
+  it('protects short shared prompts too when an edit is reverted', () => {
+    const setDir = makeTmp('aot-revert-short-');
+    const waveDir = makeTmp('aot-revert-short-wave-');
+    const prompt = id => ({
+      id,
+      name: id,
+      description: '',
+      pieces: ['Use grep.'],
+      identifiers: [],
+      identifierMap: {},
+      version: '2.1.340',
+    });
+    writeMd(setDir, 'p-kept', 'Use find.');
+    writeMd(setDir, 'p-reverted', 'Grep.');
+    fs.writeFileSync(
+      path.join(setDir, 'baselines.json'),
+      JSON.stringify({
+        format: 'aot-baselines-v1',
+        ccVersion: '2.1.340',
+        prompts: [prompt('p-kept'), prompt('p-reverted')],
+        unmodifiedClaims: [],
+      })
+    );
+    fs.writeFileSync(
+      path.join(waveDir, 'r.json'),
+      JSON.stringify({ action: 'revert', id: 'p-reverted' })
+    );
+    mergeWaveOutputs({ setDir, waveDir });
+    const next = JSON.parse(
+      fs.readFileSync(path.join(setDir, 'baselines.json'), 'utf8')
+    );
+    expect(next.unmodifiedClaims).toEqual([
+      { text: 'Use grep.', owners: [{ id: 'p-reverted' }] },
+    ]);
+  });
+
   it('rejects dense minified JS while keeping long prose containing return', () => {
     const prose =
       'When summarizing changes, return a concise summary of the files modified and highlight any breaking changes for the user without repeating raw diffs. '.repeat(

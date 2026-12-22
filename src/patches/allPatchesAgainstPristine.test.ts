@@ -39,7 +39,6 @@ import { writeStatuslineUpdateThrottle } from './statuslineUpdateThrottle';
 import { writeInputChevronColor } from './inputChevronColor';
 import { writeSessionColor } from './sessionColor';
 import { writePatchesAppliedIndication } from './patchesAppliedIndication';
-import { writeTableFormat } from './tableFormat';
 import { writeThemes } from './themes';
 import { writeThinkingVerbs } from './thinkingVerbs';
 import { writeThinkerFormat } from './thinkerFormat';
@@ -336,7 +335,6 @@ const INVOCATIONS: Record<PatchId, (src: string) => string | null> = {
       true,
       true
     ),
-  'table-format': c => writeTableFormat(c, 'clean'),
   themes: c => writeThemes(c, DEFAULT_SETTINGS.themes),
   'thinking-verbs': c =>
     writeThinkingVerbs(c, ['Ruminating', 'Percolating', 'Noodling']),

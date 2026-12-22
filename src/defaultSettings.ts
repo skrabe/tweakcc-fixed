@@ -694,7 +694,6 @@ export const DEFAULT_SETTINGS: Settings = {
     mcpServerBatchSize: null,
     statuslineThrottleMs: null,
     statuslineUseFixedInterval: false,
-    tableFormat: 'default',
     enableSessionMemory: true,
     enableDreamMode: false,
     fixSummarizeFromHere: true,

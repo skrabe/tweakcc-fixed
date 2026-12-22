@@ -6,13 +6,14 @@ import {
   literalAnchoredStats,
 } from './literalAnchoredSearch';
 import {
-  PUSH_TOP_PATTERN_FORMATTED,
-  PUSH_TOP_PATTERN_MINIFIED,
-} from './patches/tableFormat';
-import {
   THEME_NAME_MAP_PATTERN,
   THEME_VAR_ASSIGN_PATTERN,
 } from './patches/themes';
+
+const PUSH_TOP_PATTERN_MINIFIED = /([$\w]+)\.push\(([$\w]+)\("top"\)\),/g;
+
+const PUSH_TOP_PATTERN_FORMATTED =
+  /([$\w]+)\.push\(\s*([$\w]+)\(\s*"top"\s*\)\s*\)\s*,\s*/g;
 
 const PATTERNS: RegExp[] = [
   PUSH_TOP_PATTERN_MINIFIED,

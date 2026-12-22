@@ -28,6 +28,7 @@ import {
   type AotPreloadRuntimeConfig,
 } from './preloadRuntime';
 import {
+  makeOverrideDecoder,
   applyAotSystemPromptsAndReminders,
   splitByMustachePlaceholders,
   splitTemplateByInterpolations,
@@ -319,6 +320,27 @@ describe('DataTable DataWord & version indication', () => {
   });
 });
 
+describe('makeOverrideDecoder', () => {
+  const decode = (override: string, original: string) =>
+    makeOverrideDecoder(override, original)(override);
+
+  it('removes template escapes from text written in source form', () => {
+    expect(decode('Run \\`ls\\` in \\${HOME}.', 'Use \\`ls\\`.')).toBe(
+      'Run `ls` in ${HOME}.'
+    );
+    expect(decode('"\\\\n" joins \\`a\\`', '"\\\\n" and \\`a\\`')).toBe(
+      '"\\n" joins `a`'
+    );
+  });
+
+  it('leaves plain text and real backslashes alone', () => {
+    const plain = 'Match /\\s+PS1\\s*=/ and `use Foo\\Bar`.';
+    expect(decode(plain, 'Match /\\\\s+PS1/ and \\`use\\`.')).toBe(plain);
+    const mixed = 'Write `x` as \\`x\\` inside a template.';
+    expect(decode(mixed, 'Write `x` as \\`x\\`.')).toBe(mixed);
+  });
+});
+
 describe('AOT preload runtime generation & safety invariants', () => {
   const sampleConfig: AotPreloadRuntimeConfig = {
     tweakccVersion: '2.9.44',
@@ -389,7 +411,6 @@ describe('AOT preload runtime generation & safety invariants', () => {
       proxyPromptRules: [
         {
           id: 'system-prompt-fast-mode-environment-note',
-          surface: 'system',
           chunks: [
             'Fast mode for Claude Code switches the session to ',
             '. Toggle with /fast.',
@@ -401,7 +422,6 @@ describe('AOT preload runtime generation & safety invariants', () => {
         },
         {
           id: 'system-prompt-coordinator-mode',
-          surface: 'system',
           chunks: [
             'Coordinator orchestrates engineering tasks cleanly. ',
             ' Long verbose examples mentioning ',
@@ -414,7 +434,6 @@ describe('AOT preload runtime generation & safety invariants', () => {
         },
         {
           id: 'tool-description-snooze-delay',
-          surface: 'tools',
           chunks: [
             'Schedule resume in dynamic mode using ',
             ' with default verbose guidance ',
@@ -427,7 +446,6 @@ describe('AOT preload runtime generation & safety invariants', () => {
         },
         {
           id: 'tool-parameter-snooze-delay',
-          surface: 'tools',
           chunks: [
             'Delay in seconds before next autonomous wakeup tick (max ',
             ' seconds).',
@@ -439,7 +457,6 @@ describe('AOT preload runtime generation & safety invariants', () => {
         },
         {
           id: 'system-prompt-emdash-models',
-          surface: 'system',
           chunks: [
             'The most recent Claude models are the Claude 5 family. Model IDs — ',
             '. Default to the latest models.',
@@ -806,6 +823,7 @@ const proxyResp = await fetch(proxyUrl + '/v1/messages', {
     ],
     tools: [
       { name: 'Bash', description: 'Run bash\\n\\nLegacy Bash suffix' },
+      { name: 'Agent', description: 'Agent tool.\\n\\nCoordinator orchestrates engineering tasks cleanly. X Long verbose examples mentioning Y end here.' },
       {
         name: 'ScheduleWakeup',
         description: 'Schedule resume in dynamic mode using <tick> with default verbose guidance blah blah omitted cleanly.',
@@ -886,17 +904,20 @@ if (
 if (!received.tools[0].description.includes('Use fff files') || received.tools[0].description.includes('Legacy Bash suffix')) {
   throw new Error('fff bash guidance transform failed: ' + received.tools[0].description);
 }
-if (received.tools[1].description !== 'Resume via <tick>.') {
-  throw new Error('proxyPromptRules tool description trim failed: ' + received.tools[1].description);
+if (received.tools[1].description !== 'Agent tool.\\n\\nCoordinator active. X Ready.') {
+  throw new Error('system-prompt rule did not reach a tool description: ' + received.tools[1].description);
 }
-if (received.tools[1].input_schema.properties.delay.description !== 'Delay in seconds (max 3600s).') {
-  throw new Error('proxyPromptRules tool input_schema description trim failed: ' + received.tools[1].input_schema.properties.delay.description);
+if (received.tools[2].description !== 'Resume via <tick>.') {
+  throw new Error('proxyPromptRules tool description trim failed: ' + received.tools[2].description);
+}
+if (received.tools[2].input_schema.properties.delay.description !== 'Delay in seconds (max 3600s).') {
+  throw new Error('proxyPromptRules tool input_schema description trim failed: ' + received.tools[2].input_schema.properties.delay.description);
 }
 if (
-  received.tools[1].input_schema.properties.literalConst.const.description !== 'Delay in seconds before next autonomous wakeup tick (max 99 seconds).' ||
-  received.tools[1].input_schema.properties.literalEnum.enum[0].description !== 'Delay in seconds before next autonomous wakeup tick (max 88 seconds).'
+  received.tools[2].input_schema.properties.literalConst.const.description !== 'Delay in seconds before next autonomous wakeup tick (max 99 seconds).' ||
+  received.tools[2].input_schema.properties.literalEnum.enum[0].description !== 'Delay in seconds before next autonomous wakeup tick (max 88 seconds).'
 ) {
-  throw new Error('proxyPromptRules mutated const/enum literal values in input_schema: ' + JSON.stringify(received.tools[1].input_schema.properties));
+  throw new Error('proxyPromptRules mutated const/enum literal values in input_schema: ' + JSON.stringify(received.tools[2].input_schema.properties));
 }
 if (received.messages[0].content.length !== 1 || received.messages[0].content[0].text !== '<system-reminder></system-reminder>') {
   throw new Error('standalone user reminder prompt was not preserved or IDE reminder not suppressed: ' + JSON.stringify(received.messages[0].content));

@@ -1,6 +1,42 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  extractClaimChunksForPrompt,
+  isClaimable,
+} from './buildAotBaselines.mjs';
+
+const returnClaimsToStock = (claims, reverted, edited) => {
+  if (reverted.length === 0) return claims;
+  const editedKeys = new Set(
+    edited.flatMap(p => extractClaimChunksForPrompt(p).map(c => c.trim()))
+  );
+  const byKey = new Map(
+    claims.map(c => [c.text.trim(), { ...c, owners: [...c.owners] }])
+  );
+  for (const prompt of reverted) {
+    if (prompt.asset) continue;
+    for (const chunk of extractClaimChunksForPrompt(prompt)) {
+      const key = chunk.trim();
+      if (!isClaimable(key, prompt)) continue;
+      let entry = byKey.get(key);
+      if (!entry) {
+        if (!editedKeys.has(key)) continue;
+        entry = { text: chunk, owners: [] };
+        byKey.set(key, entry);
+      }
+      if (entry.owners.some(o => o.id === prompt.id)) continue;
+      entry.owners.push({
+        id: prompt.id,
+        ...(prompt.platforms?.length > 0
+          ? { platforms: prompt.platforms }
+          : {}),
+      });
+      entry.owners.sort((a, b) => a.id.localeCompare(b.id));
+    }
+  }
+  return [...byKey.values()].sort((a, b) => a.text.localeCompare(b.text));
+};
 
 const atomicWriteJson = (filePath, value, pretty = false) => {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -80,12 +116,12 @@ export const mergeWaveOutputs = ({
           markdown: item.markdown,
           baseline: item.baseline,
         });
-      } else if (item.action === 'archive') {
+      } else if (item.action === 'archive' || item.action === 'revert') {
         if (typeof item.id !== 'string' || item.id.length === 0) {
-          throw new Error(`Invalid archive patch in ${file}`);
+          throw new Error(`Invalid ${item.action} patch in ${file}`);
         }
         operations.push({
-          action: 'archive',
+          action: item.action,
           id: item.id,
           archiveDir: item.archiveDir ?? archiveDir,
         });
@@ -119,10 +155,12 @@ export const mergeWaveOutputs = ({
   const counts = {
     updated: 0,
     archived: 0,
+    reverted: 0,
     skippedRecorded: 0,
     platformsUpdated: 0,
   };
 
+  const reverted = [];
   for (const op of operations) {
     if (op.action === 'update') {
       const mdPath = path.join(setDir, `${op.id}.md`);
@@ -135,7 +173,7 @@ export const mergeWaveOutputs = ({
         version: targetVersion ?? op.baseline.version ?? baselines.ccVersion,
       });
       counts.updated++;
-    } else if (op.action === 'archive') {
+    } else if (op.action === 'archive' || op.action === 'revert') {
       const mdPath = path.join(setDir, `${op.id}.md`);
       if (fs.existsSync(mdPath)) {
         if (op.archiveDir) {
@@ -145,8 +183,14 @@ export const mergeWaveOutputs = ({
           fs.unlinkSync(mdPath);
         }
       }
+      const prompt = promptById.get(op.id);
       promptById.delete(op.id);
-      counts.archived++;
+      if (op.action === 'revert') {
+        if (prompt) reverted.push(prompt);
+        counts.reverted++;
+      } else {
+        counts.archived++;
+      }
     } else if (op.action === 'skip') {
       const prev = reviewedSkips[op.hash];
       const nextCtx = op.observedContext ?? 'binary-only';
@@ -180,7 +224,11 @@ export const mergeWaveOutputs = ({
     format: baselines.format,
     ccVersion: targetVersion ?? baselines.ccVersion,
     prompts: [...promptById.values()].sort((a, b) => a.id.localeCompare(b.id)),
-    unmodifiedClaims: unmodifiedClaims ?? baselines.unmodifiedClaims ?? [],
+    unmodifiedClaims: returnClaimsToStock(
+      unmodifiedClaims ?? baselines.unmodifiedClaims ?? [],
+      reverted,
+      [...promptById.values()]
+    ),
   };
 
   atomicWriteJson(baselinesPath, nextBaselines, false);

@@ -112,6 +112,8 @@ function getInvocationCommand(): string {
 // Patch Results Display
 // =============================================================================
 
+const MAX_LISTED_EDITS = 30;
+
 /**
  * Prints patch results to console, organized by group.
  * Respects --show-unchanged flag for filtering.
@@ -181,6 +183,27 @@ function printPatchResults(
           ? ` ${chalk.gray('—')} ${chalk.gray(result.description)}`
           : '';
       console.log(`    ${status} ${result.name}${details}${description}`);
+    }
+  }
+
+  const dead = results.filter(
+    r =>
+      !r.applied &&
+      r.skipped &&
+      (r.group === PatchGroup.SYSTEM_PROMPTS || r.id.startsWith('reminder:'))
+  );
+  if (dead.length > 0 && !isShowUnchanged()) {
+    console.log(
+      chalk.yellow(`\n  ${dead.length} prompt edit(s) did NOT take effect:`)
+    );
+    for (const r of dead.slice(0, MAX_LISTED_EDITS)) {
+      const id = r.id.replace(/^reminder:/, 'system-reminders/');
+      console.log(`    ${chalk.yellow('⊘')} ${id}: ${r.details ?? ''}`);
+    }
+    if (dead.length > MAX_LISTED_EDITS) {
+      console.log(
+        `    … and ${dead.length - MAX_LISTED_EDITS} more: run --validate-system-prompts`
+      );
     }
   }
 
@@ -750,16 +773,13 @@ async function runAotPromptValidation(
   }
   console.log(
     chalk.dim(
-      `  ${report.catalogCount} catalogue entries, ${report.checked} modified overrides checked, ${report.matched} matched in AOT string pool`
+      `  ${report.catalogCount} catalogue entries, ${report.checked} edits checked, ${report.matched} take effect`
     )
   );
   for (const f of report.findings) {
-    const line = `  [${f.severity}] ${f.promptId}: ${f.message}`;
-    if (f.severity === 'error') console.log(chalk.red(line));
-    else console.log(chalk.yellow(line));
+    console.log(chalk.red(`  ${f.promptId}: ${f.message}`));
   }
-  const errorCount = report.findings.filter(f => f.severity === 'error').length;
-  const warnCount = report.findings.length - errorCount;
+  const errorCount = report.findings.length;
   if (
     errorCount > 0 ||
     report.catalogCount === 0 ||
@@ -767,7 +787,7 @@ async function runAotPromptValidation(
   ) {
     console.error(
       chalk.red(
-        `Validation failed: ${errorCount} error(s), ${warnCount} warning(s).`
+        `Validation failed: ${errorCount} edit(s) do not reach Claude Code. Fix or delete each one.`
       )
     );
     process.exit(1);

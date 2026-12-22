@@ -43,6 +43,12 @@ const {
   loadAotInventory,
 } = require('./lib/aotInventory.cjs');
 
+import {
+  findEditsThatDidNotLand,
+  readEdits,
+  readEmbeddedProxy,
+} from './lib/editsLand.mjs';
+
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // minified `${var}` tokens: 1-4 alnum/$ chars, not an ALL_CAPS tweakcc name.
@@ -501,6 +507,7 @@ export const runAotSafetyHarness = (
 
     let parses = false;
     let overlayVerified = true;
+    let landing = null;
     const missingOverlayNeedles = [];
     try {
       const inv = inspectBinary(binCopy);
@@ -519,8 +526,22 @@ export const runAotSafetyHarness = (
           }
         }
       }
-    } catch {
+      const { bodies, baselines } = readEdits([overrideSet, ...overlayDirs]);
+      if (parses && baselines) {
+        landing = findEditsThatDidNotLand({
+          bodies,
+          baselines,
+          pristine: inspectBinary(pristine),
+          patched: inv,
+          proxy: readEmbeddedProxy(fs.readFileSync(binCopy)),
+          platform: process.env.TWEAKCC_TARGET_PLATFORM || process.platform,
+        });
+      }
+    } catch (err) {
       parses = false;
+      console.log(
+        `inspection failed: ${err instanceof Error ? err.message : err}`
+      );
     }
     console.log(`apply ran:         ${applyOk} (exit ${applyExit})`);
     for (const line of cnfBlock) console.log(line);
@@ -531,16 +552,24 @@ export const runAotSafetyHarness = (
         `overlay verified:  ${overlayVerified}${missingOverlayNeedles.length ? ` (missing: ${missingOverlayNeedles.join(', ')})` : ''}`
       );
     }
-    console.log(`introduced minified \${var}: skipped (AOT)`);
-    console.log(`introduced raw non-ASCII: skipped (AOT)`);
+    if (landing) {
+      console.log(
+        `edits in effect:   ${landing.checked - landing.problems.length} of ${landing.checked}`
+      );
+      for (const { id, problem } of landing.problems) {
+        console.log(`  ${id}: ${problem}`);
+      }
+    }
     console.log(`patched parses:    ${parses}`);
     const ok =
       applyOk &&
       cnf === 0 &&
       cannotApply === 0 &&
       failedLines.length === 0 &&
+      !/did NOT take effect/.test(log) &&
       parses &&
-      overlayVerified;
+      overlayVerified &&
+      (landing === null || landing.problems.length === 0);
     if (!ok) {
       console.log('--- apply output (tail) ---');
       for (const l of applyFailureTail(log, 30)) console.log(l);

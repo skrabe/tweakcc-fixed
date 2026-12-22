@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS } from '../defaultSettings';
-import type { TableFormat, Theme } from '../types';
+import type { Theme } from '../types';
 import { AOT_IMAGE_SECTION, type AotImageView } from './image';
 
 export interface DataTablePatchResult {
@@ -137,39 +137,6 @@ const locateStringArrayByLeadingPair = (
     pos = pt.indexOf(pair, pos + 8);
   }
   return null;
-};
-
-const locateExact4ElementStringArray = (
-  view: AotImageView,
-  expected: readonly [string, string, string, string]
-): LocatedDataArray | null => {
-  const pt = view.sectionBytes(AOT_IMAGE_SECTION.ProgramTables);
-  const cids = expected.map(t => findExactCid(view, t));
-  if (cids.some(c => c === null)) return null;
-  const seq = Buffer.concat(cids.map(c => encodeDataWordBuf(c!)));
-  const matches: LocatedDataArray[] = [];
-  let pos = pt.indexOf(seq);
-  while (pos >= 16) {
-    if (pos % 8 === 0) {
-      const hdr = pt.readBigUInt64LE(pos - 16);
-      const ih = pt.readBigUInt64LE(pos - 8);
-      if (
-        Number(hdr & 0xffffffffn) === 4 &&
-        Number(ih & 0xffffffffn) === 4 &&
-        Number(ih >> 32n) === 4
-      ) {
-        matches.push({
-          headerOffset: pos - 16,
-          indexingHeaderOffset: pos - 8,
-          elementsOffset: pos,
-          count: 4,
-          elementCids: cids as number[],
-        });
-      }
-    }
-    pos = pt.indexOf(seq, pos + 8);
-  }
-  return matches.length === 1 ? matches[0] : null;
 };
 
 export const encodePatchedStringArray = (
@@ -459,76 +426,6 @@ export const patchAotSpinnerChars = (
   };
 };
 
-export const patchAotTableFormat = (
-  view: AotImageView,
-  tableFormat: TableFormat
-): DataTablePatchResult => {
-  const programTablesPatches: Array<{ offset: number; data: Buffer }> = [];
-  const stringConstantReplacements = new Map<number, string>();
-  const normalized =
-    (tableFormat as string) === 'markdown' ? 'ascii' : tableFormat;
-  if (normalized !== 'ascii' && normalized !== 'clean') {
-    return {
-      applied: false,
-      details: `table format "${tableFormat}" requires inter-row separator code patch (not yet supported on Bun AOT)`,
-      programTablesPatches,
-      stringConstantReplacements,
-    };
-  }
-
-  const topArr = locateExact4ElementStringArray(view, ['┌', '─', '┬', '┐']);
-  const midArr = locateExact4ElementStringArray(view, ['├', '─', '┼', '┤']);
-  const botArr = locateExact4ElementStringArray(view, ['└', '─', '┴', '┘']);
-  if (!topArr || !midArr || !botArr) {
-    return {
-      applied: false,
-      details: 'table border DataTable arrays not found in AOT image',
-      programTablesPatches,
-      stringConstantReplacements,
-    };
-  }
-
-  const emptyCid = findExactCid(view, '') ?? undefined;
-  const pipeCid = findExactCid(view, '|') ?? undefined;
-  const dashCid = findExactCid(view, '-') ?? undefined;
-  if (
-    emptyCid === undefined ||
-    (normalized === 'ascii' && (pipeCid === undefined || dashCid === undefined))
-  ) {
-    return {
-      applied: false,
-      details: 'required ASCII border glyphs not found in AOT string pool',
-      programTablesPatches,
-      stringConstantReplacements,
-    };
-  }
-
-  const write4 = (
-    arr: LocatedDataArray,
-    cids: [number, number, number, number]
-  ) => {
-    const buf = Buffer.alloc(32);
-    for (let i = 0; i < 4; i++) {
-      buf.writeBigUInt64LE(encodeDataWordStringConstant(cids[i]), i * 8);
-    }
-    programTablesPatches.push({ offset: arr.elementsOffset, data: buf });
-  };
-
-  write4(topArr, [emptyCid, emptyCid, emptyCid, emptyCid]);
-  write4(botArr, [emptyCid, emptyCid, emptyCid, emptyCid]);
-  if (normalized === 'ascii') {
-    write4(midArr, [pipeCid!, dashCid!, pipeCid!, pipeCid!]);
-  }
-
-  return {
-    applied: true,
-    partial: true,
-    details: `${normalized} table border glyphs patched via DataTable (inter-row separator removal requires JS patch)`,
-    programTablesPatches,
-    stringConstantReplacements,
-  };
-};
-
 interface LocatedThemeObject {
   themeId: string;
   headerOffset: number;
@@ -687,32 +584,43 @@ const locateBuiltInThemeObjects = (
   }
   if (bestGroup.length !== 6) return [];
 
-  const classify = (texts: Array<string | null>): string => {
-    let ansiCount = 0;
-    let rgbCount = 0;
-    let firstAnsi: string | null = null;
-    for (const t of texts) {
-      if (!t) continue;
-      if (t.startsWith('ansi:')) {
-        ansiCount++;
-        if (firstAnsi === null) firstAnsi = t;
-      } else if (t.startsWith('rgb(')) {
-        rgbCount++;
-      }
-    }
-    if (ansiCount > rgbCount) {
-      return firstAnsi === 'ansi:magentaBright' ? 'dark-ansi' : 'light-ansi';
-    }
-    const joined = texts.filter(Boolean).join('|');
-    if (joined.includes('rgb(253,93,177)')) return 'dark';
-    if (joined.includes('rgb(51,153,255)')) return 'dark-daltonized';
-    if (joined.includes('rgb(255,0,135)')) return 'light';
-    if (joined.includes('rgb(0,102,204)')) return 'light-daltonized';
-    return 'unknown';
-  };
+  const isAnsi = (colors: Iterable<string | null>): boolean =>
+    [...colors].filter(c => c?.startsWith('ansi:')).length > 20;
+  const shippedThemes = DEFAULT_SETTINGS.themes.map(theme => ({
+    id: theme.id,
+    colors: new Set<string | null>(Object.values(theme.colors)),
+    ansi: isAnsi(Object.values(theme.colors)),
+  }));
+  const scores = bestGroup
+    .flatMap((candidate, index) =>
+      shippedThemes
+        .filter(theme => !theme.ansi)
+        .map(({ id, colors }) => ({
+          index,
+          id,
+          shared: candidate.slotTexts.filter(t => t !== null && colors.has(t))
+            .length,
+        }))
+    )
+    .filter(s => s.shared > 0)
+    .sort((x, y) => y.shared - x.shared);
+  const themeIdByIndex = new Map<number, string>();
+  const taken = new Set<string>();
+  bestGroup.forEach((candidate, index) => {
+    if (!isAnsi(candidate.slotTexts)) return;
+    const first = candidate.slotTexts.find(t => t?.startsWith('ansi:'));
+    const id = first === 'ansi:magentaBright' ? 'dark-ansi' : 'light-ansi';
+    themeIdByIndex.set(index, id);
+    taken.add(id);
+  });
+  for (const { index, id } of scores) {
+    if (themeIdByIndex.has(index) || taken.has(id)) continue;
+    themeIdByIndex.set(index, id);
+    taken.add(id);
+  }
 
-  return bestGroup.map(g => ({
-    themeId: classify(g.slotTexts),
+  return bestGroup.map((g, index) => ({
+    themeId: themeIdByIndex.get(index) ?? 'unknown',
     headerOffset: g.offset,
     count: g.count,
     slotCids: g.slotCids,
@@ -801,7 +709,14 @@ export const patchAotThemes = (
     if (builtInIds.has(t.id)) {
       themeById.set(t.id, t);
     } else {
-      customExtraThemes.push(t.id);
+      const shipped = DEFAULT_SETTINGS.themes.find(d => d.id === t.id);
+      const edited =
+        !shipped ||
+        Object.entries(t.colors).some(
+          ([key, color]) =>
+            shipped.colors[key as keyof Theme['colors']] !== color
+        );
+      if (edited) customExtraThemes.push(t.id);
     }
   }
 
@@ -812,16 +727,24 @@ export const patchAotThemes = (
     newColor: string;
   }> = [];
   const changedSlotUsesByCid = new Map<number, number>();
+  const missingColors = new Set<string>();
 
   for (const obj of located) {
     const userTheme = themeById.get(obj.themeId);
     if (!userTheme) continue;
+    const shipped = DEFAULT_SETTINGS.themes.find(t => t.id === obj.themeId);
     for (const [colorKey, newColor] of Object.entries(userTheme.colors)) {
       if (!newColor) continue;
+      if (shipped?.colors[colorKey as keyof Theme['colors']] === newColor) {
+        continue;
+      }
       const slotIdx = keyToSlot.get(colorKey);
-      if (slotIdx === undefined || slotIdx >= obj.slotCids.length) continue;
-      const oldCid = obj.slotCids[slotIdx];
-      if (oldCid === null) continue;
+      const oldCid =
+        slotIdx === undefined ? null : (obj.slotCids[slotIdx] ?? null);
+      if (slotIdx === undefined || oldCid === null) {
+        missingColors.add(colorKey);
+        continue;
+      }
       const oldColor = view.decodeStringConstant(oldCid);
       if (newColor === oldColor) continue;
       plannedFieldChanges.push({ obj, slotIdx, oldCid, newColor });
@@ -894,9 +817,14 @@ export const patchAotThemes = (
       `${skippedShared} shared color(s) skipped to avoid clobbering other themes`
     );
   }
+  if (missingColors.size > 0) {
+    notes.push(
+      `not used by this Claude Code build: ${[...missingColors].sort().join(', ')}`
+    );
+  }
   if (customExtraThemes.length > 0) {
     notes.push(
-      `custom theme IDs not injectable via DataTable: ${customExtraThemes.join(', ')}`
+      `these themes can't be added or changed in this Claude Code build: ${customExtraThemes.join(', ')}`
     );
   }
 

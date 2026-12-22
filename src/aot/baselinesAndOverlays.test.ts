@@ -27,6 +27,7 @@ import {
   loadLayeredAotBaselines,
 } from './baselines';
 import { encodeDataWordBuf } from './dataTable';
+import { applyProxyPromptRule } from './preloadRuntime';
 import {
   applyAotSystemPromptsAndReminders,
   validateAotSystemPrompts,
@@ -590,7 +591,7 @@ describe('baselines.json and AOT prompt layering', () => {
     expect(await hasUnappliedSystemPromptChanges(baseDir, [ovDir])).toBe(false);
   });
 
-  it('patches unique unowned constant-folded chunks/slots in place, warns on ambiguous folds, and errors on genuine drift', async () => {
+  it('patches unique unowned constant-folded chunks/slots in place and errors on ambiguous folds and genuine drift', async () => {
     const chunkHead = 'Introductory section that remains standalone in AOT.';
     const foldedChunk =
       'Second template chunk verbatim folded into a larger Bun AOT string constant.';
@@ -622,7 +623,7 @@ describe('baselines.json and AOT prompt layering', () => {
       path.join(baseDir, 'prompt-folded-chunk.md'),
       makePromptMd(
         'Folded Chunk',
-        `${chunkHead}\${VAR_A}Shortened \\\`folded\\\` body.`
+        `${chunkHead}\${VAR_A}Shortened \\\`folded\\\` /\\d+\\.log/ body.`
       )
     );
     await fs.writeFile(
@@ -722,7 +723,7 @@ describe('baselines.json and AOT prompt layering', () => {
       skipReminders: true,
     });
     expect(applied.stringConstantReplacements.get(1)).toBe(
-      'PREFIX_INLINED_CONSTANT_Shortened `folded` body._SUFFIX_INLINED'
+      'PREFIX_INLINED_CONSTANT_Shortened `folded` /\\d+\\.log/ body._SUFFIX_INLINED'
     );
     expect(applied.stringConstantReplacements.get(2)).toBe(
       'BASH_TEMPLATE_FOLDED_Shortened folded slot literal override text_PR_SUMMARY_TEMPLATE'
@@ -740,7 +741,7 @@ describe('baselines.json and AOT prompt layering', () => {
     const byId = new Map(val.findings.map(f => [f.promptId, f]));
     expect(byId.has('prompt-folded-chunk')).toBe(false);
     expect(byId.has('prompt-folded-slot')).toBe(false);
-    expect(byId.get('prompt-ambiguous-folded-chunk')?.severity).toBe('warning');
+    expect(byId.get('prompt-ambiguous-folded-chunk')?.severity).toBe('error');
     expect(byId.get('prompt-ambiguous-folded-chunk')?.message).toContain(
       'constant-folded into a larger AOT string constant'
     );
@@ -978,7 +979,189 @@ describe('baselines.json and AOT prompt layering', () => {
     expect(res.programTablesPatches).toHaveLength(1);
   });
 
-  it('compiles strictly bounded proxyPromptRules for system/tools overrides while enforcing drift, surface, and multi-consumer guards', async () => {
+  it('reports edits that change nothing instead of passing over them', async () => {
+    const editedText = 'Original wording that the edit really shortens.';
+    const sameText = 'Run `git status` first and report what you find.';
+    const image = buildSyntheticAotImage([editedText, sameText]);
+    const view = new AotImageView(image);
+    const graph = makeDummyGraph(image);
+    const baseDir = await makeTempDir('tweakcc-verdicts-');
+    await fs.writeFile(
+      path.join(baseDir, 'prompt-edited.md'),
+      makePromptMd('Edited', 'Shorter wording.')
+    );
+    await fs.writeFile(
+      path.join(baseDir, 'prompt-same.md'),
+      makePromptMd('Same', sameText)
+    );
+    const entry = (id: string, piece: string) => ({
+      id,
+      name: id,
+      description: '',
+      pieces: [piece],
+      identifiers: [],
+      identifierMap: {},
+      version: '2.1.340',
+    });
+    await fs.writeFile(
+      path.join(baseDir, AOT_BASELINES_FILENAME),
+      JSON.stringify({
+        format: AOT_BASELINES_FORMAT,
+        ccVersion: '2.1.340',
+        prompts: [
+          entry('prompt-edited', editedText),
+          entry('prompt-same', sameText.replaceAll('`', '\\`')),
+        ],
+      })
+    );
+    const val = await validateAotSystemPrompts({
+      view,
+      graph,
+      ccVersion: '2.1.340',
+      targetPlatform: 'darwin',
+      promptsDir: baseDir,
+      overlayDirs: [],
+    });
+    expect(val.checked).toBe(2);
+    expect(val.matched).toBe(1);
+    expect(val.findings).toEqual([
+      {
+        promptId: 'prompt-same',
+        name: 'Same',
+        severity: 'error',
+        message: 'same text as the original',
+      },
+    ]);
+  });
+
+  it('keeps real backslashes in templated edits and sees them as a change', async () => {
+    const head = 'Match the prompt line with /s+/ inside the file ';
+    const tail = ' and report every hit that you find there.';
+    const plain = 'Split on /s+/ and trim.';
+    const image = buildSyntheticAotImage([head, tail, plain]);
+    const view = new AotImageView(image);
+    const graph = makeDummyGraph(image);
+    const baseDir = await makeTempDir('tweakcc-backslash-');
+    await fs.writeFile(
+      path.join(baseDir, 'system-prompt-wire.md'),
+      makePromptMd('Wire', 'Match /\\s+/ in C:\\temp\\new.')
+    );
+    await fs.writeFile(
+      path.join(baseDir, 'prompt-plain.md'),
+      makePromptMd('Plain', 'Split on /\\s+/ and trim.')
+    );
+    await fs.writeFile(
+      path.join(baseDir, 'inline-broken.md'),
+      'No comment header here.'
+    );
+    const entry = (id: string, pieces: string[], slots: string[]) => ({
+      id,
+      name: id,
+      description: '',
+      pieces,
+      identifiers: slots.map((_, i) => String(i)),
+      identifierMap: Object.fromEntries(slots.map((s, i) => [String(i), s])),
+      version: '2.1.340',
+    });
+    await fs.writeFile(
+      path.join(baseDir, AOT_BASELINES_FILENAME),
+      JSON.stringify({
+        format: AOT_BASELINES_FORMAT,
+        ccVersion: '2.1.340',
+        prompts: [
+          entry('system-prompt-wire', [`${head}\${`, `}${tail}`], ['FILE']),
+          entry('prompt-plain', [plain], []),
+        ],
+      })
+    );
+    const res = await applyAotSystemPromptsAndReminders({
+      view,
+      graph,
+      ccVersion: '2.1.340',
+      targetPlatform: 'darwin',
+      promptsDir: baseDir,
+      overlayDirs: [],
+      skipReminders: true,
+    });
+    expect(res.proxyPromptRules[0]?.outChunks).toEqual([
+      'Match /\\s+/ in C:\\temp\\new.',
+    ]);
+    const byId = new Map(res.results.map(r => [r.id, r]));
+    expect(byId.get('prompt-plain')?.applied).toBe(true);
+    expect([...res.stringConstantReplacements.values()]).toContain(
+      'Split on /\\s+/ and trim.'
+    );
+    expect(byId.get('inline-broken')).toMatchObject({
+      applied: false,
+      skipped: true,
+    });
+  });
+
+  it('refuses a proxy rule that could cut a slot value in half', async () => {
+    const head = 'End every commit message with the attribution line ';
+    const image = buildSyntheticAotImage([head, '.']);
+    const view = new AotImageView(image);
+    const graph = makeDummyGraph(image);
+    const baseDir = await makeTempDir('tweakcc-ambiguous-');
+    await fs.writeFile(
+      path.join(baseDir, 'system-prompt-drops-slot.md'),
+      makePromptMd('Drops', 'Follow the project rules for commits.')
+    );
+    await fs.writeFile(
+      path.join(baseDir, 'system-prompt-keeps-slot.md'),
+      makePromptMd('Keeps', 'Sign commits as ${WHO}.')
+    );
+    const entry = (id: string) => ({
+      id,
+      name: id,
+      description: '',
+      pieces: [`${head}\${`, '}.'],
+      identifiers: ['1'],
+      identifierMap: { '1': 'WHO' },
+      version: '2.1.340',
+    });
+    const resultFor = async (id: string) => {
+      await fs.writeFile(
+        path.join(baseDir, AOT_BASELINES_FILENAME),
+        JSON.stringify({
+          format: AOT_BASELINES_FORMAT,
+          ccVersion: '2.1.340',
+          prompts: [entry(id)],
+        })
+      );
+      const res = await applyAotSystemPromptsAndReminders({
+        view,
+        graph,
+        ccVersion: '2.1.340',
+        targetPlatform: 'darwin',
+        promptsDir: baseDir,
+        overlayDirs: [],
+        skipReminders: true,
+      });
+      return {
+        verdict: res.results.find(r => r.id === id),
+        rule: res.proxyPromptRules.find(r => r.id === id),
+      };
+    };
+    const dropped = await resultFor('system-prompt-drops-slot');
+    expect(dropped.rule).toBeUndefined();
+    expect(dropped.verdict).toMatchObject({ applied: false, skipped: true });
+    await fs.writeFile(
+      path.join(baseDir, 'system-prompt-adds-after-slot.md'),
+      makePromptMd('Adds', 'Sign commits as ${WHO}. Nothing else.')
+    );
+    const added = await resultFor('system-prompt-adds-after-slot');
+    expect(added.rule).toBeUndefined();
+    const kept = await resultFor('system-prompt-keeps-slot');
+    expect(kept.verdict?.applied).toBe(true);
+    if (kept.rule) {
+      expect(
+        applyProxyPromptRule(`${head}J. Smith <j@example.com>.`, kept.rule)
+      ).toBe('Sign commits as J. Smith <j@example.com>.');
+    }
+  });
+
+  it('compiles strictly bounded proxyPromptRules for system/tools overrides while enforcing drift and multi-consumer guards', async () => {
     const fastHead = 'Fast mode switches output speed to ';
     const fastTail = '. Toggle with /fast whenever needed.';
     const coordHead = 'Coordinator orchestrates worker tasks cleanly. ';
@@ -1158,19 +1341,16 @@ describe('baselines.json and AOT prompt layering', () => {
     });
     const rulesById = new Map(res.proxyPromptRules.map(r => [r.id, r]));
     expect(rulesById.get('system-prompt-fast-wipe')).toMatchObject({
-      surface: 'system',
       trimBulletOnEmpty: true,
       outChunks: [''],
       outSlotIndices: [],
     });
     expect(rulesById.get('system-prompt-coordinator-trim')).toMatchObject({
-      surface: 'system',
       trimBulletOnEmpty: false,
       outChunks: ['Coordinator active. ', ' Done.'],
       outSlotIndices: [0],
     });
     expect(rulesById.get('tool-description-fork-shared-tail')).toMatchObject({
-      surface: 'tools',
       trimBulletOnEmpty: false,
       outChunks: ['Fork runs in background.', ''],
       outSlotIndices: [0],

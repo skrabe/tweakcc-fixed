@@ -101,7 +101,12 @@ const extractSlotStringLiterals = expr => {
   return literals;
 };
 
-const extractClaimChunksForPrompt = prompt => {
+export const isClaimable = (text, prompt) =>
+  prompt.identifiers?.length > 0
+    ? text.length >= MIN_TEMPLATE_CHUNK_LENGTH
+    : text.length > 0;
+
+export const extractClaimChunksForPrompt = prompt => {
   if (prompt.asset) return [];
   const chunks = [];
   if (!prompt.identifiers || prompt.identifiers.length === 0) {
@@ -146,11 +151,7 @@ const extractClaimChunksForPrompt = prompt => {
   return chunks;
 };
 
-export const buildAotBaselines = ({
-  catalogPrompts,
-  ccVersion,
-  setDir,
-}) => {
+export const buildAotBaselines = ({ catalogPrompts, ccVersion, setDir }) => {
   const byId = new Map();
   for (const p of catalogPrompts) {
     if (p?.id && !byId.has(p.id)) byId.set(p.id, p);
@@ -174,7 +175,9 @@ export const buildAotBaselines = ({
       continue;
     }
     const rawMd = fs.readFileSync(path.join(setDir, filename), 'utf8');
-    const overrideTrimmed = normalizeLineEndings(stripFrontmatter(rawMd)).trim();
+    const overrideTrimmed = normalizeLineEndings(
+      stripFrontmatter(rawMd)
+    ).trim();
     const baseline = reconstructContentFromPieces(
       cat.pieces,
       cat.identifiers,
@@ -229,7 +232,7 @@ export const buildAotBaselines = ({
     const seenForPrompt = new Set();
     for (const chunk of extractClaimChunksForPrompt(p)) {
       const key = chunk.trim();
-      if (key.length < MIN_TEMPLATE_CHUNK_LENGTH) continue;
+      if (!isClaimable(key, p)) continue;
       if (seenForPrompt.has(key)) continue;
       seenForPrompt.add(key);
       let entry = unmodifiedByKey.get(key);
@@ -246,7 +249,11 @@ export const buildAotBaselines = ({
   const unmodifiedClaims = [];
   for (const [key, entry] of unmodifiedByKey.entries()) {
     const owners = [...entry.owners.values()];
-    if (owners.length >= 2 || modifiedTrimKeys.has(key) || modifiedTrimKeys.has(entry.text)) {
+    if (
+      owners.length >= 2 ||
+      modifiedTrimKeys.has(key) ||
+      modifiedTrimKeys.has(entry.text)
+    ) {
       unmodifiedClaims.push({
         text: entry.text,
         owners: owners.sort((a, b) => a.id.localeCompare(b.id)),
@@ -344,7 +351,8 @@ const main = () => {
 
 if (
   process.argv[1] &&
-  path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)
+  path.resolve(process.argv[1]) ===
+    path.resolve(new URL(import.meta.url).pathname)
 ) {
   main();
 }

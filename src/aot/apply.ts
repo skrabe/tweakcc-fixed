@@ -56,7 +56,6 @@ import {
   patchAotSpinnerChars,
   patchAotSuppressLineNumbersPrompt,
   patchAotSuppressNativeInstallerWarning,
-  patchAotTableFormat,
   patchAotThemes,
   patchAotThinkingVerbs,
   patchAotVersionIndication,
@@ -595,18 +594,6 @@ export const applyAotCustomization = async (
       'thinker-symbol-chars',
       true,
       res.applied ? 'applied' : 'unsupported',
-      res.details
-    );
-  }
-
-  const tableFormatEnabled = (misc?.tableFormat ?? 'default') !== 'default';
-  if (want('table-format', tableFormatEnabled)) {
-    const res = patchAotTableFormat(view, misc!.tableFormat!);
-    mergeDataTableResult(res);
-    recordPatch(
-      'table-format',
-      true,
-      res.partial ? 'partial' : res.applied ? 'applied' : 'unsupported',
       res.details
     );
   }

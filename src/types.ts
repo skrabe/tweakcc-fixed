@@ -91,8 +91,6 @@ export interface ShimmerConfig {
   width: number | null; // null = CC default (3 cells)
 }
 
-export type TableFormat = 'default' | 'ascii' | 'clean' | 'clean-top-bottom';
-
 export type AutoModeClassifierModel = 'default' | 'sonnet' | 'haiku';
 
 /**
@@ -121,7 +119,6 @@ export interface MiscConfig {
   mcpServerBatchSize: number | null;
   statuslineThrottleMs: number | null;
   statuslineUseFixedInterval: boolean;
-  tableFormat: TableFormat;
   enableSessionMemory: boolean;
   enableDreamMode: boolean;
   /** Both rewind patches: summarize-from-here slicing and the rewind header. */
