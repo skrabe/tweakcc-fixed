@@ -1928,6 +1928,7 @@ describe('buildSummarizeFromHerePatch', () => {
   const buildArm64Fixture = (opts?: {
     extraBranch?: boolean;
     extraSelectBranch?: boolean;
+    expandedSelect?: boolean;
     extraSelectBranchCount?: number;
     reverseExtraSelectOperands?: boolean;
     unrelatedExtraSelectOperands?: boolean;
@@ -1994,10 +1995,36 @@ describe('buildSummarizeFromHerePatch', () => {
 
     emit(0xb84dc3e0);
     const cbz1Pc = pc;
-    emit(0x34000060);
-    emit(0xf84d03f5);
-    emit(0x14000002);
-    emit(0xf9409ff5);
+    if (opts?.expandedSelect) {
+      const emitCall = (target: number) =>
+        emit(0x94000000 | (((target - pc) / 4) & 0x03ffffff));
+      code.writeUInt32LE(0xb8400130, 0x10);
+      code.writeUInt32LE(0xaa0003e2, 0x20);
+      code.writeUInt32LE(0xea1c005f, 0x24);
+      code.writeUInt32LE(0xa9bf7bfd, 0x30);
+      emit(0x340001e0);
+      emit(0xd147eb49);
+      emit(0x910f0129);
+      emitCall(0x10);
+      emit(0xaa0103e3);
+      emit(0xaa0003e1);
+      emit(0xf84d03e2);
+      emitCall(0x24);
+      emit(0xf84c83e0);
+      emit(0xaa0103f5);
+      emit(0xaa0303f6);
+      emitCall(0x30);
+      emit(0xaa1503e1);
+      emitCall(0x20);
+      emit(0x14000003);
+      emit(0xaa0103f6);
+      emit(0xf9409ff5);
+    } else {
+      emit(0x34000060);
+      emit(0xf84d03f5);
+      emit(0x14000002);
+      emit(0xf9409ff5);
+    }
 
     if (opts?.extraBranch) {
       emit(0xb84dc3e0);
@@ -2076,6 +2103,40 @@ describe('buildSummarizeFromHerePatch', () => {
     expect(res.functionIndex).toBe(0);
   });
 
+  it('patches the expanded ARM64 slice selection and fork in CC 2.1.355', () => {
+    const { view, extraSelectPcs, cbz1Pc, cbz2Pc } = buildArm64Fixture({
+      extraSelectBranch: true,
+      expandedSelect: true,
+      splitBeforeForkBranch: true,
+    });
+    expect(buildSummarizeFromHerePatch(view).branchOffsets).toEqual([
+      ...extraSelectPcs,
+      cbz1Pc,
+      cbz2Pc,
+    ]);
+  });
+
+  it.each([
+    { offset: 12, ins: 0x94000001, reason: 'unrelated allocation call' },
+    { offset: 24, ins: 0xf84c03e2, reason: 'wrong slice' },
+    { offset: 52, ins: 0x97ffffff, reason: 'unrelated second helper' },
+    {
+      offset: 56,
+      ins: 0x14000002,
+      reason: 'jump into the full-conversation load',
+    },
+    { offset: 64, ins: 0xf940a3f5, reason: 'wrong full conversation' },
+  ])('rejects an expanded ARM64 selection with $reason', ({ offset, ins }) => {
+    const { view, cbz1Pc } = buildArm64Fixture({
+      extraSelectBranch: true,
+      expandedSelect: true,
+    });
+    view.codeBytes().writeUInt32LE(ins, cbz1Pc + offset);
+    expect(() => buildSummarizeFromHerePatch(view)).toThrow(
+      /ARM64 summarize-from-here select/
+    );
+  });
+
   it('refuses ARM64 images with missing compare, mismatched select pairs, unmatched spill loads, unexpected branch count/shape, or missing forkContextMessages', () => {
     expect(() =>
       buildSummarizeFromHerePatch(buildArm64Fixture({ omitCompare: true }).view)
@@ -2124,6 +2185,7 @@ describe('buildSummarizeFromHerePatch', () => {
 
   const buildX86Fixture = (opts?: {
     extraSelectBranch?: boolean;
+    expandedSelect?: boolean;
     extraSelectBranchCount?: number;
     reverseExtraSelectOperands?: boolean;
     unrelatedExtraSelectOperands?: boolean;
@@ -2193,9 +2255,30 @@ describe('buildSummarizeFromHerePatch', () => {
 
     emitBytes([0x8b, 0x45, 0xc4, 0x85, 0xc0]);
     const je1Pc = pc;
-    emitBytes([
-      0x74, 0x06, 0x48, 0x8b, 0x7d, 0xb8, 0xeb, 0x03, 0x48, 0x89, 0xdf,
-    ]);
+    if (opts?.expandedSelect) {
+      const emitCall = (target: number) => {
+        code[pc++] = 0xe8;
+        code.writeInt32LE(target - (pc + 4), pc);
+        pc += 4;
+      };
+      code.set([0x41, 0x81, 0x02, 0, 0, 0xff, 0xff], 0x28);
+      code.set([0x48, 0x89, 0xc2, 0x49, 0x85, 0x55, 0x68], 0x30);
+      code.set([0x55, 0xbe], 0x40);
+      emitBytes([0x74, 0x32, 0x4d, 0x8d, 0x95, 0x10, 0x4a, 0xe0, 0xff]);
+      emitCall(0x28);
+      emitBytes([0x48, 0x89, 0x44, 0x24, 0x48, 0x48, 0x89, 0xc6]);
+      emitBytes([0x48, 0x8b, 0x55, 0xb8]);
+      emitCall(0x33);
+      emitBytes([0x48, 0x8b, 0x7d, 0xb0]);
+      emitCall(0x40);
+      emitBytes([0x48, 0x8b, 0x74, 0x24, 0x48]);
+      emitCall(0x30);
+      emitBytes([0xeb, 0x03, 0x48, 0x89, 0xde, 0x48, 0x89, 0x74, 0x24, 0x48]);
+    } else {
+      emitBytes([
+        0x74, 0x06, 0x48, 0x8b, 0x7d, 0xb8, 0xeb, 0x03, 0x48, 0x89, 0xdf,
+      ]);
+    }
 
     if (opts?.malformedExtraBranch) {
       emitBytes([
@@ -2258,6 +2341,39 @@ describe('buildSummarizeFromHerePatch', () => {
       expect(cp.data.toString('hex')).toBe('9090');
     }
   });
+
+  it('patches the expanded x86_64 slice selection and fork in CC 2.1.355', () => {
+    const { view, extraSelectPcs, je1Pc, je2Pc } = buildX86Fixture({
+      extraSelectBranch: true,
+      expandedSelect: true,
+    });
+    expect(buildSummarizeFromHerePatch(view).branchOffsets).toEqual([
+      ...extraSelectPcs,
+      je1Pc,
+      je2Pc,
+    ]);
+  });
+
+  it.each([
+    { offset: 25, byte: 0xa8, reason: 'wrong slice' },
+    { offset: 36, byte: 0x00, reason: 'unrelated transform call' },
+    { offset: 44, byte: 0x40, reason: 'wrong saved result' },
+    { offset: 46, byte: 0x00, reason: 'unrelated second helper' },
+    { offset: 51, byte: 0x04, reason: 'jump past the join' },
+    { offset: 54, byte: 0xfe, reason: 'wrong full conversation' },
+  ])(
+    'rejects an expanded x86_64 selection with $reason',
+    ({ offset, byte }) => {
+      const { view, je1Pc } = buildX86Fixture({
+        extraSelectBranch: true,
+        expandedSelect: true,
+      });
+      view.codeBytes()[je1Pc + offset] = byte;
+      expect(() => buildSummarizeFromHerePatch(view)).toThrow(
+        /x86_64 summarize-from-here select/
+      );
+    }
+  );
 
   it('refuses x86_64 images missing compare, with mismatched select pairs, unmatched spill loads, unexpected branch count/shape, or missing forkContextMessages mov imm32', () => {
     expect(() =>

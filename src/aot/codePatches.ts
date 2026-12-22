@@ -630,6 +630,60 @@ const decodeArm64SelectPair = (
   return { thenOp, elseOp };
 };
 
+const decodeArm64ExpandedSelect = (
+  code: Buffer,
+  pc: number,
+  targetPc: number,
+  limit: number
+) => {
+  if (targetPc - pc !== 60 || targetPc + 8 > limit) return null;
+  const word = (offset: number) => code.readUInt32LE(pc + offset);
+  const callTarget = (offset: number) => {
+    const ins = word(offset);
+    if (ins >>> 26 !== 0x25) return null;
+    const dest = pc + offset + ((ins << 6) >> 4);
+    return dest >= 0 && dest + 4 <= code.length ? dest : null;
+  };
+
+  const allocate = callTarget(12);
+  const appendSlice = callTarget(28);
+  const transform = callTarget(44);
+  const appendResult = callTarget(52);
+  const thenOp = decodeArm64SelectOperand(word(24));
+  const helperArg = decodeArm64SelectOperand(word(32));
+  const elseOp = decodeArm64SelectOperand(word(64));
+  if (
+    (word(4) & 0xffc003ff) >>> 0 !== 0xd1400349 ||
+    (word(8) & 0xffc003ff) >>> 0 !== 0x91000129 ||
+    allocate === null ||
+    code.readUInt32LE(allocate) !== 0xb8400130 ||
+    word(16) !== 0xaa0103e3 ||
+    word(20) !== 0xaa0003e1 ||
+    thenOp?.kind !== 'stack' ||
+    thenOp.rd !== 2 ||
+    appendResult === null ||
+    appendSlice !== appendResult + 4 ||
+    code.readUInt32LE(appendResult) !== 0xaa0003e2 ||
+    code.readUInt32LE(appendSlice) !== 0xea1c005f ||
+    helperArg?.kind !== 'stack' ||
+    helperArg.rd !== 0 ||
+    sameArm64SelectSource(helperArg, thenOp) ||
+    word(36) !== 0xaa0103f5 ||
+    word(40) !== 0xaa0303f6 ||
+    transform === null ||
+    code.readUInt32LE(transform) !== 0xa9bf7bfd ||
+    word(48) !== 0xaa1503e1 ||
+    word(56) !== 0x14000003 ||
+    word(60) !== 0xaa0103f6 ||
+    elseOp?.kind !== 'stack' ||
+    elseOp.rd !== 21 ||
+    sameArm64SelectSource(helperArg, elseOp)
+  ) {
+    return null;
+  }
+  return { thenOp, elseOp };
+};
+
 const hasArm64CallInRange = (
   code: Buffer,
   startOff: number,
@@ -954,14 +1008,23 @@ const buildArm64SummarizeFromHere = (
     );
   }
 
-  for (let i = 0; i < selectBranches.length; i++) {
-    const sb = selectBranches[i];
+  const pairs = selectBranches.map((sb, i) => {
     const span = sb.targetPc - sb.cbzPc;
+    const expanded =
+      i === 1
+        ? decodeArm64ExpandedSelect(
+            code,
+            sb.cbzPc,
+            sb.targetPc,
+            forkBranch.cbzPc
+          )
+        : null;
     if (
-      span < 8 ||
-      span > 48 ||
+      (!expanded &&
+        (span < 8 ||
+          span > 48 ||
+          hasArm64CallInRange(code, sb.cbzPc + 4, sb.targetPc - 4))) ||
       !isArm64UnconditionalForwardBranch(code.readUInt32LE(sb.targetPc - 4)) ||
-      hasArm64CallInRange(code, sb.cbzPc + 4, sb.targetPc - 4) ||
       scanArm64Uint32LoadOffsets(code, sb.cbzPc + 4, sb.targetPc, forkSid)
         .length > 0
     ) {
@@ -969,19 +1032,11 @@ const buildArm64SummarizeFromHere = (
         `Unexpected ARM64 summarize-from-here select branch #${i + 1} shape (span=${span})`
       );
     }
-  }
+    return expanded ?? decodeArm64SelectPair(code, sb.cbzPc, sb.targetPc);
+  });
 
-  if (selectBranches.length === 2) {
-    const p0 = decodeArm64SelectPair(
-      code,
-      selectBranches[0].cbzPc,
-      selectBranches[0].targetPc
-    );
-    const p1 = decodeArm64SelectPair(
-      code,
-      selectBranches[1].cbzPc,
-      selectBranches[1].targetPc
-    );
+  if (pairs.length === 2) {
+    const [p0, p1] = pairs;
     if (
       !p0 ||
       !p1 ||
@@ -1388,6 +1443,56 @@ const decodeX86SelectPair = (
   return { thenOp, elseOp };
 };
 
+const decodeX86ExpandedSelect = (
+  code: Buffer,
+  pc: number,
+  targetPc: number,
+  limit: number
+) => {
+  if (targetPc - pc !== 50 || targetPc + 8 > limit) return null;
+  const matches = (offset: number, ...bytes: number[]) =>
+    bytes.every((byte, i) => code[pc + offset + i] === byte);
+  const callTarget = (offset: number) => {
+    if (code[pc + offset] !== 0xe8) return null;
+    const dest = pc + offset + 5 + code.readInt32LE(pc + offset + 1);
+    return dest >= 0 && dest + 3 <= code.length ? dest : null;
+  };
+
+  const allocate = callTarget(7);
+  const appendSlice = callTarget(24);
+  const transform = callTarget(33);
+  const appendResult = callTarget(43);
+  const thenOp = decodeX86SelectMov64(code, pc + 20, pc + 24);
+  const helperArg = decodeX86SelectMov64(code, pc + 29, pc + 33);
+  const elseOp = decodeX86SelectMov64(code, targetPc, targetPc + 3);
+  if (
+    !matches(0, 0x4d, 0x8d, 0x95) ||
+    allocate === null ||
+    !matches(allocate - pc, 0x41, 0x81, 0x02, 0, 0, 0xff, 0xff) ||
+    !matches(12, 0x48, 0x89, 0x44, 0x24, 0x48) ||
+    !matches(17, 0x48, 0x89, 0xc6) ||
+    thenOp?.kind !== 'stack' ||
+    thenOp.dstReg !== 2 ||
+    appendResult === null ||
+    appendSlice !== appendResult + 3 ||
+    !matches(appendResult - pc, 0x48, 0x89, 0xc2) ||
+    !matches(appendSlice - pc, 0x49, 0x85, 0x55, 0x68) ||
+    helperArg?.kind !== 'stack' ||
+    helperArg.dstReg !== 7 ||
+    sameX86SelectSource(helperArg, thenOp) ||
+    transform === null ||
+    !matches(transform - pc, 0x55, 0xbe) ||
+    !matches(38, 0x48, 0x8b, 0x74, 0x24, 0x48) ||
+    !matches(48, 0xeb, 0x03) ||
+    elseOp?.kind !== 'reg' ||
+    elseOp.dstReg !== 6 ||
+    !matches(53, 0x48, 0x89, 0x74, 0x24, 0x48)
+  ) {
+    return null;
+  }
+  return { thenOp, elseOp };
+};
+
 const isX86ForwardJmpBefore = (
   code: Buffer,
   regionStart: number,
@@ -1601,13 +1706,15 @@ const buildX86SummarizeFromHere = (
     );
   }
 
-  for (let i = 0; i < selectBranches.length; i++) {
-    const sb = selectBranches[i];
+  const pairs = selectBranches.map((sb, i) => {
     const sbJeEnd = sb.jePc + sb.jeLen;
     const span = sb.targetPc - sbJeEnd;
+    const expanded =
+      i === 1
+        ? decodeX86ExpandedSelect(code, sbJeEnd, sb.targetPc, forkBranch.jePc)
+        : null;
     if (
-      span < 4 ||
-      span > 40 ||
+      (!expanded && (span < 4 || span > 40)) ||
       !isX86ForwardJmpBefore(code, sbJeEnd, sb.targetPc) ||
       hasX86MovImm32(code, sbJeEnd, sb.targetPc, forkSid)
     ) {
@@ -1615,21 +1722,14 @@ const buildX86SummarizeFromHere = (
         `Unexpected x86_64 summarize-from-here select branch #${i + 1} shape (span=${span})`
       );
     }
-  }
+    return (
+      expanded ??
+      decodeX86SelectPair(code, sbJeEnd, sb.targetPc, target.failedPc)
+    );
+  });
 
-  if (selectBranches.length === 2) {
-    const p0 = decodeX86SelectPair(
-      code,
-      selectBranches[0].jePc + selectBranches[0].jeLen,
-      selectBranches[0].targetPc,
-      target.failedPc
-    );
-    const p1 = decodeX86SelectPair(
-      code,
-      selectBranches[1].jePc + selectBranches[1].jeLen,
-      selectBranches[1].targetPc,
-      target.failedPc
-    );
+  if (pairs.length === 2) {
+    const [p0, p1] = pairs;
     if (
       !p0 ||
       !p1 ||
