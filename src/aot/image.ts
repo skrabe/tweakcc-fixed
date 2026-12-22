@@ -655,6 +655,47 @@ export interface RebuiltAotImageChunks {
 
 const SINGLE_ZERO_BYTE = Buffer.alloc(1);
 
+const PROGRAM_TABLES_MAGIC = 0x44505943;
+const DATA_DISTANCE_IN_TABLES = 132;
+const DATA_DISTANCE_IN_COUNTS = 40;
+
+export const findLayoutProblem = (
+  image: Buffer,
+  pageAlign: number
+): string | null => {
+  const { sections, codeOffset, codeSize, countsOffset } =
+    parseAotImageHeader(image);
+  const code = Number(codeOffset);
+  for (const [i, { offset, size }] of sections.entries()) {
+    const end = sections[i + 1]?.offset ?? code;
+    if (offset % AOT_SECTION_ALIGNMENT !== 0 || offset + size > end) {
+      return `section ${i} is out of place`;
+    }
+  }
+  const methods = sections[AOT_IMAGE_SECTION.MethodTable];
+  if (code % pageAlign !== 0) return 'the code does not start on a page';
+  if (methods.size > 0 && methods.offset % pageAlign !== 0) {
+    return 'the method table does not start on a page';
+  }
+  const tables = sections[AOT_IMAGE_SECTION.ProgramTables];
+  if (
+    tables.size < DATA_DISTANCE_IN_TABLES + 4 ||
+    image.readUInt32LE(tables.offset) !== PROGRAM_TABLES_MAGIC
+  ) {
+    return 'the program tables are not in a known form';
+  }
+  const fromTables =
+    tables.offset + image.readUInt32LE(tables.offset + DATA_DISTANCE_IN_TABLES);
+  const distance = image.readUInt32LE(countsOffset + DATA_DISTANCE_IN_COUNTS);
+  const size = image.readUInt32LE(countsOffset + DATA_DISTANCE_IN_COUNTS + 4);
+  if (fromTables !== code + distance) {
+    return 'the program tables and the header disagree about where the data is';
+  }
+  return distance + size > Number(codeSize)
+    ? 'the data does not fit in the program'
+    : null;
+};
+
 export const layOutSections = (params: {
   headerSize: number;
   oldRanges: readonly AotSectionRange[];
@@ -699,6 +740,12 @@ export const rebuildAotImageChunks = (
 ): RebuiltAotImageChunks => {
   if (pageAlign < AOT_MIN_PAGE_SIZE || pageAlign % AOT_MIN_PAGE_SIZE !== 0) {
     throw new Error(`Invalid AOT page alignment: ${pageAlign}`);
+  }
+  const originalProblem = findLayoutProblem(view.raw, pageAlign);
+  if (originalProblem !== null) {
+    throw new Error(
+      `This Claude Code build has a layout that tweakcc-fixed doesn't know yet (${originalProblem}). Nothing was changed.`
+    );
   }
   const h = view.header;
   const scReplacements = mutations.stringConstantReplacements ?? new Map();
@@ -1013,6 +1060,13 @@ export const rebuildAotImageChunks = (
   }
   prefix.writeUInt32LE(newFlags, h.flagsOffset);
   prefix.writeUInt32LE(newPlacedCount, h.numbersOffset + 24);
+
+  const newProblem = findLayoutProblem(prefix, pageAlign);
+  if (newProblem !== null) {
+    throw new Error(
+      `The patched program would not run reliably (${newProblem}). Nothing was changed.`
+    );
+  }
 
   const chunks: Buffer[] = [prefix];
   if (codePatches.length === 0) {

@@ -52,7 +52,7 @@ import {
   readRemovedSections,
 } from './lib/editsLand.mjs';
 
-import { findMovedApart, readLayout } from './lib/layout.mjs';
+import { findLayoutProblems, readLayout } from './lib/layout.mjs';
 
 const readReminderOriginals = () =>
   new Map(
@@ -529,7 +529,7 @@ export const runAotSafetyHarness = (
     let parses = false;
     let overlayVerified = true;
     let landing = null;
-    let movedApart = [];
+    let layoutProblems = [];
     const missingOverlayNeedles = [];
     try {
       const inv = inspectBinary(binCopy);
@@ -550,7 +550,7 @@ export const runAotSafetyHarness = (
       }
       const { bodies, baselines } = readEdits([overrideSet, ...overlayDirs]);
       if (isAotNativeBinarySync(pristine)) {
-        movedApart = findMovedApart(
+        layoutProblems = findLayoutProblems(
           readLayout(fs.readFileSync(pristine)),
           readLayout(fs.readFileSync(binCopy))
         );
@@ -608,7 +608,7 @@ export const runAotSafetyHarness = (
         );
       }
     }
-    for (const problem of movedApart) console.log(`broken layout:     ${problem}`);
+    for (const problem of layoutProblems) console.log(`broken layout:     ${problem}`);
     console.log(`patched parses:    ${parses}`);
     const ok =
       applyOk &&
@@ -619,7 +619,7 @@ export const runAotSafetyHarness = (
       parses &&
       overlayVerified &&
       unexplained.length === 0 &&
-      movedApart.length === 0 &&
+      layoutProblems.length === 0 &&
       (landing === null
         ? !fs.existsSync(path.join(overrideSet, 'baselines.json'))
         : landing.problems.length === 0);
