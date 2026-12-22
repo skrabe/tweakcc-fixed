@@ -22,6 +22,7 @@ import {
   enableDebug,
   enableVerbose,
   enableShowUnchanged,
+  isDebug,
   isShowUnchanged,
 } from './utils';
 import { isAotNativeBinary } from './aot/binaryPack';
@@ -494,7 +495,7 @@ const main = async () => {
       }
     );
 
-  program.parse();
+  await program.parseAsync();
 };
 
 function exitInvalidPatchFilter(
@@ -1288,4 +1289,10 @@ async function startApp(
   );
 }
 
-main();
+main().catch(error => {
+  console.error(
+    chalk.red(`\nError: ${error instanceof Error ? error.message : error}`)
+  );
+  if (isDebug() && error instanceof Error) console.error(error.stack);
+  process.exit(1);
+});

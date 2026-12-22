@@ -84,57 +84,51 @@ export interface AotPromptValidationFinding {
 
 const SAME_AS_ORIGINAL = 'same text as the original';
 
-const BARE_BACKTICK = /(?<!\\)`/;
-const ESCAPED_TEMPLATE_CHAR = /\\(?:`|\$\{)/;
-const DOUBLED_BACKSLASHES = /\\{2,}/g;
-
-const isWrittenAsSource = (override: string, original: string): boolean => {
-  const asSource = normalizeLineEndings(original);
-  const asText = normalizeLineEndings(unescapeJsTemplatePiece(original));
-  if (override === asText) return false;
-  let copiedFromSource = false;
-  for (const { index, 0: run } of override.matchAll(DOUBLED_BACKSLASHES)) {
-    const sample = override.slice(
-      Math.max(0, index - 4),
-      index + run.length + 8
-    );
-    if (asSource.includes(sample)) copiedFromSource = true;
-    else if (asText.includes(sample)) return false;
-  }
-  return copiedFromSource;
-};
-
-const withoutSlots = (text: string): string => {
-  let out = '';
+const slotSpans = (text: string): Array<[number, number]> | null => {
+  const spans: Array<[number, number]> = [];
   let from = 0;
   for (const { index, 0: match } of text.matchAll(/\\[\s\S]|\$\{/g)) {
     if (index < from || match !== '${') continue;
     const end = scanJsInterpolationEnd(text, index + 2);
-    if (end < 0) break;
-    out += text.slice(from, index);
+    if (end < 0) return null;
+    spans.push([index, end]);
     from = end;
   }
-  return out + text.slice(from);
+  return spans;
 };
 
-export const makeOverrideDecoder = (
-  override: string,
-  original: string
-): ((text: string) => string) => {
-  const halvesBackslashes = isWrittenAsSource(override, original);
-  const dropsTemplateEscapes =
-    ESCAPED_TEMPLATE_CHAR.test(override) &&
-    !(
-      BARE_BACKTICK.test(withoutSlots(override)) &&
-      BARE_BACKTICK.test(withoutSlots(original))
-    );
-  if (!halvesBackslashes && !dropsTemplateEscapes) return text => text;
-  return text =>
-    text.replace(/\\(\\|`|\$\{)/g, (match, char: string) => {
-      if (char === '\\') return halvesBackslashes ? '\\' : match;
-      return dropsTemplateEscapes ? char : match;
-    });
+export const toTemplateSource = (text: string): string => {
+  const spans = slotSpans(text);
+  if (spans === null) return text;
+  const literals: string[] = [];
+  let from = 0;
+  for (const [start, end] of [...spans, [text.length, text.length]]) {
+    literals.push(text.slice(from, start));
+    from = end;
+  }
+  const escapesBackticks =
+    literals.some(t => t.includes('\\`')) &&
+    !literals.some(t => /(?<!\\)`/.test(t));
+  const sources = literals.map((literal, i) =>
+    literal.replace(
+      /(\\*)(\$\{|`|$)|\\+/g,
+      (match, run: string | undefined, next: string | undefined) => {
+        if (run === undefined) return match + match;
+        if (next === '${' || (next === '' && i < spans.length)) return match;
+        if (next === '`' && escapesBackticks) {
+          return `${run.slice(1)}${run.slice(1)}\\\``;
+        }
+        return next === '`' ? `${run}${run}\\\`` : `${run}${run}`;
+      }
+    )
+  );
+  return sources
+    .map((source, i) => source + (spans[i] ? text.slice(...spans[i]) : ''))
+    .join('');
 };
+
+export const decodeTemplateSource = (source: string): string =>
+  source.replace(/\\(\\|`|\$\{)/g, '$1');
 
 export const unescapeJsTemplatePiece = (raw: string): string => {
   let i = raw.indexOf('\\');
@@ -1230,7 +1224,10 @@ const rewritesItsOwnOriginal = (rule: AotProxyPromptRule): boolean => {
     rule.outChunks,
     rule.outSlotIndices.map(i => slots[i])
   );
-  return applyProxyPromptRule(render(rule.chunks, slots), rule) === expected;
+  const original = render(rule.chunks, slots);
+  return (
+    expected !== original && applyProxyPromptRule(original, rule) === expected
+  );
 };
 
 export const isReliableProxyRule = (rule: AotProxyPromptRule): boolean =>
@@ -1332,7 +1329,6 @@ interface PlannedPromptCommit {
     ovSlots: string[];
     overrideTrimmed: string;
     baselineTrimmed: string;
-    decodeOverride: (text: string) => string;
   };
 }
 
@@ -1376,6 +1372,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
   const results: PatchResult[] = [];
   const appliedHashUpdates: Record<string, string> = {};
   const appliedPromptTexts = new Map<string, string>();
+  const sentTexts = new Map<string, string>();
   const proxyPromptRules: AotProxyPromptRule[] = [];
   const settledIds = new Set<string>();
   let identityOverrideApplied = false;
@@ -1755,6 +1752,14 @@ export const applyAotSystemPromptsAndReminders = async (params: {
   const deferredMultiClaimCommits: PlannedPromptCommit[] = [];
 
   const commitPromptPlan = (commit: PlannedPromptCommit) => {
+    if (
+      [...commit.planned].every(
+        ([cid, val]) => view.decodeStringConstant(cid) === val
+      )
+    ) {
+      reportNoEffect(commit.promptId, commit.name, SAME_AS_ORIGINAL);
+      return;
+    }
     for (const [cid, val] of commit.planned.entries()) {
       stringConstantReplacements.set(cid, val);
       claimedByApplied.add(cid);
@@ -1762,7 +1767,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     appliedHashUpdates[commit.promptId] = computeMD5Hash(commit.mdContent);
     appliedPromptTexts.set(
       commit.promptId,
-      normalizeLineEndings(commit.mdContent).trim()
+      sentTexts.get(commit.promptId) ?? ''
     );
     if (IDENTITY_PROMPT_IDS.has(commit.promptId)) {
       identityOverrideApplied = true;
@@ -1921,7 +1926,6 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     ovSlots: readonly string[];
     baselineTrimmed: string;
     overrideTrimmed: string;
-    decodeOverride: (text: string) => string;
   }): { applied: boolean; drifted: boolean } => {
     if (!PROXYABLE_PROMPT_ID.test(params.promptId)) {
       return { applied: false, drifted: false };
@@ -1952,7 +1956,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         : coalesceTemplateForWire(
             params.ovChunks,
             params.ovSlots,
-            params.decodeOverride
+            decodeTemplateSource
           );
     const outSlotIndices: number[] = [];
     let searchSlotFrom = 0;
@@ -1993,7 +1997,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     appliedHashUpdates[params.promptId] = computeMD5Hash(params.mdContent);
     appliedPromptTexts.set(
       params.promptId,
-      normalizeLineEndings(params.mdContent).trim()
+      sentTexts.get(params.promptId) ?? ''
     );
     if (IDENTITY_PROMPT_IDS.has(params.promptId)) {
       identityOverrideApplied = true;
@@ -2018,7 +2022,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     return (
       text === baselineTrimmed ||
       text === plain ||
-      makeOverrideDecoder(text, baseline)(text) === plain
+      decodeTemplateSource(toTemplateSource(text)) === plain
     );
   };
 
@@ -2061,7 +2065,18 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     const { baseline, baselineTrimmed } = baselineInfo;
 
     const overrideTrimmed = normalizeLineEndings(md.content).trim();
-    const decodeOverride = makeOverrideDecoder(overrideTrimmed, baseline);
+    const overrideSource = toTemplateSource(overrideTrimmed);
+    const ovSplit = splitTemplateByInterpolations(overrideSource);
+    const sentText = ovSplit
+      ? ovSplit.chunks
+          .map(
+            (chunk, i) =>
+              decodeTemplateSource(chunk) +
+              (i < ovSplit.slots.length ? `\${${ovSplit.slots[i]}}` : '')
+          )
+          .join('')
+      : overrideTrimmed;
+    sentTexts.set(promptId, sentText);
     const baselineUnescaped = unescapeJsTemplatePiece(baseline);
     const baselineUnescapedTrimmed =
       baselineUnescaped === baseline
@@ -2087,7 +2102,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         const currentText = normalizeLineEndings(
           (isZst ? decompressZstd(mod.contents) : mod.contents).toString('utf8')
         ).trim();
-        const decodedOverride = decodeOverride(overrideTrimmed);
+        const decodedOverride = decodeTemplateSource(overrideSource);
         if (currentText === decodedOverride) {
           reportNoEffect(
             promptId,
@@ -2099,7 +2114,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         const newBuf = Buffer.from(decodedOverride, 'utf8');
         assetReplacements.set(mod.name, isZst ? compressZstd(newBuf) : newBuf);
         appliedHashUpdates[promptId] = computeMD5Hash(md.content);
-        appliedPromptTexts.set(promptId, overrideTrimmed);
+        appliedPromptTexts.set(promptId, sentText);
         const diff = baselineUnescapedTrimmed.length - overrideTrimmed.length;
         results.push({
           id: promptId,
@@ -2148,7 +2163,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       const originalInBinary = view.decodeStringConstant(cid) ?? '';
       const finalValue = preserveSurroundingWhitespace(
         originalInBinary,
-        decodeOverride(overrideTrimmed)
+        decodeTemplateSource(overrideSource)
       );
       const claimants = getClaimSets().get(cid);
       if (claimants && claimants.size > 1) {
@@ -2187,7 +2202,6 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     }
 
     const prSplit = baselineInfo.prSplit;
-    const ovSplit = splitTemplateByInterpolations(overrideTrimmed);
     if (!prSplit || !ovSplit) {
       results.push({
         id: promptId,
@@ -2211,6 +2225,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       prSplit.slots.every((s, idx) => s === ovSplit.slots[idx]) &&
       prSplit.chunks.every((c, idx) => c === ovSplit.chunks[idx])
     ) {
+      reportNoEffect(promptId, md.name || catalogPrompt.name, SAME_AS_ORIGINAL);
       continue;
     }
 
@@ -2260,7 +2275,6 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         ovSlots: ovSplit.slots,
         baselineTrimmed,
         overrideTrimmed,
-        decodeOverride,
       });
       if (proxyRes.applied) continue;
       results.push({
@@ -2359,7 +2373,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       if (idx === -1 || currentText.indexOf(host.needle, idx + 1) !== -1) {
         return `${label} constant-folded into a larger AOT string constant — skipped for safety`;
       }
-      const effectiveReplacement = decodeOverride(ovReplacement);
+      const effectiveReplacement = decodeTemplateSource(ovReplacement);
       planned.set(
         host.cid,
         currentText.slice(0, idx) +
@@ -2400,7 +2414,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       if (claimedByApplied.has(cid) || planned.has(cid)) {
         return `template chunk #${chunkIdx} shares AOT string-pool entry — skipped for safety`;
       }
-      let replacement = decodeOverride(ovReplacement);
+      let replacement = decodeTemplateSource(ovReplacement);
       if (replacement.length > 0 && matchedViaTrim) {
         const originalInBinary = view.decodeStringConstant(cid) ?? '';
         replacement = restoreTrimmedOuterWhitespace(
@@ -2543,7 +2557,6 @@ export const applyAotSystemPromptsAndReminders = async (params: {
           ovSlots: ovSplit.slots,
           baselineTrimmed,
           overrideTrimmed,
-          decodeOverride,
         });
         if (proxyRes.applied) continue;
         if (proxyRes.drifted) {
@@ -2576,7 +2589,6 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         ovSlots: ovSplit.slots,
         overrideTrimmed,
         baselineTrimmed,
-        decodeOverride,
       },
     };
 

@@ -33,10 +33,16 @@ export const reachableTexts = request => {
 };
 
 export const unseenRules = ({ rules, applyRule }, requests) => {
-  const texts = [...new Set(requests.flatMap(reachableTexts))];
-  return rules
-    .filter(rule => !texts.some(text => applyRule(text, rule) !== text))
-    .map(rule => rule.id);
+  const seen = new Set();
+  for (const original of new Set(requests.flatMap(reachableTexts))) {
+    let text = original;
+    for (const rule of rules) {
+      const next = applyRule(text, rule);
+      if (next !== text) seen.add(rule.id);
+      text = next;
+    }
+  }
+  return rules.map(rule => rule.id).filter(id => !seen.has(id));
 };
 
 const requestFiles = dir =>

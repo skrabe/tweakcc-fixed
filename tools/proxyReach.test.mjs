@@ -66,4 +66,10 @@ describe('unseenRules', () => {
       unseen([rule('half', ['Text in the ', ' that ends here.'])], [request])
     ).toEqual(['half']);
   });
+
+  it('runs the rules one after another, like the program does', () => {
+    const first = rule('first', ['Text in the system ', '.']);
+    const second = rule('second', ['Text in the system prompt.']);
+    expect(unseen([first, second], [request])).toEqual(['second']);
+  });
 });

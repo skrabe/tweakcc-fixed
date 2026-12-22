@@ -13,7 +13,16 @@ import {
   FFF_OWNED_PROJECT_GUIDANCE,
   FFF_OWNED_TOOL_GUIDANCE_SUFFIXES,
 } from '../patches/fffInstructionSuffixes';
-import { findMissingTrigger } from './requestTriggers';
+import {
+  CLASSIFIER_PROMPT,
+  COMPACTION_PROMPT,
+  COMPACTION_PROMPTS,
+  EARLIER_COMPACTION_PROMPT,
+  EXPLORE_PROMPT,
+  PLAN_PROMPT,
+  RECENT_COMPACTION_PROMPT,
+  createRequestMatcher,
+} from './requestTriggers';
 import { fffViewerSetup } from '../patches/fffBashReads';
 import {
   PATCH_DEFINITIONS,
@@ -293,15 +302,6 @@ const isFilteredOut = (id: PatchId, patchFilter?: string[] | null): boolean => {
   return !patchFilter.includes(id);
 };
 
-const extractFirstLineNeedle = (body: string): string | null => {
-  for (const rawLine of body.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (line.length < 32 || line.includes('${')) continue;
-    return line.slice(0, 120);
-  }
-  return null;
-};
-
 export const applyAotCustomization = async (
   config: TweakccConfig,
   ccInstInfo: ClaudeCodeInstallationInfo,
@@ -450,7 +450,7 @@ export const applyAotCustomization = async (
       recordPatch(
         spec.id,
         true,
-        'failed',
+        'unsupported',
         `Claude Code no longer has the switch this patch turns on${gone.length > 0 ? `: ${gone.join(', ')}` : ''}`
       );
       continue;
@@ -715,15 +715,11 @@ export const applyAotCustomization = async (
     if (
       !proxyActivated &&
       r.applied &&
-      ((r.group === PatchGroup.SYSTEM_REMINDERS &&
-        r.details === 'applied via authenticated proxy') ||
-        (r.group === PatchGroup.SYSTEM_PROMPTS &&
-          r.details?.includes('(via proxy)')))
+      r.group === PatchGroup.SYSTEM_PROMPTS &&
+      r.details?.includes('(via proxy)')
     ) {
-      if (r.group === PatchGroup.SYSTEM_PROMPTS) {
-        delete promptOutcome.appliedHashUpdates[r.id];
-        promptOutcome.appliedPromptTexts.delete(r.id);
-      }
+      delete promptOutcome.appliedHashUpdates[r.id];
+      promptOutcome.appliedPromptTexts.delete(r.id);
       return {
         ...r,
         applied: false,
@@ -738,31 +734,18 @@ export const applyAotCustomization = async (
   );
   allResults.push(...sortedPromptResults);
 
-  const editedLineOf = (promptId: string): string | null => {
-    const text = promptOutcome.appliedPromptTexts.get(promptId);
-    return text === undefined ? null : extractFirstLineNeedle(text);
-  };
-  const missingTriggerOf = (id: PatchId): string | null =>
-    findMissingTrigger({
-      id,
-      view,
-      sentText: (cid, stock) => stringConstantReplacements.get(cid) ?? stock,
-      editedLineOf,
-      rewrittenOnTheWire: promptOutcome.proxyPromptRules.flatMap(
-        rule => rule.outChunks
-      ),
-    });
+  const { markerOf, problemOf } = createRequestMatcher({
+    view,
+    replacements: stringConstantReplacements,
+    editedPrompts: promptOutcome.appliedPromptTexts,
+    proxyRules: promptOutcome.proxyPromptRules,
+  });
 
   const recordProxyPatch = (id: PatchId, active: boolean, label: string) => {
     if (!active) return;
-    const missing = missingTriggerOf(id);
-    if (missing !== null) {
-      recordPatch(
-        id,
-        true,
-        'failed',
-        `Claude Code no longer sends the text this patch looks for: "${missing.trim()}"`
-      );
+    const problem = problemOf(id);
+    if (problem !== null) {
+      recordPatch(id, true, 'unsupported', problem);
     } else if (proxyActivated) {
       recordPatch(
         id,
@@ -1074,40 +1057,17 @@ export const applyAotCustomization = async (
     );
   }
 
-  const convSummaryNeedle = editedLineOf(
-    'agent-prompt-conversation-summarization'
-  );
-  const recentSummaryNeedle = editedLineOf(
-    'agent-prompt-recent-message-summarization'
-  );
-  const partialCompactNeedle = editedLineOf(
-    'system-prompt-partial-compaction-instructions'
-  );
-  const convSummarizerNeedle = editedLineOf(
-    'system-prompt-conversation-summarizer'
-  );
-
-  const compactionNeedles = apiTransformRequested.compactionHighEffort
-    ? [
-        convSummaryNeedle,
-        recentSummaryNeedle,
-        partialCompactNeedle,
-        convSummarizerNeedle,
-      ].filter((n): n is string => n !== null)
-    : [];
-
-  const fixRewindSummaryHeaderConfig = {
-    enabled: apiTransformRequested.fixRewindSummaryHeader,
-    fromNeedles: recentSummaryNeedle ? [recentSummaryNeedle] : [],
-    upToNeedles: partialCompactNeedle ? [partialCompactNeedle] : [],
-    fullCompactionNeedles: convSummaryNeedle ? [convSummaryNeedle] : [],
+  const isOn = (id: PatchId): boolean => {
+    const recorded = enabledPatches.get(id);
+    return !!recorded?.enabled && recorded.status === 'applied';
   };
-
-  const exploreNeedle = editedLineOf('agent-prompt-explore');
-  const planNeedle = editedLineOf('agent-prompt-plan-mode-enhanced');
-  const classifierNeedle = editedLineOf(
-    'agent-prompt-security-monitor-for-autonomous-agent-actions'
-  );
+  const markersOf = (
+    promptIds: readonly string[],
+    sameKind: readonly string[] = []
+  ): string[] =>
+    promptIds
+      .map(id => markerOf(id, { sameKind }))
+      .filter(marker => marker !== null);
 
   const preloadConfig: AotPreloadRuntimeConfig = {
     tweakccVersion: TWEAKCC_VERSION,
@@ -1116,32 +1076,40 @@ export const applyAotCustomization = async (
     growthBookFlags,
     modelCapabilities,
     apiTransforms: {
-      noGlobalCacheScope: apiTransformRequested.noGlobalCacheScope,
-      stripEmptySystemReminders:
-        apiTransformRequested.stripEmptySystemReminders,
-      emptyEnvironment: apiTransformRequested.emptyEnvironment,
-      suppressDeferredTools: apiTransformRequested.suppressDeferredTools,
-      suppressLineNumbers: apiTransformRequested.suppressLineNumbers,
-      outputStyleTurnReminder: apiTransformRequested.outputStyleTurnReminder,
-      compactionHighEffort: apiTransformRequested.compactionHighEffort,
-      compactionNeedles,
-      fixRewindSummaryHeader: fixRewindSummaryHeaderConfig,
-      maxEffortDefault: apiTransformRequested.maxEffortDefault,
-      disableAgentSummaries: apiTransformRequested.disableAgentSummaries,
-      autoModeClassifierModel: apiTransformRequested.autoModeClassifierModel,
-      classifierNeedle,
-      subagentModels: apiTransformRequested.subagentModels
-        ? {
-            plan: apiTransformRequested.subagentModels.plan ?? null,
-            explore: apiTransformRequested.subagentModels.explore ?? null,
-            generalPurpose:
-              apiTransformRequested.subagentModels.generalPurpose ?? null,
-            exploreNeedle,
-            planNeedle,
-          }
+      noGlobalCacheScope: isOn('no-global-cache-scope'),
+      stripEmptySystemReminders: isOn('strip-empty-system-reminders'),
+      emptyEnvironment: isOn('empty-environment'),
+      suppressDeferredTools: isOn('suppress-deferred-tools'),
+      suppressLineNumbers: isOn('suppress-line-numbers'),
+      outputStyleTurnReminder: isOn('output-style-turn-reminder'),
+      compactionHighEffort: isOn('compaction-high-effort'),
+      compactionNeedles: markersOf(COMPACTION_PROMPTS, COMPACTION_PROMPTS),
+      fixRewindSummaryHeader: {
+        enabled: isOn('fix-rewind-summary-header'),
+        fromNeedles: markersOf([RECENT_COMPACTION_PROMPT]),
+        upToNeedles: markersOf([EARLIER_COMPACTION_PROMPT]),
+        fullCompactionNeedles: markersOf([COMPACTION_PROMPT]),
+      },
+      maxEffortDefault:
+        apiTransformRequested.maxEffortDefault && isOn('max-effort-default'),
+      disableAgentSummaries: isOn('disable-agent-summaries'),
+      autoModeClassifierModel: isOn('auto-mode-classifier-model')
+        ? apiTransformRequested.autoModeClassifierModel
         : null,
+      classifierNeedle: markerOf(CLASSIFIER_PROMPT),
+      subagentModels:
+        isOn('subagent-models') && apiTransformRequested.subagentModels
+          ? {
+              plan: apiTransformRequested.subagentModels.plan ?? null,
+              explore: apiTransformRequested.subagentModels.explore ?? null,
+              generalPurpose:
+                apiTransformRequested.subagentModels.generalPurpose ?? null,
+              exploreNeedle: markerOf(EXPLORE_PROMPT),
+              planNeedle: markerOf(PLAN_PROMPT),
+            }
+          : null,
       refusalFallback: {
-        enabled: apiTransformRequested.refusalFallback,
+        enabled: isOn('refusal-fallback-model'),
         routes: Object.fromEntries(
           Object.entries(misc?.refusalFallbackRoutes ?? {}).map(([k, v]) => [
             k,
@@ -1149,7 +1117,7 @@ export const applyAotCustomization = async (
           ])
         ),
       },
-      fffInstructionHygiene: apiTransformRequested.fffInstructionHygiene
+      fffInstructionHygiene: isOn('fff-instruction-hygiene')
         ? {
             bashGuidance: FFF_BASH_GUIDANCE,
             ownedToolSuffixes: FFF_OWNED_TOOL_GUIDANCE_SUFFIXES,

@@ -30,7 +30,8 @@ import {
 } from './preloadRuntime';
 import {
   isReliableProxyRule,
-  makeOverrideDecoder,
+  decodeTemplateSource,
+  toTemplateSource,
   applyAotSystemPromptsAndReminders,
   splitByMustachePlaceholders,
   splitTemplateByInterpolations,
@@ -38,7 +39,11 @@ import {
   validateAotSystemPrompts,
 } from './prompts';
 import type { ParsedAotGraph } from './bunGraph';
-import { findMissingTrigger } from './requestTriggers';
+import {
+  EXPLORE_PROMPT,
+  PLAN_PROMPT,
+  createRequestMatcher,
+} from './requestTriggers';
 import type { StringsFile } from '../systemPromptSync';
 import {
   decodeDataWordStringConstant,
@@ -328,110 +333,126 @@ const seededRandom = (seed: number) => () => {
   return seed / 2 ** 32;
 };
 
-describe('makeOverrideDecoder', () => {
-  const decode = (override: string, original: string) =>
-    makeOverrideDecoder(override, original)(override);
+describe('toTemplateSource', () => {
+  const sent = (file: string) => {
+    const split = splitTemplateByInterpolations(toTemplateSource(file))!;
+    return split.chunks
+      .map((c, i) => decodeTemplateSource(c) + (split.slots[i] ?? ''))
+      .join('');
+  };
 
-  it('removes template escapes from text written in source form', () => {
-    expect(decode('Run \\`ls\\` in \\${HOME}.', 'Use \\`ls\\`.')).toBe(
-      'Run `ls` in ${HOME}.'
-    );
-    expect(
-      decode('Then use "\\\\n" between \\`a\\`', 'Use "\\\\n" between \\`a\\`')
-    ).toBe('Then use "\\n" between `a`');
-  });
-
-  it('sends backslashes as written unless they were copied from source', () => {
-    const json = '{"command": "grep -E \'\\\\.(ts|js)$\'"}';
-    const source = json.replaceAll('\\', '\\\\');
-    expect(decode(`Hooks: ${json}`, `All hooks: ${source}`)).toBe(
-      `Hooks: ${json}`
-    );
-    expect(decode(`Hooks: ${source}`, `All hooks: ${source}`)).toBe(
-      `Hooks: ${json}`
-    );
-    expect(decode('Share \\\\server\\x', 'No backslashes here.')).toBe(
-      'Share \\\\server\\x'
-    );
-  });
-
-  it('returns any original text unchanged, in plain or in source form', () => {
-    const random = seededRandom(5);
-    const atoms = [
-      '\\',
-      '\\\\',
-      '`',
-      '${A}',
-      '"',
-      '\n',
-      ' ',
-      '\\n',
-      'a.b',
-      '$',
-    ];
-    for (let round = 0; round < 3000; round++) {
-      const plain = Array.from(
-        { length: 1 + Math.floor(random() * 12) },
-        () => atoms[Math.floor(random() * atoms.length)]
-      ).join('');
-      const source = plain
-        .replaceAll('\\', '\\\\')
-        .replaceAll('`', '\\`')
-        .replaceAll('${', '\\${');
-      expect(decode(source, source)).toBe(plain);
-      if (!/\\(?:`|\$\{)/.test(plain)) {
-        expect(decode(plain, source)).toBe(plain);
-      }
+  it('sends a file as it is written', () => {
+    for (const text of [
+      '{"message":"PR /123\\\\nresult: status","pattern":"\\\\.(ts|js)$"}',
+      'Match /\\s+PS1\\s*=/ and `use Foo\\Bar`.',
+      'Write `x` as \\`x\\` inside a template.',
+      'Share \\\\server\\x, price \\$5, or C:\\',
+    ]) {
+      expect(sent(text)).toBe(text);
     }
   });
 
-  it('leaves plain text and real backslashes alone', () => {
-    const plain = 'Match /\\s+PS1\\s*=/ and `use Foo\\Bar`.';
-    expect(decode(plain, 'Match /\\\\s+PS1/ and \\`use\\`.')).toBe(plain);
-    const mixed = 'Write `x` as \\`x\\` inside a template.';
-    expect(decode(mixed, 'Write `x` as \\`x\\`.')).toBe(mixed);
-  });
-});
-
-describe('findMissingTrigger', () => {
-  const stock = 'You are a file search specialist for Claude Code. Search.';
-  const others = [
-    'You are a software architect and planning specialist for Claude Code.',
-    ' cc_is_subagent=true;',
-    '# Working as a subagent\nReport back.',
-  ];
-  const missing = (
-    strings: string[],
-    edits: Record<string, string> = {},
-    editedLine: string | null = null,
-    rewrittenOnTheWire: string[] = []
-  ) =>
-    findMissingTrigger({
-      id: 'subagent-models',
-      view: {
-        getStringConstantLookup: () => new Map(strings.map((t, i) => [t, i])),
-      } as unknown as AotImageView,
-      sentText: (_cid, text) => edits[text] ?? text,
-      editedLineOf: id => (id === 'agent-prompt-explore' ? editedLine : null),
-      rewrittenOnTheWire,
-    });
-
-  it('accepts a program that still sends every text the patch looks for', () => {
-    expect(missing([stock, ...others])).toBeNull();
-  });
-
-  it('names the text that is gone from the program', () => {
-    expect(missing([stock, ...others.slice(1)])).toContain(
-      'software architect'
+  it('reads slots, and literal text that looks like one', () => {
+    expect(sent('Use ${TOOL} in \\${HOME}.')).toBe('Use TOOL in ${HOME}.');
+    expect(sent('`C:\\\\${DIR}\\x` and \\\\\\${DIR}')).toBe(
+      '`C:\\DIR\\x` and \\${DIR}'
+    );
+    expect(sent('${A?`\\`a\\``:""} costs `$5`')).toBe(
+      'A?`\\`a\\``:"" costs `$5`'
     );
   });
 
-  it('follows a prompt edit, and reports one that removes the text', () => {
-    const edited = 'Find code fast and report where it is.';
-    const program = [stock, ...others];
-    expect(missing(program, { [stock]: edited })).toContain('file search');
-    expect(missing(program, { [stock]: edited }, edited)).toBeNull();
-    expect(missing(others, {}, edited, [`${edited} More.`])).toBeNull();
+  it('accepts files that escape every backtick', () => {
+    expect(sent('Run \\`ls\\` in ${DIR}, not \\d.')).toBe(
+      'Run `ls` in DIR, not \\d.'
+    );
+  });
+
+  it('keeps any text intact', () => {
+    const random = seededRandom(5);
+    const atoms = ['\\', '\\\\', '`', '${', '"', '\n', ' ', 'n', 'a.b', '$'];
+    for (let round = 0; round < 5000; round++) {
+      const text = Array.from(
+        { length: 1 + Math.floor(random() * 12) },
+        () => atoms[Math.floor(random() * atoms.length)]
+      ).join('');
+      if (text.includes('\\`') && !/(?<!\\)`/.test(text)) continue;
+      const file = text.replace(/(\\*)\$\{/g, '$1$1\\${');
+      expect(sent(file)).toBe(text);
+    }
+  });
+});
+
+describe('createRequestMatcher', () => {
+  const explore = 'You are a file search specialist for Claude Code. Search.';
+  const plan =
+    'You are a software architect and planning specialist for Claude Code.';
+  const stock = [
+    explore,
+    plan,
+    ' cc_is_subagent=true;',
+    '# Working as a subagent\nReport back.',
+  ];
+  const matcher = (
+    edits: Record<string, string> = {},
+    proxied: Record<string, string> = {},
+    strings = stock
+  ) => {
+    const idOf = (text: string) =>
+      text === explore ? EXPLORE_PROMPT : PLAN_PROMPT;
+    return createRequestMatcher({
+      view: {
+        getStringConstantLookup: () => new Map(strings.map((t, i) => [t, i])),
+      },
+      replacements: new Map(
+        Object.entries(edits).map(([t, now]) => [strings.indexOf(t), now])
+      ),
+      editedPrompts: new Map(
+        Object.entries({ ...edits, ...proxied }).map(([t, now]) => [
+          idOf(t),
+          now,
+        ])
+      ),
+      proxyRules: Object.entries(proxied).map(([t, now]) => ({
+        id: idOf(t),
+        chunks: [t],
+        outChunks: [now],
+      })),
+    });
+  };
+  const shared = 'You are a read-only agent working in this repository.';
+  const find = 'Find code fast and report where each match is.';
+  const design = 'Design the change and list the files it touches.';
+
+  it('accepts a program that still sends every text the patch looks for', () => {
+    expect(matcher().problemOf('subagent-models')).toBeNull();
+  });
+
+  it('names the text that is gone from the program', () => {
+    expect(
+      matcher({}, {}, [explore, ...stock.slice(2)]).problemOf('subagent-models')
+    ).toContain('software architect');
+  });
+
+  it('skips lines that two edited prompts share', () => {
+    const { markerOf, problemOf } = matcher(
+      { [explore]: `${shared}\n${find}` },
+      { [plan]: `${shared}\n${design}` }
+    );
+    expect(markerOf(EXPLORE_PROMPT)).toBe(find);
+    expect(markerOf(PLAN_PROMPT)).toBe(design);
+    expect(problemOf('subagent-models')).toBeNull();
+  });
+
+  it('reports edited prompts that cannot be told apart', () => {
+    expect(
+      matcher({ [explore]: shared, [plan]: shared }).problemOf(
+        'subagent-models'
+      )
+    ).toContain('has no line that only it contains');
+    expect(
+      matcher({ [plan]: `${explore} ${design}` }).problemOf('subagent-models')
+    ).toContain("can't be told apart");
   });
 });
 
@@ -453,6 +474,11 @@ describe('isReliableProxyRule', () => {
   });
   const render = (chunks: string[], values: string[]) =>
     chunks.map((c, i) => c + (values[i] ?? '')).join('');
+
+  it('refuses a rule that changes nothing', () => {
+    const chunks = ['The failing line is at ', '. Look there first.'];
+    expect(isReliableProxyRule(rule(chunks, chunks, [0]))).toBe(false);
+  });
 
   it('refuses to repeat a slot next to a fragment that a value can contain', () => {
     const chunks = ['The failing line is at ', ':', '. Look there first.'];
@@ -548,6 +574,7 @@ describe('AOT preload runtime generation & safety invariants', () => {
         explore: 'claude-haiku-4-5',
         generalPurpose: 'claude-sonnet-4-6',
         exploreNeedle: 'Custom overridden explore persona',
+        planNeedle: 'Edited plan prompt with its own line.',
       },
       refusalFallback: {
         enabled: true,
@@ -1154,6 +1181,7 @@ const header = 'x-anthropic-billing-header: cc_version=2.1.355.1; cc_entrypoint=
 const modelCases = [
   ['Custom overridden explore persona for fast searches', 'claude-haiku-4-5'],
   ['You are a file search specialist for Claude Code, and more.', 'claude-haiku-4-5'],
+  ['Edited plan prompt with its own line. Unlike "You are a file search specialist for Claude Code".', 'claude-opus-4-8'],
   ['You are a software architect and planning specialist for Claude Code. Plan.', 'claude-opus-4-8'],
   [header + ' cc_is_subagent=true;\\nMain prompt\\n\\n# Working as a subagent\\nReport back.', 'claude-sonnet-4-6'],
   [header + ' cc_is_subagent=true;\\nYou are the custom tester persona.', 'claude-opus-5-5'],
@@ -1357,7 +1385,7 @@ console.log('LIVE_PRELOAD_TEST_OK');
         }
       );
       expect(out).toContain('LIVE_PRELOAD_TEST_OK');
-      expect(upstreamRequests).toHaveLength(22);
+      expect(upstreamRequests).toHaveLength(23);
     } finally {
       mockUpstream.close();
       await fs.rm(tmpDir, { recursive: true, force: true });

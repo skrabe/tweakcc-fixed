@@ -1332,20 +1332,22 @@ const transformApiRequestPayload = (body) => {
   const rwCfg = t.fixRewindSummaryHeader;
   if (rwCfg && rwCfg.enabled) {
     const candidates = extractRewindInstructionCandidates();
-    const matchesNeedles = (cand, customNeedles, builtInNeedles) =>
-      (Array.isArray(customNeedles) && customNeedles.some((n) => n && cand.lead.includes(n))) ||
-      builtInNeedles.some((n) => n && cand.lower.includes(n));
+    const edited = [
+      [null, rwCfg.fullCompactionNeedles],
+      ['from', rwCfg.fromNeedles],
+      ['up_to', rwCfg.upToNeedles],
+    ];
+    const stock = [
+      [null, BUILT_IN_FULL_COMPACTION_NEEDLES],
+      ['from', BUILT_IN_REWIND_FROM_NEEDLES],
+      ['up_to', BUILT_IN_REWIND_UP_TO_NEEDLES],
+    ];
     for (const cand of candidates) {
-      if (matchesNeedles(cand, rwCfg.fullCompactionNeedles, BUILT_IN_FULL_COMPACTION_NEEDLES)) {
-        rewindDirection = null;
-        break;
-      }
-      if (matchesNeedles(cand, rwCfg.fromNeedles, BUILT_IN_REWIND_FROM_NEEDLES)) {
-        rewindDirection = 'from';
-        break;
-      }
-      if (matchesNeedles(cand, rwCfg.upToNeedles, BUILT_IN_REWIND_UP_TO_NEEDLES)) {
-        rewindDirection = 'up_to';
+      const match =
+        edited.find(([, needles]) => (needles || []).some((n) => n && cand.lead.includes(n))) ||
+        stock.find(([, needles]) => needles.some((n) => cand.lower.includes(n)));
+      if (match) {
+        rewindDirection = match[0];
         break;
       }
     }
@@ -1365,26 +1367,29 @@ const transformApiRequestPayload = (body) => {
     }
   }
 
-  const hasPrompt = (edited, stock) =>
-    (!!edited && sysText.includes(edited)) || sysText.includes(stock);
-
-  if (t.autoModeClassifierModel && hasPrompt(t.classifierNeedle, ${JSON.stringify(CLASSIFIER_TEXT)})) {
-    body.model = t.autoModeClassifierModel;
-  }
-
-  if (t.subagentModels) {
-    const models = t.subagentModels;
-    if (hasPrompt(models.exploreNeedle, ${JSON.stringify(EXPLORE_AGENT_TEXT)})) {
-      if (models.explore) body.model = models.explore;
-    } else if (hasPrompt(models.planNeedle, ${JSON.stringify(PLAN_AGENT_TEXT)})) {
-      if (models.plan) body.model = models.plan;
-    } else if (
-      models.generalPurpose &&
-      sysText.includes(${JSON.stringify(SUBAGENT_MARKER)}) &&
+  const models = t.subagentModels || {};
+  const agentKind = () => {
+    const edited = [
+      ['classifier', t.classifierNeedle],
+      ['explore', models.exploreNeedle],
+      ['plan', models.planNeedle],
+    ];
+    const stock = [
+      ['classifier', ${JSON.stringify(CLASSIFIER_TEXT)}],
+      ['explore', ${JSON.stringify(EXPLORE_AGENT_TEXT)}],
+      ['plan', ${JSON.stringify(PLAN_AGENT_TEXT)}],
+    ];
+    const match = [...edited, ...stock].find(([, text]) => text && sysText.includes(text));
+    if (match) return match[0];
+    return sysText.includes(${JSON.stringify(SUBAGENT_MARKER)}) &&
       sysText.includes(${JSON.stringify(GENERAL_AGENT_TEXT)})
-    ) {
-      body.model = models.generalPurpose;
-    }
+      ? 'generalPurpose'
+      : null;
+  };
+  if (t.autoModeClassifierModel || t.subagentModels) {
+    const kind = agentKind();
+    const model = kind === 'classifier' ? t.autoModeClassifierModel : models[kind];
+    if (model) body.model = model;
   }
 
   return { body, shortCircuit: null, shortCircuitStream: false, rewindDirection };

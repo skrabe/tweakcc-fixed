@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
+import { applyProxyPromptRule } from '../src/aot/preloadRuntime';
 import { splitTemplateByInterpolations } from '../src/aot/prompts';
 import {
   findEditsThatDidNotLand,
@@ -53,16 +54,84 @@ describe('findEditsThatDidNotLand', () => {
   });
 
   it('catches an edit that never reached the program', () => {
-    expect(problemOf({ after: [STOCK] })).toContain('not in the program');
+    expect(problemOf({ after: [STOCK] })).toContain('still in use');
+    expect(problemOf({ after: [''] })).toContain('not in the program');
   });
 
   it('catches missing lines however short they are', () => {
-    expect(problemOf({ body: `${STOCK}\nStop.`, after: [STOCK] })).toBe(
-      'not in the program: "Stop."'
+    expect(problemOf({ body: `${EDIT}\nStop.` })).toContain('Stop.');
+    expect(problemOf({ body: `Stop.\n${EDIT}` })).toContain('Stop.');
+  });
+
+  it('catches text that was added to an edit', () => {
+    expect(problemOf({ after: [`${STOCK}\n${EDIT}`] })).toContain(
+      'something else'
     );
-    expect(problemOf({ body: `Stop.\n${EDIT}` })).toBe(
-      'not in the program: "Stop."'
+    expect(problemOf({ after: [`${EDIT}\n${STOCK}`] })).toContain(
+      'something else'
     );
+  });
+
+  it('checks the text around a fragment inside a longer string', () => {
+    const host = text => `Before it. ${text} After it.`;
+    const inHost = after =>
+      problemOf({ before: [host(STOCK)], after: [after] });
+    expect(inHost(host(EDIT))).toBeUndefined();
+    expect(inHost(EDIT)).toContain('something else');
+    expect(inHost(host(STOCK))).toContain('something else');
+  });
+
+  it('follows slots, dropped fixed texts and texts inside slots', () => {
+    const pieces = [
+      'Use ${',
+      '} to look. ${"An old remark to drop."} Then go. ${',
+      '}',
+    ];
+    const map = { 0: 'TOOL', 1: 'DONE?"Stop when it is done.":""' };
+    const before = [
+      'Use ',
+      ' to look. ',
+      'An old remark to drop.',
+      ' Then go. ',
+      'Stop when it is done.',
+    ];
+    const options = {
+      pieces,
+      identifiers: [0, 1],
+      identifierMap: map,
+      before,
+      body: 'Use ${TOOL} to search. Then go. ${DONE?"Finish then.":""}',
+    };
+    expect(
+      problemOf({
+        ...options,
+        after: ['Use ', ' to search. Then go. ', '', '', 'Finish then.'],
+      })
+    ).toBeUndefined();
+    expect(
+      problemOf({
+        ...options,
+        after: [
+          'Use ',
+          ' to search. Then go. ',
+          '',
+          '',
+          'Stop when it is done.',
+        ],
+      })
+    ).toContain('still in use');
+    expect(
+      problemOf({
+        ...options,
+        after: [
+          'Use ',
+          ' to search. Then go. ',
+          'An old remark to drop.',
+          '',
+          'Finish then.',
+        ],
+      })
+    ).toContain('something else');
   });
 
   it('does not accept text that belongs to a different edit', () => {
@@ -71,7 +140,7 @@ describe('findEditsThatDidNotLand', () => {
         before: [STOCK, 'Unrelated original.'],
         after: [STOCK, EDIT],
       })
-    ).toContain('not in the program');
+    ).toContain('still in use');
   });
 
   it('catches an emptied prompt whose original is still there', () => {
@@ -89,34 +158,15 @@ describe('findEditsThatDidNotLand', () => {
   it('reports an original it cannot find instead of passing it', () => {
     expect(
       problemOf({ before: ['Something else entirely.'], after: [''] })
-    ).toBe('its original text was not found');
+    ).toContain('its original text was not found');
   });
 
   it('catches escape characters that leaked into the program', () => {
     const body = 'Run \\`git status\\` first, then report what you found.';
-    expect(run({ body, after: [body] }).problems.map(p => p.problem)).toContain(
-      'escape characters reached the program'
-    );
+    expect(problemOf({ body, after: [body] })).toContain('something else');
     expect(
-      run({ body, after: [body.replaceAll('\\`', '`')] }).problems
-    ).toEqual([]);
-  });
-
-  it('catches backslashes that were doubled on the way', () => {
-    const stock = `Match files with '\\.(ts|js)$' and nothing else.`;
-    const body = stock.replace('nothing else', 'skip the rest');
-    expect(
-      run({ body, before: [stock], after: [body], pieces: [stock] }).problems
-    ).toEqual([]);
-    const doubled = body.replaceAll('\\', '\\\\');
-    expect(
-      run({
-        body: doubled,
-        before: [stock],
-        after: [doubled],
-        pieces: [stock],
-      }).problems.map(p => p.problem)
-    ).toContain('escape characters reached the program');
+      problemOf({ body, after: [body.replaceAll('\\`', '`')] })
+    ).toBeUndefined();
   });
 
   it('catches a backslash that got lost on the way', () => {
@@ -124,7 +174,7 @@ describe('findEditsThatDidNotLand', () => {
     expect(problemOf({ body, after: [body] })).toBeUndefined();
     expect(
       problemOf({ body, after: [body.replaceAll('\\\\', '\\')] })
-    ).toContain('not in the program');
+    ).toContain('something else');
   });
 
   it('skips edits that belong to another platform', () => {
@@ -165,11 +215,61 @@ describe('findEditsThatDidNotLand', () => {
           ...templated,
           proxy: proxy([{ ...rule, outChunks: ['Something else.'] }]),
         })
-      ).toContain('not produced by its proxy rule');
+      ).toContain('writes something else');
     });
 
     it('reports an edit that needs a rule but has none', () => {
-      expect(problemOf(templated)).toContain('not in the program');
+      expect(problemOf(templated)).toContain('slots do not match');
+    });
+
+    describe('with the real rule engine', () => {
+      const pieces = [
+        'Read with ${',
+        '} and never write with ${',
+        '} in this mode.',
+      ];
+      const chunks = ['Read with ', ' and never write with ', ' in this mode.'];
+      const edit = {
+        pieces,
+        identifiers: [0, 1],
+        identifierMap: { 0: 'READ_TOOL', 1: 'WRITE_TOOL' },
+        before: chunks,
+        after: chunks,
+        body: 'Only ${READ_TOOL}, not ${WRITE_TOOL}.',
+      };
+      const real = {
+        id: 'p',
+        chunks,
+        anchorIndex: 1,
+        outChunks: ['Only ', ', not ', '.'],
+        outSlotIndices: [0, 1],
+        trimBulletOnEmpty: false,
+      };
+      const problemWith = (change, options = {}) =>
+        problemOf({
+          ...edit,
+          ...options,
+          proxy: {
+            rules: [{ ...real, ...change }],
+            applyRule: applyProxyPromptRule,
+          },
+        });
+
+      it('accepts a rule that writes exactly the edit', () => {
+        expect(problemWith({})).toBeUndefined();
+      });
+
+      it('catches values that end up in the wrong place', () => {
+        expect(problemWith({ outSlotIndices: [1, 0] })).toContain(
+          'writes something else'
+        );
+      });
+
+      it('catches a rule that no longer matches because of another edit', () => {
+        expect(
+          problemWith({}, { after: [chunks[0], ' but never use ', chunks[2]] })
+        ).toContain('another edit changes the text');
+      });
     });
   });
 });

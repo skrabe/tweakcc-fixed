@@ -37,7 +37,7 @@ describe('findBrokenPatches', () => {
     expect(
       problemsFor('    ⊘ Themes: gone\n    ⊘ Shimmer style: not yet')
     ).toEqual([
-      'themes: stopped working (Themes: gone)',
+      'themes: does not work: Themes: gone',
       'dream: missing from the report',
     ]);
   });
@@ -47,6 +47,18 @@ describe('findBrokenPatches', () => {
       problemsFor(
         '    ✓ Themes: a\n    ✓ Shimmer style: a\n    ✓ Dream mode: a'
       )
-    ).toEqual(["shimmer: works, but the README says it doesn't"]);
+    ).toEqual([
+      "shimmer: the README says it doesn't work, but: Shimmer style: a",
+    ]);
+  });
+
+  it('reports a supported patch that is off, failed or only partly applied', () => {
+    for (const mark of ['○', '✗', '⚠']) {
+      expect(
+        problemsFor(
+          `    ${mark} Themes: x\n    ⊘ Shimmer style: a\n    ✓ Dream mode: a`
+        )
+      ).toEqual(['themes: does not work: Themes: x']);
+    }
   });
 });

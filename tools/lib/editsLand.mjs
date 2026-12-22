@@ -80,54 +80,121 @@ export const readEmbeddedProxy = binary => {
   };
 };
 
-const TEMPLATE_ESCAPES = [/\\`/, /\\\$\{/];
-
-const doublesBackslashes = (before, after) =>
-  [...after.matchAll(/\\{2,}/g)].some(({ index, 0: run }) => {
-    const sample = after.slice(Math.max(0, index - 4), index + run.length + 8);
-    return (
-      !before.includes(sample) &&
-      before.includes(sample.replaceAll('\\\\', '\\'))
-    );
-  });
-
-const leaksEscapes = (before, after) =>
-  TEMPLATE_ESCAPES.some(re => re.test(after) && !re.test(before)) ||
-  doublesBackslashes(before, after);
-
-const editForms = text => [
-  ...new Set([text, text.replace(/\\(`|\$\{)/g, '$1')]),
-];
-
-const originalForms = text => [
-  ...new Set([
-    ...editForms(text),
-    text.replace(/\\(\\|`|\$\{)/g, '$1'),
-    unescapeJsTemplatePiece(text),
-  ]),
-];
-
-const slotLiterals = slot =>
-  [...slot.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/g)].map(m =>
-    unescapeJsTemplatePiece(m[1] ?? m[2])
-  );
-
-const partsOf = text => {
-  const split = splitTemplateByInterpolations(text) ?? {
-    chunks: [text],
-    slots: [],
-  };
-  return { chunks: split.chunks, literals: split.slots.flatMap(slotLiterals) };
+const rawLiterals = (text, slots) => {
+  const out = [];
+  let from = 0;
+  for (const slot of slots) {
+    const at = text.indexOf(`\${${slot}}`, from);
+    out.push(text.slice(from, at));
+    from = at + slot.length + 3;
+  }
+  out.push(text.slice(from));
+  return out;
 };
 
-const linesOf = chunks =>
-  chunks
-    .flatMap(c => c.split('\n'))
-    .map(l => l.trim())
-    .filter(l => /[\p{L}\p{N}]/u.test(l));
+const half = run => '\\'.repeat(run.length >> 1);
 
-const hasEditLine = (haystack, line) =>
-  editForms(line).some(form => haystack.includes(form));
+export const parseEdit = text => {
+  const split = splitTemplateByInterpolations(text);
+  if (!split) return { chunks: [text], slots: [] };
+  const raw = rawLiterals(text, split.slots);
+  const escapesBackticks =
+    raw.some(t => t.includes('\\`')) && !raw.some(t => /(^|[^\\])`/.test(t));
+  const chunks = raw.map((literal, i) => {
+    let out = literal.replace(/(\\+)\$\{/g, (_, run) => `${half(run)}\${`);
+    if (i < split.slots.length) out = out.replace(/\\+$/, half);
+    return escapesBackticks ? out.replaceAll('\\`', '`') : out;
+  });
+  return { chunks, slots: split.slots };
+};
+
+const parseStock = (prompt, isKnown) => {
+  const split = splitTemplateByInterpolations(
+    reconstructContentFromPieces(
+      prompt.pieces,
+      prompt.identifiers,
+      prompt.identifierMap
+    )
+      .replace(/\r\n/g, '\n')
+      .trim()
+  );
+  return {
+    chunks: split.chunks.map(chunk =>
+      isKnown(chunk) ? chunk : unescapeJsTemplatePiece(chunk)
+    ),
+    slots: split.slots,
+  };
+};
+
+const parseSlot = slot => {
+  const literals = [];
+  let skeleton = '';
+  let quote = null;
+  let raw = '';
+  for (let i = 0; i < slot.length; i++) {
+    const ch = slot[i];
+    if (quote === null) {
+      skeleton += ch;
+      if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+    } else if (ch === '\\') {
+      raw += ch + slot[++i];
+    } else if (quote === '`' && ch === '$' && slot[i + 1] === '{') {
+      const inner = splitTemplateByInterpolations(slot.slice(i)).slots[0];
+      literals.push(unescapeJsTemplatePiece(raw));
+      raw = '';
+      skeleton += `\${${inner}}`;
+      i += inner.length + 2;
+    } else if (ch === quote) {
+      literals.push(unescapeJsTemplatePiece(raw));
+      raw = '';
+      skeleton += ch;
+      quote = null;
+    } else {
+      raw += ch;
+    }
+  }
+  return { skeleton, literals };
+};
+
+const literalSlot = slot => {
+  const { skeleton, literals } = parseSlot(slot.trim());
+  return ['""', "''", '``'].includes(skeleton) ? literals[0] : null;
+};
+
+const render = ({ chunks, slots }, valueOf) =>
+  chunks
+    .map((chunk, i) => chunk + (i < slots.length ? valueOf(slots[i]) : ''))
+    .join('')
+    .trim();
+
+const clip = text => JSON.stringify(text.trim().slice(0, 60));
+
+const firstDifference = (actual, expected) => {
+  let i = 0;
+  while (i < expected.length && actual[i] === expected[i]) i++;
+  return clip(expected.slice(Math.max(0, i - 15)) || '(nothing)');
+};
+
+const hasWords = text => /[\p{L}\p{N}]/u.test(text);
+
+const alignChunks = (stock, edit) => {
+  const groups = [[{ text: stock.chunks[0] }]];
+  let next = 0;
+  for (const [i, slot] of stock.slots.entries()) {
+    const chunk = { text: stock.chunks[i + 1] };
+    if (slotSkeleton(slot) === slotSkeleton(edit.slots[next] ?? '')) {
+      next++;
+      groups.push([chunk]);
+      continue;
+    }
+    const literal = literalSlot(slot);
+    if (literal === null) return null;
+    groups.at(-1).push({ text: literal }, chunk);
+  }
+  return next === edit.slots.length ? groups : null;
+};
+
+const slotSkeleton = slot => parseSlot(slot).skeleton;
 
 export const findEditsThatDidNotLand = ({
   bodies,
@@ -140,7 +207,6 @@ export const findEditsThatDidNotLand = ({
   const patchedByCid = new Map(patched.entries.map(e => [e.cid, e.text]));
   const cidsByText = new Map();
   const longTexts = [];
-  const leaks = [];
   for (const { cid, text } of pristine.entries) {
     const key = text.trim();
     if (key.length > 0) {
@@ -149,125 +215,153 @@ export const findEditsThatDidNotLand = ({
       else cidsByText.set(key, [{ cid, text }]);
     }
     if (text.length > FOLDED_MIN_LENGTH) longTexts.push({ cid, text });
-    const now = patchedByCid.get(cid);
-    if (now !== undefined && now !== text && leaksEscapes(text, now)) {
-      leaks.push(now);
-    }
   }
   const pristineAssets = new Map(
     (pristine.assets ?? []).map(a => [a.name, a.text])
   );
-  const changedAssets = [];
-  for (const { name, text } of patched.assets ?? []) {
-    const before = pristineAssets.get(name);
-    if (before === undefined || before === text) continue;
-    changedAssets.push({ before: before.trim(), after: text.trim() });
-    if (leaksEscapes(before, text)) leaks.push(text);
-  }
+  const changedAssets = (patched.assets ?? [])
+    .filter(({ name, text }) => {
+      const before = pristineAssets.get(name);
+      return before !== undefined && before !== text;
+    })
+    .map(a => a.text.trim());
+  const changedTexts = pristine.entries
+    .map(e => [e.text, patchedByCid.get(e.cid)])
+    .filter(([before, now]) => now !== undefined && now !== before)
+    .map(([, now]) => now);
   const ruleById = new Map(proxy.rules.map(r => [r.id, r]));
   const neededByOthers = new Set(
-    baselines.unmodifiedClaims.flatMap(c => originalForms(c.text.trim()))
+    baselines.unmodifiedClaims.flatMap(c => [
+      c.text.trim(),
+      unescapeJsTemplatePiece(c.text).trim(),
+    ])
   );
+  const patchedText = patched.entries.map(e => e.text).join('\u0000');
 
   const placesOf = part => {
-    for (const form of originalForms(part.trim())) {
-      const exact = cidsByText.get(form);
-      if (exact) return exact;
-    }
-    if (part.trim().length < FOLDED_MIN_LENGTH) return [];
-    const forms = originalForms(part.trim());
-    return longTexts.filter(e => forms.some(f => e.text.includes(f)));
+    const exact = cidsByText.get(part.trim());
+    if (exact) return { exact: true, places: exact };
+    if (part.trim().length < FOLDED_MIN_LENGTH) return { places: [] };
+    return { places: longTexts.filter(e => e.text.includes(part)) };
   };
 
-  const inspectText = (body, before, after) => {
-    const ours = partsOf(body);
-    const missing = linesOf([...ours.chunks, ...ours.literals]).find(
-      l => !hasEditLine(after, l)
-    );
-    if (missing !== undefined) {
-      return `not in the program: "${missing.slice(0, 60)}"`;
-    }
-    return before !== undefined && before === after && before !== body
-      ? 'the original text is still in use'
-      : null;
-  };
-
-  const inspectRule = (id, prompt, body) => {
-    const rule = ruleById.get(id);
+  const inspectRule = (rule, stock, edit) => {
     if (!Array.isArray(rule.chunks) || proxy.applyRule === null) {
       return 'its proxy rule cannot run';
     }
-    const sample = rule.chunks
-      .map((chunk, i) => (i === 0 ? chunk : `slot_value_${i}${chunk}`))
-      .join('');
-    const rewritten = proxy.applyRule(sample, rule);
-    if (rewritten === sample) return 'its proxy rule changes nothing';
-    const stock = partsOf(
-      reconstructContentFromPieces(
-        prompt.pieces,
-        prompt.identifiers,
-        prompt.identifierMap
-      )
+    const names = new Map();
+    const valueOf = slot => {
+      const literal = literalSlot(slot);
+      if (literal !== null) return literal;
+      if (!names.has(slot)) names.set(slot, `<value ${names.size}>`);
+      return names.get(slot);
+    };
+    const original = render(stock, valueOf);
+    const known = names.size;
+    const expected = render(edit, valueOf);
+    if (names.size > known) return 'it uses a value the original does not have';
+    if (expected === original) return 'it says the same as the original';
+    const actual = proxy.applyRule(original, rule).trim();
+    if (actual === original) return 'its proxy rule changes nothing';
+    if (actual !== expected) {
+      return `its proxy rule writes something else at ${firstDifference(actual, expected)}`;
+    }
+    const gone = stock.chunks.find(
+      c =>
+        c.trim().length >= FOLDED_MIN_LENGTH &&
+        placesOf(c).places.length > 0 &&
+        !patchedText.includes(c.trim())
     );
-    const stockText = stock.chunks.flatMap(originalForms).join('\n');
-    const foreign = linesOf(rule.chunks).find(l => !stockText.includes(l));
-    if (foreign !== undefined) return 'its proxy rule expects other text';
-    const missing = linesOf(partsOf(body).chunks).find(
-      l => !hasEditLine(rewritten, l)
-    );
-    return missing === undefined
+    return gone === undefined
       ? null
-      : `not produced by its proxy rule: "${missing.slice(0, 60)}"`;
+      : `another edit changes the text its proxy rule looks for: ${clip(gone)}`;
   };
 
-  const inspectConstants = (prompt, body) => {
-    const stock = partsOf(
-      reconstructContentFromPieces(
-        prompt.pieces,
-        prompt.identifiers,
-        prompt.identifierMap
-      )
-    );
-    const places = new Map();
-    const untouched = [];
-    for (const part of [...stock.chunks, ...stock.literals]) {
-      if (!/[\p{L}\p{N}]/u.test(part)) continue;
-      const found = placesOf(part);
-      for (const { cid, text } of found) places.set(cid, text);
-      if (
-        found.length > 0 &&
-        found.every(({ cid, text }) => patchedByCid.get(cid) === text)
-      ) {
-        untouched.push(part);
+  const inspectConstants = (stock, edit) => {
+    const groups = alignChunks(stock, edit);
+    if (!groups) return 'its slots do not match the original';
+    const pairs = groups.map((parts, i) => ({
+      parts,
+      wanted: edit.chunks[i],
+      first: i === 0,
+      last: i === groups.length - 1,
+    }));
+    let slot = 0;
+    for (const original of stock.slots) {
+      const ours = edit.slots[slot];
+      if (ours === undefined || slotSkeleton(original) !== slotSkeleton(ours)) {
+        continue;
+      }
+      slot++;
+      const before = parseSlot(original).literals;
+      for (const [i, wanted] of parseSlot(ours).literals.entries()) {
+        pairs.push({ parts: [{ text: before[i] }], wanted });
       }
     }
-    if (places.size === 0) return 'its original text was not found';
-    const now = [...places.keys()].map(c => patchedByCid.get(c)).join('\n');
-    const ours = partsOf(body);
-    const missing = linesOf(ours.chunks).find(l => !hasEditLine(now, l));
-    if (missing !== undefined) {
-      return `not in the program: "${missing.slice(0, 60)}"`;
+    const isWanted = (actual, { wanted, first, last }) =>
+      (first ? actual.trimStart() : actual)[last ? 'trimEnd' : 'toString']() ===
+      (first ? wanted.trimStart() : wanted)[last ? 'trimEnd' : 'toString']();
+    const folded = new Map();
+    let changes = 0;
+    for (const pair of pairs) {
+      const before = pair.parts.map(p => p.text).join('');
+      if (before === pair.wanted) continue;
+      changes++;
+      let actual = '';
+      let target = true;
+      let changed = false;
+      for (const { text } of pair.parts) {
+        if (text === '') continue;
+        const { exact, places } = placesOf(text);
+        if (places.length === 0) {
+          if (!hasWords(text)) {
+            actual += text;
+            continue;
+          }
+          return `its original text was not found: ${clip(text)}`;
+        }
+        if (exact) {
+          const now = places.map(p => patchedByCid.get(p.cid));
+          const written = now.find((t, i) => t !== places[i].text);
+          changed ||= written !== undefined;
+          actual += written ?? text;
+          continue;
+        }
+        if (places.length !== 1) {
+          return `its original text is in ${places.length} places: ${clip(text)}`;
+        }
+        const [{ cid, text: host }] = places;
+        const so = folded.get(cid) ?? host;
+        const replacement = target ? pair.wanted : '';
+        folded.set(
+          cid,
+          so.replace(text, () => replacement)
+        );
+        actual += replacement;
+        target = false;
+      }
+      if (!isWanted(actual, pair)) {
+        if (!changed && target) {
+          if (pair.wanted === '' && neededByOthers.has(before.trim())) continue;
+          return `the original text is still in use: ${clip(before)}`;
+        }
+        return actual === ''
+          ? `not in the program: ${clip(pair.wanted)}`
+          : `the program has something else at ${firstDifference(actual, pair.wanted)}`;
+      }
     }
-    const kept = [...ours.chunks, ...ours.literals].flatMap(originalForms);
-    const leftover = untouched.find(
-      part =>
-        !originalForms(part.trim()).some(
-          form => neededByOthers.has(form) || kept.some(k => k.includes(form))
-        )
-    );
-    return leftover === undefined
-      ? null
-      : `the original text is still in use: "${leftover.trim().slice(0, 60)}"`;
+    for (const [cid, wanted] of folded) {
+      const actual = patchedByCid.get(cid);
+      if (actual !== wanted) {
+        return `the program has something else at ${firstDifference(actual ?? '', wanted)}`;
+      }
+    }
+    return changes === 0 ? 'it says the same as the original' : null;
   };
 
   const problems = [];
   let checked = 0;
   const byId = new Map(baselines.prompts.map(p => [p.id, p]));
-  const allWritten = pristine.entries
-    .map(e => [e.text, patchedByCid.get(e.cid)])
-    .filter(([before, now]) => now !== undefined && now !== before)
-    .map(([, now]) => now)
-    .join('\n');
   for (const [id, body] of bodies) {
     const prompt = byId.get(id);
     if (prompt?.platforms?.length > 0 && !prompt.platforms.includes(platform)) {
@@ -276,24 +370,26 @@ export const findEditsThatDidNotLand = ({
     checked++;
     let problem;
     if (!prompt) {
-      problem = id.startsWith('inline-')
-        ? inspectText(body, undefined, allWritten)
-        : 'no original on record';
-    } else if (ruleById.has(id)) {
-      problem = inspectRule(id, prompt, body);
-    } else if (prompt.asset) {
-      const hit = changedAssets.find(a => editForms(body).includes(a.after));
-      problem = hit ? null : inspectConstants(prompt, body);
+      problem = !id.startsWith('inline-')
+        ? 'no original on record'
+        : changedTexts.some(t => t.trim() === body)
+          ? null
+          : `not in the program: ${clip(body)}`;
     } else {
-      problem = inspectConstants(prompt, body);
+      const edit = parseEdit(body);
+      const stock = parseStock(prompt, text => cidsByText.has(text.trim()));
+      if (ruleById.has(id)) {
+        problem = inspectRule(ruleById.get(id), stock, edit);
+      } else if (
+        prompt.asset &&
+        changedAssets.includes(render(edit, slot => `\${${slot}}`))
+      ) {
+        problem = null;
+      } else {
+        problem = inspectConstants(stock, edit);
+      }
     }
     if (problem) problems.push({ id, problem });
-  }
-  for (const text of leaks) {
-    problems.push({
-      id: `"${text.trim().slice(0, 60)}"`,
-      problem: 'escape characters reached the program',
-    });
   }
   return { checked, problems };
 };

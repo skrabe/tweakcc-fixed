@@ -9,7 +9,33 @@ import { isMain } from './lib/isMain.mjs';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'dist', 'index.mjs');
 
-const NEEDS_A_PROMPT_EDIT = ['no-global-cache-scope'];
+const IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude.";
+
+const writeIdentityEdit = dir => {
+  fs.mkdirSync(dir);
+  const prompt = {
+    id: 'system-prompt-identity',
+    name: 'Identity',
+    description: '',
+    pieces: [IDENTITY],
+    identifiers: [],
+    identifierMap: {},
+    version: '',
+  };
+  fs.writeFileSync(
+    path.join(dir, 'baselines.json'),
+    JSON.stringify({
+      format: 'tweakcc-aot-baselines-v1',
+      ccVersion: '2.1.340',
+      prompts: [prompt],
+      unmodifiedClaims: [],
+    })
+  );
+  fs.writeFileSync(
+    path.join(dir, `${prompt.id}.md`),
+    "<!--\nname: 'Identity'\ndescription: ''\nccVersion: ''\n-->\nYou write code in a terminal.\n"
+  );
+};
 
 const everythingOn = () => {
   const source = fs.readFileSync(path.join(REPO, 'src', 'types.ts'), 'utf8');
@@ -86,19 +112,16 @@ export const readStatuses = (log, patches) => {
 };
 
 export const findBrokenPatches = ({ patches, statuses, unsupported }) => {
-  const problems = [];
   const listed = new Set(unsupported);
+  const problems = [];
   for (const { id } of patches) {
     const { mark, text } = statuses.get(id) ?? {};
-    if (mark === '⊘') {
-      if (!listed.has(id)) problems.push(`${id}: stopped working (${text})`);
-    } else if (mark === '✓' || mark === '⚠') {
-      if (listed.has(id)) {
-        problems.push(`${id}: works, but the README says it doesn't`);
+    if (mark === undefined) problems.push(`${id}: missing from the report`);
+    else if (listed.has(id)) {
+      if (mark !== '⊘' && mark !== '○') {
+        problems.push(`${id}: the README says it doesn't work, but: ${text}`);
       }
-    } else if (!listed.has(id) && !NEEDS_A_PROMPT_EDIT.includes(id)) {
-      problems.push(`${id}: ${text ?? 'missing from the report'}`);
-    }
+    } else if (mark !== '✓') problems.push(`${id}: does not work: ${text}`);
   }
   for (const id of unsupported) {
     if (!patches.some(p => p.id === id)) {
@@ -109,9 +132,11 @@ export const findBrokenPatches = ({ patches, statuses, unsupported }) => {
 };
 
 const main = () => {
-  const binary = process.argv[2];
+  const [binary, promptSet, ...overlays] = process.argv.slice(2);
   if (!binary) {
-    console.error('usage: everyPatch.mjs <original binary>');
+    console.error(
+      'usage: everyPatch.mjs <original binary> [prompt set] [overlay]...'
+    );
     process.exit(2);
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tweakcc-every-patch-'));
@@ -121,6 +146,14 @@ const main = () => {
     fs.chmodSync(target, 0o755);
     const configDir = path.join(dir, '.tweakcc');
     fs.mkdirSync(configDir);
+    if (promptSet) {
+      fs.symlinkSync(
+        fs.realpathSync(promptSet),
+        path.join(configDir, 'system-prompts')
+      );
+    }
+    const identityEdit = path.join(dir, 'identity');
+    writeIdentityEdit(identityEdit);
     fs.writeFileSync(
       path.join(configDir, 'config.json'),
       JSON.stringify({ settings: everythingOn() })
@@ -144,7 +177,9 @@ const main = () => {
           TWEAKCC_CONFIG_DIR: configDir,
           TWEAKCC_CC_INSTALLATION_PATH: target,
           TWEAKCC_SKIP_SYNC: '1',
-          TWEAKCC_OVERLAY_DIRS: '',
+          TWEAKCC_OVERLAY_DIRS: [...overlays, identityEdit].join(
+            path.delimiter
+          ),
           ...((process.env.TWEAKCC_TARGET_PLATFORM ?? process.platform) !==
           process.platform
             ? { TWEAKCC_ALLOW_CROSS_PLATFORM: '1' }
