@@ -2,50 +2,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from './lib/isMain.mjs';
-import { readEmbeddedProxy } from './lib/editsLand.mjs';
+import { readEmbeddedTransformer } from './lib/editsLand.mjs';
 
-const descriptionsIn = node => {
-  if (!node || typeof node !== 'object') return [];
-  const own =
-    !Array.isArray(node) && typeof node.description === 'string'
-      ? [node.description]
-      : [];
-  return [...own, ...Object.values(node).flatMap(descriptionsIn)];
+export const unseenRules = ({ rules, transformerFor }, requests) => {
+  const bodies = requests.map(request => request.body ?? request);
+  const results = active => {
+    const transform = transformerFor({ proxyPromptRules: active });
+    return bodies.map(body => JSON.stringify(transform(body)));
+  };
+  const complete = results(rules);
+  return rules
+    .filter(rule => {
+      const without = results(rules.filter(other => other !== rule));
+      return without.every((text, i) => text === complete[i]);
+    })
+    .map(rule => rule.id);
 };
 
-const partsOf = content =>
-  typeof content === 'string'
-    ? [content]
-    : (content ?? []).map(block => block?.text ?? '');
-
-export const reachableTexts = request => {
-  const body = request.body ?? request;
-  return [
-    ...partsOf(body.system),
-    ...(body.tools ?? []).flatMap(tool => [
-      tool.description ?? '',
-      ...descriptionsIn(tool.input_schema),
-    ]),
-    ...(body.messages ?? [])
-      .filter(m => m.role === 'system')
-      .flatMap(m => partsOf(m.content)),
-  ];
-};
-
-export const unseenRules = ({ rules, applyRule }, requests) => {
-  const seen = new Set();
-  for (const original of new Set(requests.flatMap(reachableTexts))) {
-    let text = original;
-    for (const rule of rules) {
-      const next = applyRule(text, rule);
-      if (next !== text) seen.add(rule.id);
-      text = next;
-    }
-  }
-  return rules.map(rule => rule.id).filter(id => !seen.has(id));
-};
-
-const requestFiles = dir =>
+export const requestFiles = dir =>
   fs
     .readdirSync(dir, { recursive: true })
     .map(String)
@@ -60,12 +34,14 @@ const main = () => {
     );
     process.exit(2);
   }
-  const proxy = readEmbeddedProxy(fs.readFileSync(binary));
-  const { rules } = proxy;
+  const { config, transformerFor } = readEmbeddedTransformer(
+    fs.readFileSync(binary)
+  );
+  const rules = config.apiTransforms.proxyPromptRules ?? [];
   const requests = dirs
     .flatMap(requestFiles)
     .map(f => JSON.parse(fs.readFileSync(f, 'utf8')));
-  const unseen = unseenRules(proxy, requests);
+  const unseen = unseenRules({ rules, transformerFor }, requests);
   console.log(
     `proxy edits seen in real requests: ${rules.length - unseen.length} of ${rules.length} (${requests.length} requests)`
   );

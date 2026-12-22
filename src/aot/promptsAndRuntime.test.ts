@@ -42,6 +42,7 @@ import type { ParsedAotGraph } from './bunGraph';
 import {
   EXPLORE_PROMPT,
   PLAN_PROMPT,
+  RECENT_COMPACTION_PROMPT,
   createRequestMatcher,
 } from './requestTriggers';
 import type { StringsFile } from '../systemPromptSync';
@@ -362,6 +363,19 @@ describe('toTemplateSource', () => {
     );
   });
 
+  it('treats an opening without an end as text', () => {
+    for (const text of [
+      'Write {"path":"C:\\\\temp"} and start the variable with ${',
+      '`${` opens a slot, ',
+    ]) {
+      expect(sent(text)).toBe(text);
+      expect(sent(text + ' then \\${X}')).toBe(text + ' then ${X}');
+    }
+    expect(sent('Open with ${ and use ${TOOL}.')).toBe(
+      'Open with ${ and use TOOL.'
+    );
+  });
+
   it('accepts files that escape every backtick', () => {
     expect(sent('Run \\`ls\\` in ${DIR}, not \\d.')).toBe(
       'Run `ls` in DIR, not \\d.'
@@ -413,9 +427,11 @@ describe('createRequestMatcher', () => {
           now,
         ])
       ),
+      editedCids: new Map(
+        Object.keys(edits).map(t => [idOf(t), new Set([strings.indexOf(t)])])
+      ),
       proxyRules: Object.entries(proxied).map(([t, now]) => ({
         id: idOf(t),
-        chunks: [t],
         outChunks: [now],
       })),
     });
@@ -439,9 +455,52 @@ describe('createRequestMatcher', () => {
       { [explore]: `${shared}\n${find}` },
       { [plan]: `${shared}\n${design}` }
     );
-    expect(markerOf(EXPLORE_PROMPT)).toBe(find);
-    expect(markerOf(PLAN_PROMPT)).toBe(design);
+    expect(markerOf('subagent-models', EXPLORE_PROMPT)).toBe(find);
+    expect(markerOf('subagent-models', PLAN_PROMPT)).toBe(design);
     expect(problemOf('subagent-models')).toBeNull();
+  });
+
+  it('skips a line that Claude Code itself sends in other requests', () => {
+    const identity =
+      "You are Claude Code, Anthropic's official CLI for Claude.";
+    const strings = [...stock, identity];
+    const edited = `${identity}\n${find}`;
+    for (const { markerOf } of [
+      matcher({ [explore]: edited }, {}, strings),
+      matcher({}, { [explore]: edited }, strings),
+    ]) {
+      expect(markerOf('subagent-models', EXPLORE_PROMPT)).toBe(find);
+    }
+    expect(
+      matcher({ [explore]: identity }, {}, strings).problemOf('subagent-models')
+    ).toContain('a line that no other prompt has');
+  });
+
+  it('only counts what the rewind code can see', () => {
+    const recent =
+      'Your task is to create a detailed summary of the RECENT portion of the conversation in <summary>.';
+    const strings = [
+      'This session is being continued from a previous conversation that ran out of context.',
+      'Your task is to create a detailed summary of the conversation so far. <summary>',
+      'This summary will be placed at the start of a continuing session. <summary>',
+      recent,
+    ];
+    const problemWith = (edited: string) =>
+      createRequestMatcher({
+        view: {
+          getStringConstantLookup: () => new Map(strings.map((t, i) => [t, i])),
+        },
+        replacements: new Map([[3, edited]]),
+        editedPrompts: new Map([[RECENT_COMPACTION_PROMPT, edited]]),
+        editedCids: new Map([[RECENT_COMPACTION_PROMPT, new Set([3])]]),
+        proxyRules: [],
+      }).problemOf('fix-rewind-summary-header');
+    const line = 'You are summarizing after the user chose to rewind.';
+    expect(problemWith(`${line}\nUse <summary>.`)).toBeNull();
+    expect(problemWith(line)).toContain('<summary>');
+    expect(
+      problemWith(`Rewind\n\nAdditional instructions:\n${line}\n<summary>`)
+    ).toContain('near its start');
   });
 
   it('reports edited prompts that cannot be told apart', () => {
@@ -449,7 +508,7 @@ describe('createRequestMatcher', () => {
       matcher({ [explore]: shared, [plan]: shared }).problemOf(
         'subagent-models'
       )
-    ).toContain('has no line that only it contains');
+    ).toContain('a line that no other prompt has');
     expect(
       matcher({ [plan]: `${explore} ${design}` }).problemOf('subagent-models')
     ).toContain("can't be told apart");

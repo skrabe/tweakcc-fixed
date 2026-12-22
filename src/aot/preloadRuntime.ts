@@ -6,6 +6,7 @@ import {
   GENERAL_AGENT_TEXT,
   OUTPUT_STYLE_TEXT,
   PLAN_AGENT_TEXT,
+  REWIND_LEAD_SOURCE,
   SUBAGENT_MARKER,
 } from './requestTriggers';
 
@@ -831,6 +832,7 @@ const isStandaloneSystemReminderBlock = (text) => {
 };
 
 ${LINEAR_PROMPT_RULE_SOURCE}
+${REWIND_LEAD_SOURCE}
 const applyProxyPromptRulesToText = (text) => {
   if (typeof text !== 'string' || text.length === 0) return text;
   const rules = CFG.apiTransforms.proxyPromptRules || [];
@@ -1291,12 +1293,6 @@ const transformApiRequestPayload = (body) => {
 
   const extractRewindInstructionCandidates = () => {
     const out = [];
-    const stripTail = (raw) => {
-      const trimmed = raw.trim();
-      const extraIdx = trimmed.search(/\\n\\s*(?:additional instructions|user instructions)\\s*:/i);
-      const active = extraIdx >= 0 ? trimmed.slice(0, extraIdx) : trimmed;
-      return active.slice(0, 1200);
-    };
     if (lastUserMsg) {
       if (typeof lastUserMsg.content === 'string') {
         if (!isStandaloneSystemReminderBlock(lastUserMsg.content)) {
@@ -1317,15 +1313,11 @@ const transformApiRequestPayload = (body) => {
         }
       }
     }
-    if (sysText.includes('<summary>')) {
-      out.push(sysText);
-    }
+    out.push(sysText);
     return out
-      .filter((raw) => raw.includes('<summary>'))
-      .map((raw) => {
-        const lead = stripTail(raw);
-        return { lead, lower: lead.toLowerCase() };
-      });
+      .map(rewindLeadOf)
+      .filter((lead) => lead !== null)
+      .map((lead) => ({ lead, lower: lead.toLowerCase() }));
   };
 
   let rewindDirection = null;

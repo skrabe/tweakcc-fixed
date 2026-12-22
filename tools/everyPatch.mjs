@@ -4,7 +4,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { readEmbeddedTransformer } from './lib/editsLand.mjs';
 import { isMain } from './lib/isMain.mjs';
+import { requestFiles } from './proxyReach.mjs';
+
+const { loadAotInventory } = createRequire(import.meta.url)(
+  './lib/aotInventory.cjs'
+);
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'dist', 'index.mjs');
@@ -131,11 +138,47 @@ export const findBrokenPatches = ({ patches, statuses, unsupported }) => {
   return problems;
 };
 
+export const findMisrouted = ({ requests, edits, transform, models }) => {
+  const applyEdits = text =>
+    edits
+      .reduce((t, [before], i) => t.replaceAll(before, `\0${i}\0`), text)
+      .replace(/\0(\d+)\0/g, (_, i) => edits[i][1]);
+  return requests
+    .filter(({ body }) => (body.tools ?? []).length > 0)
+    .map(({ kind, body }) => {
+      const system = body.system.map(block => ({
+        ...block,
+        text: applyEdits(block.text),
+      }));
+      const { model } = transform({ ...body, system });
+      return { kind, model, wanted: models[kind] ?? body.model };
+    })
+    .filter(({ model, wanted }) => model !== wanted);
+};
+
+const editsBetween = (original, patched) => {
+  const now = new Map(
+    loadAotInventory(patched).entries.map(e => [e.cid, e.text])
+  );
+  return loadAotInventory(original)
+    .entries.filter(
+      ({ cid, text }) => text.trim().length >= 16 && now.get(cid) !== text
+    )
+    .map(({ cid, text }) => [text, now.get(cid) ?? ''])
+    .sort(([a], [b]) => b.length - a.length);
+};
+
 const main = () => {
-  const [binary, promptSet, ...overlays] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const requestsDir = args
+    .find(arg => arg.startsWith('--requests='))
+    ?.slice('--requests='.length);
+  const [binary, promptSet, ...overlays] = args.filter(
+    arg => !arg.startsWith('--')
+  );
   if (!binary) {
     console.error(
-      'usage: everyPatch.mjs <original binary> [prompt set] [overlay]...'
+      'usage: everyPatch.mjs <original binary> [prompt set] [overlay]... [--requests=<dir with captured requests>]'
     );
     process.exit(2);
   }
@@ -191,7 +234,8 @@ const main = () => {
     if (run.status !== 0) {
       console.log(log.trim().split('\n').slice(-12).join('\n'));
       console.log('RESULT: FAIL');
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
     const statuses = readStatuses(log, patches);
     const problems = findBrokenPatches({
@@ -203,6 +247,35 @@ const main = () => {
     });
     const working = [...statuses.values()].filter(s => s.mark === '✓').length;
     console.log(`patches that apply: ${working} of ${patches.length}`);
+    if (requestsDir) {
+      const { subagentModels } = everythingOn();
+      const requests = fs
+        .readdirSync(requestsDir)
+        .flatMap(kind =>
+          requestFiles(path.join(requestsDir, kind)).map(file => ({
+            kind,
+            body: JSON.parse(fs.readFileSync(file, 'utf8')),
+          }))
+        )
+        .map(({ kind, body }) => ({ kind, body: body.body ?? body }));
+      for (const kind of ['explore', 'plan', 'all-tools']) {
+        if (!requests.some(r => r.kind === kind && r.body.tools?.length > 0)) {
+          problems.push(`no captured ${kind} request to check the model with`);
+        }
+      }
+      const { transformerFor } = readEmbeddedTransformer(
+        fs.readFileSync(target)
+      );
+      const misrouted = findMisrouted({
+        requests,
+        edits: editsBetween(binary, target),
+        transform: transformerFor({}),
+        models: subagentModels,
+      });
+      for (const { kind, model, wanted } of misrouted) {
+        problems.push(`a ${kind} request goes to ${model}, not ${wanted}`);
+      }
+    }
     for (const problem of problems) console.log(`  ${problem}`);
     console.log(`RESULT: ${problems.length > 0 ? 'FAIL' : 'PASS'}`);
     process.exitCode = problems.length > 0 ? 1 : 0;

@@ -565,3 +565,13 @@ export const readResponseTextCapped = async (
   }
   return Buffer.concat(chunks).toString('utf8');
 };
+
+export const writeOutputBeforeExit = (): void => {
+  for (const stream of [process.stdout, process.stderr]) {
+    if (stream.isTTY) continue;
+    const { _handle: handle } = stream as unknown as {
+      _handle?: { setBlocking?: (blocking: boolean) => void };
+    };
+    handle?.setBlocking?.(true);
+  }
+};

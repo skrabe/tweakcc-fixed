@@ -50,7 +50,7 @@ const problemOf = options => run(options).problems[0]?.problem;
 
 describe('findEditsThatDidNotLand', () => {
   it('accepts an edit whose text replaced the original', () => {
-    expect(run({})).toEqual({ checked: 1, problems: [] });
+    expect(run({})).toEqual({ checked: 1, problems: [], unexplained: [] });
   });
 
   it('catches an edit that never reached the program', () => {
@@ -150,9 +150,68 @@ describe('findEditsThatDidNotLand', () => {
     expect(run({ body: '', after: [''] }).problems).toEqual([]);
   });
 
-  it('leaves a fragment alone when another prompt still needs it', () => {
+  it('reports a deletion that a shared fragment made impossible', () => {
     const claims = [{ text: STOCK, owners: [{ id: 'other' }] }];
-    expect(run({ body: '', after: [STOCK], claims }).problems).toEqual([]);
+    expect(problemOf({ body: '', after: [STOCK], claims })).toContain(
+      'still in use'
+    );
+  });
+
+  it('notices text that disappears without an edit', () => {
+    const kept = 'A second paragraph that the edit leaves as it is.';
+    const options = {
+      pieces: [`${STOCK}\${`, `}${kept}`].map(p => p.replace('\\', '')),
+      identifiers: [0],
+      identifierMap: { 0: 'NAME' },
+      before: [STOCK, kept, 'Text of another prompt.'],
+      body: `${EDIT}\${NAME}${kept}`.replace('\\', ''),
+    };
+    expect(
+      run({ ...options, after: [EDIT, kept, 'Text of another prompt.'] })
+    ).toEqual({ checked: 1, problems: [], unexplained: [] });
+    expect(
+      problemOf({ ...options, after: [EDIT, '', 'Text of another prompt.'] })
+    ).toContain('text it keeps is gone');
+    expect(
+      run({ ...options, after: [EDIT, kept, ''] }).unexplained
+    ).toHaveLength(1);
+  });
+
+  it('does not take an escaped slot for a real one', () => {
+    const chunks = ['A long original sentence with ', ' as the value.'];
+    const options = {
+      pieces: ['A long original sentence with ${', '} as the value.'],
+      identifiers: [0],
+      identifierMap: { 0: 'NAME' },
+      before: chunks,
+      body: 'Use \\${NAME} literally then ${NAME} as the value.',
+    };
+    expect(
+      problemOf({
+        ...options,
+        after: ['Use ${NAME} literally then ', chunks[1]],
+      })
+    ).toBeUndefined();
+    expect(problemOf({ ...options, after: ['Use ', chunks[1]] })).toContain(
+      'something else'
+    );
+  });
+
+  it('checks reminders', () => {
+    const check = after =>
+      findEditsThatDidNotLand({
+        bodies: new Map(),
+        reminders: new Map([['r', 'Plan over.{{suffix}}']]),
+        baselines: { prompts: [], unmodifiedClaims: [] },
+        pristine: { entries: [{ cid: 1, text: 'You left plan mode.' }] },
+        patched: { entries: [{ cid: 1, text: after }] },
+      });
+    expect(check('Plan over.')).toEqual({
+      checked: 1,
+      problems: [],
+      unexplained: [],
+    });
+    expect(check('You left plan mode.').problems).toHaveLength(1);
   });
 
   it('reports an original it cannot find instead of passing it', () => {

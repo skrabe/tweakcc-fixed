@@ -644,7 +644,7 @@ describe('baselines.json and AOT prompt layering', () => {
       path.join(baseDir, 'prompt-folded-slot.md'),
       makePromptMd(
         'Folded Slot',
-        `${chunkHead}\${COND?"Shortened folded slot literal override text":"${otherSlotLit}"}`
+        `${chunkHead}\${COND?"Shortened folded slot literal, see \\\\\\\\server\\\\share":"${otherSlotLit}"}`
       )
     );
     await fs.writeFile(
@@ -726,7 +726,7 @@ describe('baselines.json and AOT prompt layering', () => {
       'PREFIX_INLINED_CONSTANT_Shortened `folded` /\\d+\\.log/ body._SUFFIX_INLINED'
     );
     expect(applied.stringConstantReplacements.get(2)).toBe(
-      'BASH_TEMPLATE_FOLDED_Shortened folded slot literal override text_PR_SUMMARY_TEMPLATE'
+      'BASH_TEMPLATE_FOLDED_Shortened folded slot literal, see \\\\server\\share_PR_SUMMARY_TEMPLATE'
     );
 
     const val = await validateAotSystemPrompts({

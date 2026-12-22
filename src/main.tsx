@@ -24,6 +24,7 @@ import {
   enableShowUnchanged,
   isDebug,
   isShowUnchanged,
+  writeOutputBeforeExit,
 } from './utils';
 import { isAotNativeBinary } from './aot/binaryPack';
 import { validateAotBinaryPrompts } from './aot/inspect';
@@ -1289,6 +1290,7 @@ async function startApp(
   );
 }
 
+writeOutputBeforeExit();
 main().catch(error => {
   console.error(
     chalk.red(`\nError: ${error instanceof Error ? error.message : error}`)

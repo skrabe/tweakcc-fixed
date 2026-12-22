@@ -738,6 +738,7 @@ export const applyAotCustomization = async (
     view,
     replacements: stringConstantReplacements,
     editedPrompts: promptOutcome.appliedPromptTexts,
+    editedCids: promptOutcome.appliedPromptCids,
     proxyRules: promptOutcome.proxyPromptRules,
   });
 
@@ -1061,12 +1062,9 @@ export const applyAotCustomization = async (
     const recorded = enabledPatches.get(id);
     return !!recorded?.enabled && recorded.status === 'applied';
   };
-  const markersOf = (
-    promptIds: readonly string[],
-    sameKind: readonly string[] = []
-  ): string[] =>
+  const markersOf = (id: PatchId, promptIds: readonly string[]): string[] =>
     promptIds
-      .map(id => markerOf(id, { sameKind }))
+      .map(promptId => markerOf(id, promptId))
       .filter(marker => marker !== null);
 
   const preloadConfig: AotPreloadRuntimeConfig = {
@@ -1083,12 +1081,21 @@ export const applyAotCustomization = async (
       suppressLineNumbers: isOn('suppress-line-numbers'),
       outputStyleTurnReminder: isOn('output-style-turn-reminder'),
       compactionHighEffort: isOn('compaction-high-effort'),
-      compactionNeedles: markersOf(COMPACTION_PROMPTS, COMPACTION_PROMPTS),
+      compactionNeedles: markersOf(
+        'compaction-high-effort',
+        COMPACTION_PROMPTS
+      ),
       fixRewindSummaryHeader: {
         enabled: isOn('fix-rewind-summary-header'),
-        fromNeedles: markersOf([RECENT_COMPACTION_PROMPT]),
-        upToNeedles: markersOf([EARLIER_COMPACTION_PROMPT]),
-        fullCompactionNeedles: markersOf([COMPACTION_PROMPT]),
+        fromNeedles: markersOf('fix-rewind-summary-header', [
+          RECENT_COMPACTION_PROMPT,
+        ]),
+        upToNeedles: markersOf('fix-rewind-summary-header', [
+          EARLIER_COMPACTION_PROMPT,
+        ]),
+        fullCompactionNeedles: markersOf('fix-rewind-summary-header', [
+          COMPACTION_PROMPT,
+        ]),
       },
       maxEffortDefault:
         apiTransformRequested.maxEffortDefault && isOn('max-effort-default'),
@@ -1096,7 +1103,10 @@ export const applyAotCustomization = async (
       autoModeClassifierModel: isOn('auto-mode-classifier-model')
         ? apiTransformRequested.autoModeClassifierModel
         : null,
-      classifierNeedle: markerOf(CLASSIFIER_PROMPT),
+      classifierNeedle: markerOf(
+        'auto-mode-classifier-model',
+        CLASSIFIER_PROMPT
+      ),
       subagentModels:
         isOn('subagent-models') && apiTransformRequested.subagentModels
           ? {
@@ -1104,8 +1114,8 @@ export const applyAotCustomization = async (
               explore: apiTransformRequested.subagentModels.explore ?? null,
               generalPurpose:
                 apiTransformRequested.subagentModels.generalPurpose ?? null,
-              exploreNeedle: markerOf(EXPLORE_PROMPT),
-              planNeedle: markerOf(PLAN_PROMPT),
+              exploreNeedle: markerOf('subagent-models', EXPLORE_PROMPT),
+              planNeedle: markerOf('subagent-models', PLAN_PROMPT),
             }
           : null,
       refusalFallback: {

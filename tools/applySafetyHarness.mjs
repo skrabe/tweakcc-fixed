@@ -45,8 +45,10 @@ const {
 
 import {
   findEditsThatDidNotLand,
+  isSetByConfig,
   readEdits,
   readEmbeddedProxy,
+  readReminders,
 } from './lib/editsLand.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -530,6 +532,7 @@ export const runAotSafetyHarness = (
       if (parses && baselines) {
         landing = findEditsThatDidNotLand({
           bodies,
+          reminders: readReminders(path.join(tc, 'system-reminders')),
           baselines,
           pristine: inspectBinary(pristine),
           patched: inv,
@@ -552,12 +555,26 @@ export const runAotSafetyHarness = (
         `overlay verified:  ${overlayVerified}${missingOverlayNeedles.length ? ` (missing: ${missingOverlayNeedles.join(', ')})` : ''}`
       );
     }
+    const settings = fs.existsSync(path.join(tc, 'config.json'))
+      ? JSON.stringify(
+          JSON.parse(fs.readFileSync(path.join(tc, 'config.json'), 'utf8'))
+        )
+      : '';
+    const unexplained = (landing?.unexplained ?? []).filter(
+      ({ now }) => now === undefined || !isSetByConfig(now, settings)
+    );
     if (landing) {
       console.log(
         `edits in effect:   ${landing.checked - landing.problems.length} of ${landing.checked}`
       );
       for (const { id, problem } of landing.problems) {
         console.log(`  ${id}: ${problem}`);
+      }
+      console.log(`changed for no known reason: ${unexplained.length}`);
+      for (const { before, now } of unexplained) {
+        console.log(
+          `  ${JSON.stringify(before.slice(0, 60))} -> ${JSON.stringify(now?.slice(0, 60))}`
+        );
       }
     }
     console.log(`patched parses:    ${parses}`);
@@ -569,7 +586,10 @@ export const runAotSafetyHarness = (
       !/did NOT take effect/.test(log) &&
       parses &&
       overlayVerified &&
-      (landing === null || landing.problems.length === 0);
+      unexplained.length === 0 &&
+      (landing === null
+        ? !fs.existsSync(path.join(overrideSet, 'baselines.json'))
+        : landing.problems.length === 0);
     if (!ok) {
       console.log('--- apply output (tail) ---');
       for (const l of applyFailureTail(log, 30)) console.log(l);

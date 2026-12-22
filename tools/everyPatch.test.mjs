@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   findBrokenPatches,
+  findMisrouted,
   readStatuses,
   readUnsupportedList,
 } from './everyPatch.mjs';
@@ -60,5 +61,48 @@ describe('findBrokenPatches', () => {
         )
       ).toEqual(['themes: does not work: Themes: x']);
     }
+  });
+});
+
+describe('findMisrouted', () => {
+  const request = (kind, text) => ({
+    kind,
+    body: { model: 'main', tools: [{}], system: [{ text }] },
+  });
+  const check = marker =>
+    findMisrouted({
+      requests: [
+        request('explore', 'You search files.'),
+        request('all-tools', 'You write code.'),
+      ],
+      edits: [['You search files.', 'You write code. Search.']],
+      transform: body => ({
+        ...body,
+        model: body.system[0].text.includes(marker) ? 'small' : body.model,
+      }),
+      models: { explore: 'small' },
+    });
+
+  it('sends edited requests through the real routing', () => {
+    expect(check('Search.')).toEqual([]);
+    expect(check('You write code.')).toEqual([
+      { kind: 'all-tools', model: 'small', wanted: 'main' },
+    ]);
+    expect(check('nothing')).toEqual([
+      { kind: 'explore', model: 'main', wanted: 'small' },
+    ]);
+  });
+
+  it('does not edit text that another edit wrote', () => {
+    const [found] = findMisrouted({
+      requests: [request('all-tools', 'First text. Second text.')],
+      edits: [
+        ['First text.', 'Second text.'],
+        ['Second text.', 'Third text.'],
+      ],
+      transform: body => ({ ...body, model: body.system[0].text }),
+      models: {},
+    });
+    expect(found.model).toBe('Second text. Third text.');
   });
 });

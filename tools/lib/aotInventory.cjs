@@ -125,6 +125,45 @@ const reconstructContentFromPieces = (pieces, identifiers, identifierMap) => {
   return result;
 };
 
+const findSlotEnd = (text, start) => {
+  let depth = 1;
+  let quote = null;
+  const tplStack = [];
+  let j = start + 2;
+  while (j < text.length && depth > 0) {
+    const cj = text[j];
+    if (quote !== null) {
+      if (cj === '\\' && j + 1 < text.length) {
+        j += 2;
+        continue;
+      }
+      if (quote === '`' && cj === '$' && text[j + 1] === '{') {
+        tplStack.push(depth);
+        depth = 1;
+        quote = null;
+        j += 2;
+        continue;
+      }
+      if (cj === quote) quote = null;
+      j++;
+      continue;
+    }
+    if (cj === '"' || cj === "'" || cj === '`') {
+      quote = cj;
+    } else if (cj === '{') {
+      depth++;
+    } else if (cj === '}') {
+      depth--;
+      if (depth === 0 && tplStack.length > 0) {
+        depth = tplStack.pop();
+        quote = '`';
+      }
+    }
+    j++;
+  }
+  return depth === 0 ? j : -1;
+};
+
 const splitTemplateByInterpolations = text => {
   const chunks = [];
   const slots = [];
@@ -144,52 +183,13 @@ const splitTemplateByInterpolations = text => {
         continue;
       }
     }
-    if (text[i] === '$' && i + 1 < text.length && text[i + 1] === '{') {
+    if (text[i] === '$' && text[i + 1] === '{') {
+      const end = findSlotEnd(text, i);
+      if (end === -1) return null;
       chunks.push(cur);
       cur = '';
-      let depth = 1;
-      let quote = null;
-      const tplStack = [];
-      let j = i + 2;
-      while (j < text.length && depth > 0) {
-        const cj = text[j];
-        if (quote !== null) {
-          if (cj === '\\' && j + 1 < text.length) {
-            j += 2;
-            continue;
-          }
-          if (quote === '`' && cj === '$' && text[j + 1] === '{') {
-            tplStack.push(depth);
-            depth = 1;
-            quote = null;
-            j += 2;
-            continue;
-          }
-          if (cj === quote) {
-            quote = null;
-          }
-          j++;
-          continue;
-        }
-        if (cj === '"' || cj === "'" || cj === '`') {
-          quote = cj;
-          j++;
-          continue;
-        }
-        if (cj === '{') {
-          depth++;
-        } else if (cj === '}') {
-          depth--;
-          if (depth === 0 && tplStack.length > 0) {
-            depth = tplStack.pop();
-            quote = '`';
-          }
-        }
-        j++;
-      }
-      if (depth !== 0) return null;
-      slots.push(text.slice(i + 2, j - 1));
-      i = j;
+      slots.push(text.slice(i + 2, end - 1));
+      i = end;
       continue;
     }
     cur += text[i];
@@ -654,6 +654,7 @@ module.exports = {
   normalizeLineEndings,
   unescapeJsTemplatePiece,
   reconstructContentFromPieces,
+  findSlotEnd,
   splitTemplateByInterpolations,
   normalizeAssetStem,
   isAotInventoryFile,

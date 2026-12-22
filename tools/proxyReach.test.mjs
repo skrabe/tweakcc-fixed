@@ -1,18 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { applyProxyPromptRule } from '../src/aot/preloadRuntime';
+import { generateAotPreloadSource } from '../src/aot/preloadRuntime';
+import { createRequestTransformer } from './lib/editsLand.mjs';
 import { unseenRules } from './proxyReach.mjs';
 
 const rule = (id, chunks) => ({
   id,
   chunks,
   anchorIndex: 0,
-  outChunks: ['Shorter.'],
+  outChunks: [`Shorter ${id}.`],
   outSlotIndices: [],
   trimBulletOnEmpty: false,
 });
 
+const source = generateAotPreloadSource({ apiTransforms: {} });
+const transformerFor = apiTransforms =>
+  createRequestTransformer(source, { apiTransforms });
+
 const unseen = (rules, requests) =>
-  unseenRules({ rules, applyRule: applyProxyPromptRule }, requests);
+  unseenRules({ rules, transformerFor }, requests);
 
 describe('unseenRules', () => {
   const request = {
@@ -71,5 +76,12 @@ describe('unseenRules', () => {
     const first = rule('first', ['Text in the system ', '.']);
     const second = rule('second', ['Text in the system prompt.']);
     expect(unseen([first, second], [request])).toEqual(['second']);
+  });
+
+  it('notices when the program stops running the rules', () => {
+    const rules = [rule('system', ['Text in the system prompt.'])];
+    expect(
+      unseenRules({ rules, transformerFor: () => body => body }, [request])
+    ).toEqual(['system']);
   });
 });

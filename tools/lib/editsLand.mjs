@@ -1,9 +1,11 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const {
+  findSlotEnd,
   splitTemplateByInterpolations,
   reconstructContentFromPieces,
   unescapeJsTemplatePiece,
@@ -12,6 +14,8 @@ const {
 const CONFIG_MARKER = 'const CFG = ';
 const RULE_SOURCE_START = 'const MAX_PROMPT_SLOT_LEN = ';
 const RULE_SOURCE_END = 'const applyProxyPromptRulesToText = ';
+const TRANSFORM_SOURCE_START = 'const isStandaloneSystemReminderBlock = ';
+const TRANSFORM_SOURCE_END = 'const findActiveSummaryOpen = ';
 const FOLDED_MIN_LENGTH = 16;
 
 const stripFrontmatter = raw =>
@@ -46,6 +50,23 @@ export const readEdits = dirs => {
   return { bodies, baselines };
 };
 
+const VERSION_LINE = /^[\d.]+ \(Claude Code\)\n[\d.]+ \(tweakcc-fixed\)$/;
+
+export const isSetByConfig = (text, config) =>
+  VERSION_LINE.test(text) ||
+  config.includes(JSON.stringify(text)) ||
+  config.includes(JSON.stringify(text.replace(/ed$/, 'ing')));
+
+export const readReminders = dir =>
+  new Map(
+    (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
+      .filter(file => file.endsWith('.md'))
+      .map(file => [
+        `system-reminders/${file.slice(0, -3)}`,
+        stripFrontmatter(fs.readFileSync(path.join(dir, file), 'utf8')),
+      ])
+  );
+
 const readJsonAt = (binary, open) => {
   let depth = 0;
   let inString = false;
@@ -61,6 +82,43 @@ const readJsonAt = (binary, open) => {
     }
   }
   return null;
+};
+
+export const createRequestTransformer = (source, config) => {
+  const from = source.indexOf(TRANSFORM_SOURCE_START);
+  const to = source.indexOf(TRANSFORM_SOURCE_END, from);
+  if (from === -1 || to === -1) {
+    throw new Error('the code that rewrites requests was not found');
+  }
+  const transform = new Function(
+    'CFG',
+    'fs',
+    'path',
+    'os',
+    `${source.slice(from, to)}\nreturn transformApiRequestPayload;`
+  )(config, fs, path, os);
+  return request => transform(structuredClone(request)).body;
+};
+
+export const readEmbeddedTransformer = binary => {
+  const at = binary.indexOf(CONFIG_MARKER);
+  if (at === -1) throw new Error('the program has no embedded code');
+  const config = readJsonAt(binary, at + CONFIG_MARKER.length);
+  const from = binary.indexOf(TRANSFORM_SOURCE_START, at);
+  const to = binary.indexOf(TRANSFORM_SOURCE_END, from);
+  const source = binary.toString(
+    'latin1',
+    from,
+    to === -1 ? from : to + TRANSFORM_SOURCE_END.length
+  );
+  return {
+    config,
+    transformerFor: changes =>
+      createRequestTransformer(source, {
+        ...config,
+        apiTransforms: { ...config.apiTransforms, ...changes },
+      }),
+  };
 };
 
 export const readEmbeddedProxy = binary => {
@@ -80,32 +138,41 @@ export const readEmbeddedProxy = binary => {
   };
 };
 
-const rawLiterals = (text, slots) => {
-  const out = [];
-  let from = 0;
-  for (const slot of slots) {
-    const at = text.indexOf(`\${${slot}}`, from);
-    out.push(text.slice(from, at));
-    from = at + slot.length + 3;
-  }
-  out.push(text.slice(from));
-  return out;
-};
-
-const half = run => '\\'.repeat(run.length >> 1);
+const half = run => '\\'.repeat(run >> 1);
 
 export const parseEdit = text => {
-  const split = splitTemplateByInterpolations(text);
-  if (!split) return { chunks: [text], slots: [] };
-  const raw = rawLiterals(text, split.slots);
-  const escapesBackticks =
-    raw.some(t => t.includes('\\`')) && !raw.some(t => /(^|[^\\])`/.test(t));
-  const chunks = raw.map((literal, i) => {
-    let out = literal.replace(/(\\+)\$\{/g, (_, run) => `${half(run)}\${`);
-    if (i < split.slots.length) out = out.replace(/\\+$/, half);
-    return escapesBackticks ? out.replaceAll('\\`', '`') : out;
-  });
-  return { chunks, slots: split.slots };
+  const chunks = [''];
+  const slots = [];
+  let bareBackticks = 0;
+  const add = part => {
+    chunks[chunks.length - 1] += part;
+  };
+  for (let i = 0; i < text.length; ) {
+    let run = 0;
+    while (text[i + run] === '\\') run++;
+    const at = i + run;
+    if (text.startsWith('${', at)) {
+      const end = run % 2 === 0 ? findSlotEnd(text, at) : -1;
+      add(half(run));
+      if (end === -1) {
+        add('${');
+        i = at + 2;
+      } else {
+        slots.push(text.slice(at + 2, end - 1));
+        chunks.push('');
+        i = end;
+      }
+      continue;
+    }
+    if (run === 0 && text[at] === '`') bareBackticks++;
+    add(text.slice(i, at + 1));
+    i = at + 1;
+  }
+  return {
+    chunks:
+      bareBackticks > 0 ? chunks : chunks.map(c => c.replaceAll('\\`', '`')),
+    slots,
+  };
 };
 
 const parseStock = (prompt, isKnown) => {
@@ -198,6 +265,7 @@ const slotSkeleton = slot => parseSlot(slot).skeleton;
 
 export const findEditsThatDidNotLand = ({
   bodies,
+  reminders = new Map(),
   baselines,
   pristine,
   patched,
@@ -225,17 +293,10 @@ export const findEditsThatDidNotLand = ({
       return before !== undefined && before !== text;
     })
     .map(a => a.text.trim());
-  const changedTexts = pristine.entries
-    .map(e => [e.text, patchedByCid.get(e.cid)])
-    .filter(([before, now]) => now !== undefined && now !== before)
-    .map(([, now]) => now);
+  const changed = pristine.entries
+    .map(({ cid, text }) => ({ cid, before: text, now: patchedByCid.get(cid) }))
+    .filter(({ before, now }) => now !== before);
   const ruleById = new Map(proxy.rules.map(r => [r.id, r]));
-  const neededByOthers = new Set(
-    baselines.unmodifiedClaims.flatMap(c => [
-      c.text.trim(),
-      unescapeJsTemplatePiece(c.text).trim(),
-    ])
-  );
   const patchedText = patched.entries.map(e => e.text).join('\u0000');
 
   const placesOf = part => {
@@ -277,6 +338,27 @@ export const findEditsThatDidNotLand = ({
       : `another edit changes the text its proxy rule looks for: ${clip(gone)}`;
   };
 
+  const isKept = text => {
+    const { exact, places } = placesOf(text);
+    if (places.length > 0) {
+      return places.some(({ cid, text: before }) => {
+        const now = patchedByCid.get(cid);
+        return exact ? now === before : now?.includes(text);
+      });
+    }
+    const keptParts = new Map();
+    for (const { cid, text: part } of longTexts) {
+      if (!text.includes(part)) continue;
+      keptParts.set(
+        part,
+        keptParts.get(part) || patchedByCid.get(cid) === part
+      );
+    }
+    return [...keptParts.values()].every(Boolean);
+  };
+
+  const explained = new Set();
+
   const inspectConstants = (stock, edit) => {
     const groups = alignChunks(stock, edit);
     if (!groups) return 'its slots do not match the original';
@@ -305,7 +387,11 @@ export const findEditsThatDidNotLand = ({
     let changes = 0;
     for (const pair of pairs) {
       const before = pair.parts.map(p => p.text).join('');
-      if (before === pair.wanted) continue;
+      if (before === pair.wanted) {
+        const lost = pair.parts.find(({ text }) => !isKept(text));
+        if (lost) return `text it keeps is gone: ${clip(lost.text)}`;
+        continue;
+      }
       changes++;
       let actual = '';
       let target = true;
@@ -321,10 +407,16 @@ export const findEditsThatDidNotLand = ({
           return `its original text was not found: ${clip(text)}`;
         }
         if (exact) {
-          const now = places.map(p => patchedByCid.get(p.cid));
-          const written = now.find((t, i) => t !== places[i].text);
-          changed ||= written !== undefined;
-          actual += written ?? text;
+          const rewritten = places.filter(
+            p => patchedByCid.get(p.cid) !== p.text
+          );
+          const texts = rewritten.map(p => patchedByCid.get(p.cid) ?? '');
+          if (new Set(texts.map(t => t.trim())).size > 1) {
+            return `its copies were changed in different ways: ${clip(text)}`;
+          }
+          for (const p of rewritten) explained.add(p.cid);
+          changed ||= texts.length > 0;
+          actual += texts[0] ?? text;
           continue;
         }
         if (places.length !== 1) {
@@ -342,7 +434,6 @@ export const findEditsThatDidNotLand = ({
       }
       if (!isWanted(actual, pair)) {
         if (!changed && target) {
-          if (pair.wanted === '' && neededByOthers.has(before.trim())) continue;
           return `the original text is still in use: ${clip(before)}`;
         }
         return actual === ''
@@ -355,6 +446,7 @@ export const findEditsThatDidNotLand = ({
       if (actual !== wanted) {
         return `the program has something else at ${firstDifference(actual ?? '', wanted)}`;
       }
+      explained.add(cid);
     }
     return changes === 0 ? 'it says the same as the original' : null;
   };
@@ -370,9 +462,11 @@ export const findEditsThatDidNotLand = ({
     checked++;
     let problem;
     if (!prompt) {
+      const written = changed.find(c => c.now?.trim() === body);
+      if (written) explained.add(written.cid);
       problem = !id.startsWith('inline-')
         ? 'no original on record'
-        : changedTexts.some(t => t.trim() === body)
+        : written
           ? null
           : `not in the program: ${clip(body)}`;
     } else {
@@ -391,5 +485,24 @@ export const findEditsThatDidNotLand = ({
     }
     if (problem) problems.push({ id, problem });
   }
-  return { checked, problems };
+  for (const [id, body] of reminders) {
+    checked++;
+    const missing = body
+      .split(/\{\{\w+\}\}/)
+      .map(part => part.trim())
+      .find(part => {
+        const written = changed.filter(c => c.now?.trim() === part);
+        for (const { cid } of written) explained.add(cid);
+        return (
+          hasWords(part) &&
+          written.length === 0 &&
+          (placesOf(part).places.length === 0 || !isKept(part))
+        );
+      });
+    if (missing !== undefined) {
+      problems.push({ id, problem: `not in the program: ${clip(missing)}` });
+    }
+  }
+  const unexplained = changed.filter(({ cid }) => !explained.has(cid));
+  return { checked, problems, unexplained };
 };

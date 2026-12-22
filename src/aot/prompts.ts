@@ -66,6 +66,7 @@ export interface AotPromptApplyResult {
   results: PatchResult[];
   appliedHashUpdates: Record<string, string>;
   appliedPromptTexts: Map<string, string>;
+  appliedPromptCids: Map<string, ReadonlySet<number>>;
   identityOverrideApplied: boolean;
   proxyPromptRules: AotProxyPromptRule[];
   catalogCount: number;
@@ -84,13 +85,13 @@ export interface AotPromptValidationFinding {
 
 const SAME_AS_ORIGINAL = 'same text as the original';
 
-const slotSpans = (text: string): Array<[number, number]> | null => {
+const slotSpans = (text: string): Array<[number, number]> => {
   const spans: Array<[number, number]> = [];
   let from = 0;
   for (const { index, 0: match } of text.matchAll(/\\[\s\S]|\$\{/g)) {
     if (index < from || match !== '${') continue;
     const end = scanJsInterpolationEnd(text, index + 2);
-    if (end < 0) return null;
+    if (end < 0) continue;
     spans.push([index, end]);
     from = end;
   }
@@ -99,7 +100,6 @@ const slotSpans = (text: string): Array<[number, number]> | null => {
 
 export const toTemplateSource = (text: string): string => {
   const spans = slotSpans(text);
-  if (spans === null) return text;
   const literals: string[] = [];
   let from = 0;
   for (const [start, end] of [...spans, [text.length, text.length]]) {
@@ -114,7 +114,9 @@ export const toTemplateSource = (text: string): string => {
       /(\\*)(\$\{|`|$)|\\+/g,
       (match, run: string | undefined, next: string | undefined) => {
         if (run === undefined) return match + match;
-        if (next === '${' || (next === '' && i < spans.length)) return match;
+        if (next === '' && i < spans.length) return match;
+        if (next === '${')
+          return run.length % 2 === 0 ? `${run}\\${next}` : match;
         if (next === '`' && escapesBackticks) {
           return `${run.slice(1)}${run.slice(1)}\\\``;
         }
@@ -126,6 +128,15 @@ export const toTemplateSource = (text: string): string => {
     .map((source, i) => source + (spans[i] ? text.slice(...spans[i]) : ''))
     .join('');
 };
+
+const renderTemplate = (
+  { chunks, slots }: { chunks: string[]; slots: string[] },
+  textOf: (chunk: string) => string,
+  valueOf: (slot: string) => string
+): string =>
+  chunks
+    .map((c, i) => textOf(c) + (i < slots.length ? valueOf(slots[i]) : ''))
+    .join('');
 
 export const decodeTemplateSource = (source: string): string =>
   source.replace(/\\(\\|`|\$\{)/g, '$1');
@@ -1244,8 +1255,9 @@ const coalesceTemplateForWire = (
   for (let i = 0; i < rawSlots.length; i++) {
     const slot = rawSlots[i];
     const nextChunk = unescaped[i + 1] ?? '';
-    if (isEmptyStringSlot(slot)) {
-      nonEmptyChunks[nonEmptyChunks.length - 1] += nextChunk;
+    const fixedText = decodePureStringLiteralSlot(slot);
+    if (fixedText !== null) {
+      nonEmptyChunks[nonEmptyChunks.length - 1] += fixedText + nextChunk;
     } else {
       nonEmptySlots.push(slot);
       nonEmptyChunks.push(nextChunk);
@@ -1372,6 +1384,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
   const results: PatchResult[] = [];
   const appliedHashUpdates: Record<string, string> = {};
   const appliedPromptTexts = new Map<string, string>();
+  const appliedPromptCids = new Map<string, ReadonlySet<number>>();
   const sentTexts = new Map<string, string>();
   const proxyPromptRules: AotProxyPromptRule[] = [];
   const settledIds = new Set<string>();
@@ -1536,6 +1549,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       results,
       appliedHashUpdates,
       appliedPromptTexts,
+      appliedPromptCids,
       identityOverrideApplied,
       proxyPromptRules,
       catalogCount: stringsFile?.prompts.length ?? 0,
@@ -1565,6 +1579,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       results,
       appliedHashUpdates,
       appliedPromptTexts,
+      appliedPromptCids,
       identityOverrideApplied,
       proxyPromptRules,
       catalogCount: promptById.size,
@@ -1765,6 +1780,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       claimedByApplied.add(cid);
     }
     appliedHashUpdates[commit.promptId] = computeMD5Hash(commit.mdContent);
+    appliedPromptCids.set(commit.promptId, new Set(commit.planned.keys()));
     appliedPromptTexts.set(
       commit.promptId,
       sentTexts.get(commit.promptId) ?? ''
@@ -2067,15 +2083,22 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     const overrideTrimmed = normalizeLineEndings(md.content).trim();
     const overrideSource = toTemplateSource(overrideTrimmed);
     const ovSplit = splitTemplateByInterpolations(overrideSource);
-    const sentText = ovSplit
-      ? ovSplit.chunks
-          .map(
-            (chunk, i) =>
-              decodeTemplateSource(chunk) +
-              (i < ovSplit.slots.length ? `\${${ovSplit.slots[i]}}` : '')
-          )
-          .join('')
-      : overrideTrimmed;
+    if (!ovSplit) {
+      results.push({
+        id: promptId,
+        name: md.name || catalogPrompt.name,
+        group: PatchGroup.SYSTEM_PROMPTS,
+        applied: false,
+        skipped: true,
+        details: 'its slots could not be read',
+      });
+      continue;
+    }
+    const sentText = renderTemplate(
+      ovSplit,
+      decodeTemplateSource,
+      slot => `\${${slot}}`
+    );
     sentTexts.set(promptId, sentText);
     const baselineUnescaped = unescapeJsTemplatePiece(baseline);
     const baselineUnescapedTrimmed =
@@ -2102,8 +2125,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         const currentText = normalizeLineEndings(
           (isZst ? decompressZstd(mod.contents) : mod.contents).toString('utf8')
         ).trim();
-        const decodedOverride = decodeTemplateSource(overrideSource);
-        if (currentText === decodedOverride) {
+        if (currentText === sentText) {
           reportNoEffect(
             promptId,
             md.name || catalogPrompt.name,
@@ -2111,7 +2133,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
           );
           continue;
         }
-        const newBuf = Buffer.from(decodedOverride, 'utf8');
+        const newBuf = Buffer.from(sentText, 'utf8');
         assetReplacements.set(mod.name, isZst ? compressZstd(newBuf) : newBuf);
         appliedHashUpdates[promptId] = computeMD5Hash(md.content);
         appliedPromptTexts.set(promptId, sentText);
@@ -2163,7 +2185,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       const originalInBinary = view.decodeStringConstant(cid) ?? '';
       const finalValue = preserveSurroundingWhitespace(
         originalInBinary,
-        decodeTemplateSource(overrideSource)
+        sentText
       );
       const claimants = getClaimSets().get(cid);
       if (claimants && claimants.size > 1) {
@@ -2202,15 +2224,29 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     }
 
     const prSplit = baselineInfo.prSplit;
-    if (!prSplit || !ovSplit) {
+    if (!prSplit) {
       results.push({
         id: promptId,
         name: md.name || catalogPrompt.name,
         group: PatchGroup.SYSTEM_PROMPTS,
         applied: false,
         skipped: true,
-        details: 'unbalanced template interpolation in override or baseline',
+        details: 'unbalanced template interpolation in the original text',
       });
+      continue;
+    }
+    const known = view.getStringConstantLookup();
+    const placeholder = (slot: string): string =>
+      decodePureStringLiteralSlot(slot) ?? `\0${slot}\0`;
+    if (
+      renderTemplate(
+        prSplit,
+        c => (known.has(c) ? c : unescapeJsTemplatePiece(c)),
+        placeholder
+      ).trim() ===
+      renderTemplate(ovSplit, decodeTemplateSource, placeholder).trim()
+    ) {
+      reportNoEffect(promptId, md.name || catalogPrompt.name, SAME_AS_ORIGINAL);
       continue;
     }
 
@@ -2220,14 +2256,6 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     let needsMultiClaimCheck = false;
 
     const exactSlotCount = prSplit.slots.length === ovSplit.slots.length;
-    if (
-      exactSlotCount &&
-      prSplit.slots.every((s, idx) => s === ovSplit.slots[idx]) &&
-      prSplit.chunks.every((c, idx) => c === ovSplit.chunks[idx])
-    ) {
-      reportNoEffect(promptId, md.name || catalogPrompt.name, SAME_AS_ORIGINAL);
-      continue;
-    }
 
     const alignWithDroppableLiteralSlots = (): {
       droppedSlotIndices: Set<number>;
@@ -2293,7 +2321,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     const planFoldedReplacement = (
       label: string,
       prText: string,
-      ovReplacement: string
+      newText: string
     ): string | null => {
       const host = resolveUniqueConstantFoldedHost(view, prText);
       if (!host) {
@@ -2373,11 +2401,10 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       if (idx === -1 || currentText.indexOf(host.needle, idx + 1) !== -1) {
         return `${label} constant-folded into a larger AOT string constant — skipped for safety`;
       }
-      const effectiveReplacement = decodeTemplateSource(ovReplacement);
       planned.set(
         host.cid,
         currentText.slice(0, idx) +
-          effectiveReplacement +
+          newText +
           currentText.slice(idx + host.needle.length)
       );
       foldedHostCids.add(host.cid);
@@ -2405,7 +2432,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
         return planFoldedReplacement(
           `template chunk #${chunkIdx}`,
           prChunk,
-          ovReplacement
+          decodeTemplateSource(ovReplacement)
         );
       }
       const { cid, matchedViaTrim, matchedSource } = resolved;
@@ -3062,6 +3089,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     results,
     appliedHashUpdates,
     appliedPromptTexts,
+    appliedPromptCids,
     identityOverrideApplied,
     proxyPromptRules,
     catalogCount,
