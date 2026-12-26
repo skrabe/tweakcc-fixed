@@ -1,7 +1,7 @@
 {
   "name": "tweakcc-fixed",
-  "version": "2.11.7",
-  "supportedClaudeCode": "2.1.355",
+  "version": "2.11.8",
+  "supportedClaudeCode": "2.1.358",
   "type": "module",
   "description": "Maintained fork of tweakcc — patch an installed Claude Code (npm or native binary) with curated system-prompt overrides, system-reminder overrides, and fork-only patches. Pairs with skrabe/lobotomized-claude-code.",
   "main": "dist/lib/index.mjs",
