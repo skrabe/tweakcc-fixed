@@ -54,6 +54,8 @@ const MIN_TEMPLATE_CHUNK_LENGTH = 16;
 const MIN_REMINDER_CHUNK_LENGTH = 20;
 const MIN_PROXY_PROMPT_ANCHOR_LENGTH = 24;
 
+const MIN_RESENT_PROMPT_LENGTH = 60;
+
 const IDENTITY_PROMPT_IDS = new Set([
   'system-prompt-identity',
   'system-prompt-cli-identity-agent-sdk',
@@ -70,6 +72,7 @@ export interface AotPromptApplyResult {
   appliedPromptCids: Map<string, ReadonlySet<number>>;
   identityOverrideApplied: boolean;
   proxyPromptRules: AotProxyPromptRule[];
+  resentPromptRules: AotProxyPromptRule[];
   removedSections: string[];
   catalogCount: number;
   expectedOverrideCount: number;
@@ -1324,6 +1327,51 @@ const longestIndex = (chunks: readonly string[]): number =>
     0
   );
 
+export const buildResentPromptRules = (
+  prompts: Iterable<Pick<StringsPrompt, 'id' | 'pieces'>>,
+  editedTexts: ReadonlyMap<string, string>,
+  isProgramText: (text: string) => boolean = () => false
+): AotProxyPromptRule[] => {
+  const byOriginal = new Map<string, AotProxyPromptRule | null>();
+  const allEdited = [...editedTexts.values()];
+  for (const { id, pieces } of prompts) {
+    const edited = editedTexts.get(id)?.trim();
+    if (
+      edited === undefined ||
+      !id.startsWith('system-prompt-') ||
+      pieces.length !== 1
+    ) {
+      continue;
+    }
+    const raw = pieces[0];
+    const original = normalizeLineEndings(
+      isProgramText(raw) ? raw : unescapeJsTemplatePiece(raw)
+    ).trim();
+    if (
+      original.length < MIN_RESENT_PROMPT_LENGTH ||
+      allEdited.some(text => text.includes(original))
+    ) {
+      continue;
+    }
+    const known = byOriginal.get(original);
+    if (known !== undefined) {
+      if (known?.outChunks[0] !== edited) byOriginal.set(original, null);
+      continue;
+    }
+    byOriginal.set(original, {
+      id,
+      chunks: [original],
+      anchorIndex: 0,
+      outChunks: [edited],
+      outSlotIndices: [],
+      trimBulletOnEmpty: edited.length === 0,
+    });
+  }
+  return [...byOriginal.values()]
+    .filter(rule => rule !== null)
+    .sort((a, b) => b.chunks[0].length - a.chunks[0].length);
+};
+
 const coalesceTemplateForWire = (
   rawChunks: readonly string[],
   rawSlots: readonly string[],
@@ -1635,6 +1683,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       appliedPromptCids,
       identityOverrideApplied,
       proxyPromptRules,
+      resentPromptRules: [],
       removedSections,
       catalogCount: stringsFile?.prompts.length ?? 0,
       expectedOverrideCount: 0,
@@ -1666,6 +1715,7 @@ export const applyAotSystemPromptsAndReminders = async (params: {
       appliedPromptCids,
       identityOverrideApplied,
       proxyPromptRules,
+      resentPromptRules: [],
       removedSections,
       catalogCount: promptById.size,
       expectedOverrideCount: 0,
@@ -3265,6 +3315,11 @@ export const applyAotSystemPromptsAndReminders = async (params: {
     appliedPromptCids,
     identityOverrideApplied,
     proxyPromptRules,
+    resentPromptRules: buildResentPromptRules(
+      promptById.values(),
+      appliedPromptTexts,
+      text => view.getStringConstantLookup().has(text)
+    ),
     removedSections,
     catalogCount,
     expectedOverrideCount,

@@ -29,6 +29,7 @@ import {
   applyProxyPromptRule,
 } from './preloadRuntime';
 import {
+  buildResentPromptRules,
   toReliableProxyRule,
   decodeTemplateSource,
   toTemplateSource,
@@ -52,6 +53,51 @@ import {
   patchAotMaxEffortDefault,
   patchAotVersionIndication,
 } from './dataTable';
+
+const RESENT_POLICY =
+  'Do build things from your own designs. Do not build a copy of a specific existing thing.';
+const RESENT_NOTE =
+  ' included measures that change how it works in a narrow area. Read the documentation there.';
+
+describe('buildResentPromptRules', () => {
+  const text = (n: number) => `Original wording number ${n}. `.repeat(4).trim();
+  const originals = (edited: Array<[string, string, string]>) =>
+    buildResentPromptRules(
+      edited.map(([id, original]) => ({ id, pieces: [original] })),
+      new Map(edited.map(([id, , now]) => [id, now]))
+    ).map(rule => [rule.id, rule.outChunks[0]]);
+
+  it('covers edited system prompts without slots and nothing else', () => {
+    expect(
+      originals([
+        ['system-prompt-a', text(1), ''],
+        ['system-prompt-short', 'Too short to be sure.', ''],
+        ['tool-description-b', text(2), ''],
+      ])
+    ).toEqual([['system-prompt-a', '']]);
+    expect(
+      buildResentPromptRules(
+        [
+          { id: 'system-prompt-slots', pieces: [text(1), text(2)] },
+          { id: 'system-prompt-stock', pieces: [text(3)] },
+        ],
+        new Map([['system-prompt-slots', '']])
+      )
+    ).toEqual([]);
+  });
+
+  it('leaves out originals that an edit keeps or that two prompts edit differently', () => {
+    expect(
+      originals([
+        ['system-prompt-longer', text(1), `${text(1)} And more.`],
+        ['system-prompt-one', text(2), 'One.'],
+        ['system-prompt-two', text(2), 'Two.'],
+        ['system-prompt-same-a', text(3), 'Same.'],
+        ['system-prompt-same-b', text(3), 'Same.'],
+      ])
+    ).toEqual([['system-prompt-same-a', 'Same.']]);
+  });
+});
 
 const buildSyntheticCodePatchImage = (opts: {
   architecture: number;
@@ -705,6 +751,16 @@ describe('AOT preload runtime generation & safety invariants', () => {
         ownedProjectGuidance: ['Legacy project guidance'],
         injectBashGuidance: true,
       },
+      resentPromptRules: buildResentPromptRules(
+        [
+          { id: 'system-prompt-resent-policy', pieces: [RESENT_POLICY] },
+          { id: 'system-prompt-resent-note', pieces: [RESENT_NOTE] },
+        ],
+        new Map([
+          ['system-prompt-resent-policy', ''],
+          ['system-prompt-resent-note', ' left gaps. Look things up.'],
+        ])
+      ),
       proxyPromptRules: [
         {
           id: 'system-prompt-fast-mode-environment-note',
@@ -1117,6 +1173,7 @@ const proxyResp = await fetch(proxyUrl + '/v1/messages', {
         text: 'Core prompt Legacy project guidance\\n\\n\\nPreserved triple newline block.\\n\\n# Environment\\n - \\n - The most recent Claude models are the Claude 5 family. Model IDs — Opus 5.5. Default to the latest models.\\n - Fast mode for Claude Code switches the session to Claude Opus. Toggle with /fast.\\n\\nQuoted opening: Coordinator orchestrates engineering tasks cleanly. \\nUnrelated middle instruction.\\nCoordinator orchestrates engineering tasks cleanly. [AMBIGUOUS] Long verbose examples mentioning extra text end here.\\nCoordinator orchestrates engineering tasks cleanly. [WORKFLOW+SKILL] Long verbose examples mentioning extra text end here.',
         cache_control: { type: 'ephemeral', scope: 'global' },
       },
+      { type: 'text', text: 'The training of Opus${RESENT_NOTE}\\n\\nServer text without an edit.\\n\\n${RESENT_POLICY}' },
     ],
     tools: [
       { name: 'Bash', description: 'Run bash\\n\\nLegacy Bash suffix' },
@@ -1183,6 +1240,9 @@ const proxyResp = await fetch(proxyUrl + '/v1/messages', {
   }),
 });
 const { received } = await proxyResp.json();
+if (received.system[1].text !== 'The training of Opus left gaps. Look things up.\\n\\nServer text without an edit.\\n\\n') {
+  throw new Error('server copies of edited prompts were not edited: ' + JSON.stringify(received.system[1].text));
+}
 if (received.system[0].cache_control.scope !== undefined) throw new Error('global scope not stripped');
 if (received.system[0].text.includes('Legacy project guidance')) throw new Error('stale project guidance not stripped');
 if (received.system[0].text.includes('Fast mode') || received.system[0].text.includes('Claude 5 family') || received.system[0].text.includes('# Environment')) {

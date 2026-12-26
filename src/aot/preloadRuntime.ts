@@ -75,6 +75,7 @@ export interface AotPreloadRuntimeConfig {
     };
     fffInstructionHygiene: AotFffInstructionHygieneConfig | null;
     proxyPromptRules?: AotProxyPromptRule[];
+    resentPromptRules?: AotProxyPromptRule[];
     removedSections?: string[];
   };
   webFetchUserAgent: string | null;
@@ -1103,6 +1104,18 @@ const transformApiRequestPayload = (body) => {
     for (const block of body.system) {
       if (block && typeof block === 'object' && block.cache_control && block.cache_control.scope === 'global') {
         delete block.cache_control.scope;
+      }
+    }
+  }
+
+  for (const rule of t.resentPromptRules || []) {
+    if (typeof body.system === 'string') {
+      body.system = applyLinearPromptRule(body.system, rule);
+    } else if (Array.isArray(body.system)) {
+      for (const block of body.system) {
+        if (block && typeof block === 'object' && typeof block.text === 'string') {
+          block.text = applyLinearPromptRule(block.text, rule);
+        }
       }
     }
   }

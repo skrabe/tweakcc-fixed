@@ -691,6 +691,7 @@ export const applyAotCustomization = async (
   const needsProxy =
     Object.values(apiTransformRequested).some(v => v !== false && v !== null) ||
     promptOutcome.proxyPromptRules.length > 0 ||
+    promptOutcome.resentPromptRules.length > 0 ||
     promptOutcome.removedSections.length > 0;
 
   let proxyEnvKey: string | null = null;
@@ -1132,6 +1133,7 @@ export const applyAotCustomization = async (
           }
         : null,
       proxyPromptRules: proxyActivated ? promptOutcome.proxyPromptRules : [],
+      resentPromptRules: proxyActivated ? promptOutcome.resentPromptRules : [],
       removedSections: proxyActivated ? promptOutcome.removedSections : [],
     },
     webFetchUserAgent: webFetchUa,
