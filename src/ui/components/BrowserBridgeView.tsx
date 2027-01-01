@@ -33,18 +33,19 @@ const DESKTOP_PENDING_EXIT = 3;
 // a per-user /var/folders/… path) — mirror that or the status check reads the wrong path.
 const SOCK = `/tmp/claude-browser-bridge-${os.userInfo().username}.sock`;
 
-// Structural browser detection, mirroring isUserDataDir() in the bridge's host/setup.mjs —
-// no hardcoded browser list, so new Chromium forks (Arc, Aside, Helium, …) qualify
-// automatically. A user-data dir has run at least once (Local State), owns a real profile
-// (Default / "Profile N"), and has the native-messaging surface (NativeMessagingHosts,
-// created by Chromium on first run). Electron apps and Firefox fail these checks.
 function isUserDataDir(d: string): boolean {
   try {
-    if (!fs.statSync(path.join(d, 'Local State')).isFile()) return false;
-    if (!fs.statSync(path.join(d, 'NativeMessagingHosts')).isDirectory())
-      return false;
-    if (fs.existsSync(path.join(d, 'Default'))) return true;
-    return fs.readdirSync(d).some(n => /^Profile \d+$/.test(n));
+    if (!fs.existsSync(path.join(d, 'Local State'))) return false;
+    const profiles = fs
+      .readdirSync(d)
+      .filter(n => /^(Default|Profile \d+)$/.test(n));
+    if (fs.existsSync(path.join(d, 'NativeMessagingHosts')))
+      return profiles.length > 0;
+    const electron = fs.existsSync(path.join(d, 'Preferences'));
+    return (
+      !electron &&
+      profiles.some(n => fs.existsSync(path.join(d, n, 'Secure Preferences')))
+    );
   } catch {
     return false;
   }
@@ -52,6 +53,7 @@ function isUserDataDir(d: string): boolean {
 function browserLabel(dir: string): string {
   let n = path.basename(dir);
   if (n === 'User Data') n = path.basename(path.dirname(dir));
+  if (n === 'host') n = 'atlas';
   if (n.includes('.')) n = n.split('.').pop() || n; // net.imput.helium -> helium
   n = n.replace(/[-_]/g, ' ');
   return n.charAt(0).toUpperCase() + n.slice(1);
@@ -137,11 +139,11 @@ function detected(): string[] {
       return [];
     }
   };
-  const found: string[] = [];
-  for (const d1 of subdirs(root))
-    for (const c of [d1, ...subdirs(d1)])
-      if (isUserDataDir(c)) found.push(browserLabel(c));
-  return found.sort();
+  const under = (d: string, depth: number): string[] =>
+    depth
+      ? subdirs(d).flatMap(folder => [folder, ...under(folder, depth - 1)])
+      : [];
+  return under(root, 3).filter(isUserDataDir).map(browserLabel).sort();
 }
 function readState(): InstallState | null {
   try {
